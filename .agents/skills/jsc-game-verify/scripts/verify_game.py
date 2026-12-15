@@ -1,0 +1,673 @@
+#!/usr/bin/env python3
+"""Headless end-to-end verification suite for GTA: Ann Arbor using macOS WebKit JSC."""
+import json
+import re
+import subprocess
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[4]
+assert (ROOT / 'index.html').exists(), f'Expected repo root at {ROOT}'
+
+JSC_PATH = '/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc'
+
+# 1. Verify index.html importmap JSON, version sync, DOM IDs & ES module import/export links
+html = (ROOT / 'index.html').read_text()
+m_main_ver = re.search(r'<script type="module" src="\./src/main\.js\?v=(\d+)"', html)
+assert m_main_ver, 'Missing versioned ./src/main.js?v=<N> script tag in index.html'
+ver_tag = f'?v={m_main_ver.group(1)}'
+assert f'./styles.css{ver_tag}' in html, f'styles.css not synced to {ver_tag} in index.html'
+
+m_imap = re.search(r'<script type="importmap">\s*(\{.*?\})\s*</script>', html, re.S)
+assert m_imap, 'Missing importmap in index.html'
+imap = json.loads(m_imap.group(1))['imports']
+
+src_files = sorted(p.name for p in (ROOT / 'src').glob('*.js'))
+for fname in src_files:
+    if fname in ('main.js', 'photoTextures.js'):
+        continue
+    key = f'./src/{fname}'
+    assert key in imap, f'{key} missing from index.html importmap!'
+    assert imap[key].endswith(ver_tag), f'{key} not synced to {ver_tag}: {imap[key]}'
+
+html_ids = set(re.findall(r'id="([^"]+)"', html))
+main_src = (ROOT / 'src' / 'main.js').read_text()
+main_ids = set(re.findall(r"getElementById\('([^']+)'\)", main_src))
+missing_ids = main_ids - html_ids
+assert not missing_ids, f'DOM IDs referenced in main.js missing from index.html: {missing_ids}'
+
+exports_by_file = {}
+for p in (ROOT / 'src').glob('*.js'):
+    txt = p.read_text()
+    exps = set(re.findall(r'export\s+(?:const|let|var|function|class)\s+([A-Za-z0-9_]+)', txt))
+    for m in re.finditer(r'export\s*\{([^}]+)\}', txt):
+        for part in m.group(1).split(','):
+            part = part.strip()
+            if ' as ' in part:
+                exps.add(part.split(' as ')[1].strip())
+            elif part:
+                exps.add(part)
+    exports_by_file[p.name] = exps
+
+for p in sorted((ROOT / 'src').glob('*.js')):
+    txt = p.read_text()
+    for m in re.finditer(r"import\s*\{([^}]+)\}\s*from\s*['\"]([^'\"]+)['\"]", txt, re.S):
+        names, target = m.groups()
+        if target == 'three':
+            continue
+        tname = Path(target).name
+        assert tname in exports_by_file, f'Missing file import in {p.name}: {target}'
+        for part in names.split(','):
+            part = part.strip()
+            if not part:
+                continue
+            orig = part.split(' as ')[0].strip()
+            assert orig in exports_by_file[tname], f'Broken import in {p.name}: {orig} not exported by {tname}'
+
+print(f'HTML, ImportMap ({ver_tag}) & ES Link Audit OK: {len(imap)} mapped imports, {len(main_ids)} DOM IDs verified.')
+
+# 2. Bundle all ES modules in dependency order for WebKit JSC execution
+MODULES = [
+    'audio.js',
+    'worldData.js',
+    'architecture3D.js',
+    'landmarks3D.js',
+    'kerrytown3D.js',
+    'stateStreet3D.js',
+    'medicalAndArb3D.js',
+    'northCampus3D.js',
+    'downtownAndAmtrak3D.js',
+    'streetscape.js',
+    'worldBuilder.js',
+    'environment.js',
+    'weather.js',
+    'characterModel.js',
+    'vehicles.js',
+    'player.js',
+    'pedestrians.js',
+    'police.js',
+    'missions.js',
+    'collectibles.js',
+    'shopsAndSafehouses.js',
+    'minimap.js',
+]
+
+THREE_MOCK = r"""
+globalThis.window = globalThis;
+globalThis.performance = { now: () => 1000 };
+globalThis.document = {
+  createElement(tag) {
+    if (tag === 'canvas') {
+      return {
+        width: 256,
+        height: 256,
+        getContext() {
+          return {
+            fillStyle: '', strokeStyle: '', lineWidth: 1, font: '', textAlign: '', textBaseline: '',
+            globalAlpha: 1, lineJoin: '', shadowColor: '', shadowBlur: 0,
+            fillRect() {}, strokeRect() {}, clearRect() {},
+            beginPath() {}, closePath() {}, moveTo() {}, lineTo() {}, arc() {}, ellipse() {},
+            quadraticCurveTo() {}, bezierCurveTo() {}, fill() {}, stroke() {}, clip() {},
+            fillText() {}, strokeText() {}, setLineDash() {},
+            save() {}, restore() {}, translate() {}, rotate() {}, scale() {},
+            measureText(t) { return { width: String(t).length * 8 }; },
+            createLinearGradient() { return { addColorStop() {} }; },
+            createRadialGradient() { return { addColorStop() {} }; },
+          };
+        }
+      };
+    }
+    return { className: '', style: {}, classList: { add(){}, remove(){}, toggle(){} }, appendChild(){}, append(){} };
+  }
+};
+
+class Vec3 {
+  constructor(x = 0, y = 0, z = 0) { this.x = x; this.y = y; this.z = z; }
+  set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; }
+  copy(v) { this.x = v.x; this.y = v.y; this.z = v.z; return this; }
+  add(v) { this.x += v.x; this.y += v.y; this.z += v.z; return this; }
+  sub(v) { this.x -= v.x; this.y -= v.y; this.z -= v.z; return this; }
+  multiplyScalar(s) { this.x *= s; this.y *= s; this.z *= s; return this; }
+  normalize() { const l = Math.hypot(this.x, this.y, this.z) || 1; this.x /= l; this.y /= l; this.z /= l; return this; }
+  clone() { return new Vec3(this.x, this.y, this.z); }
+  distanceTo(v) { return Math.hypot(this.x - v.x, this.y - v.y, this.z - v.z); }
+}
+
+class Euler {
+  constructor(x = 0, y = 0, z = 0) { this.x = x; this.y = y; this.z = z; }
+  set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; }
+  copy(e) { this.x = e.x; this.y = e.y; this.z = e.z; return this; }
+}
+
+class ColorMock {
+  constructor(c = 0xffffff) { this.set(c); }
+  set(c) {
+    if (typeof c === 'number') this._hex = c;
+    else if (typeof c === 'string' && c.startsWith('#')) this._hex = parseInt(c.slice(1), 16) || 0;
+    else if (c && typeof c._hex === 'number') this._hex = c._hex;
+    else this._hex = 0xffffff;
+    return this;
+  }
+  setHex(h) { this._hex = h; return this; }
+  getHex() { return this._hex; }
+  clone() { return new ColorMock(this._hex); }
+}
+
+class Obj3D {
+  constructor() {
+    this.position = new Vec3();
+    this.rotation = new Euler();
+    this.scale = new Vec3(1, 1, 1);
+    this.children = [];
+    this.visible = true;
+    this.userData = {};
+    this.parent = null;
+  }
+  add(...objs) {
+    for (const o of objs) {
+      if (!o) continue;
+      o.parent = this;
+      this.children.push(o);
+    }
+    return this;
+  }
+  remove(...objs) {
+    for (const o of objs) {
+      const i = this.children.indexOf(o);
+      if (i !== -1) { this.children.splice(i, 1); o.parent = null; }
+    }
+    return this;
+  }
+  lookAt() {}
+  updateMatrixWorld() {}
+  traverse(fn) {
+    fn(this);
+    for (const c of this.children) {
+      if (c && c.traverse) c.traverse(fn);
+    }
+  }
+  clone() {
+    const c = new this.constructor(this.geometry, this.material);
+    c.position.copy(this.position);
+    c.rotation.copy(this.rotation);
+    c.scale.copy(this.scale);
+    for (const ch of this.children) c.add(ch.clone());
+    return c;
+  }
+}
+
+class Geom {
+  constructor(...args) {
+    this.args = args;
+    this.attributes = { position: { count: 8, getX: () => 0, getY: () => 0, getZ: () => 0, setXYZ() {} } };
+  }
+  rotateX() { return this; }
+  rotateY() { return this; }
+  rotateZ() { return this; }
+  translate() { return this; }
+  computeVertexNormals() { return this; }
+  setAttribute() { return this; }
+  dispose() {}
+}
+
+class Mat {
+  constructor(opts = {}) {
+    Object.assign(this, opts);
+    this.color = new ColorMock(opts.color !== undefined ? opts.color : 0xffffff);
+    this.emissive = new ColorMock(opts.emissive !== undefined ? opts.emissive : 0x000000);
+  }
+  clone() {
+    const m = new Mat(this);
+    m.color = this.color.clone();
+    m.emissive = this.emissive.clone();
+    return m;
+  }
+  dispose() {}
+}
+
+class MeshMock extends Obj3D {
+  constructor(g, m) {
+    super();
+    this.isMesh = true;
+    this.geometry = g || new Geom();
+    this.material = m || new Mat();
+  }
+}
+
+class LightMock extends Obj3D {
+  constructor(color = 0xffffff, intensity = 1) {
+    super();
+    this.color = new ColorMock(color);
+    this.groundColor = new ColorMock(0x444444);
+    this.intensity = intensity;
+    this.target = new Obj3D();
+    this.shadow = { mapSize: {}, camera: {} };
+  }
+}
+
+globalThis.THREE = {
+  DoubleSide: 2, BackSide: 1, FrontSide: 0, RepeatWrapping: 1000, SRGBColorSpace: 'srgb',
+  PCFSoftShadowMap: 2, ACESFilmicToneMapping: 4, AdditiveBlending: 2,
+  Vector2: class { constructor(x=0,y=0){this.x=x;this.y=y;} set(x,y){this.x=x;this.y=y;return this;} },
+  Vector3: Vec3,
+  Color: ColorMock,
+  Object3D: Obj3D,
+  Group: class extends Obj3D {},
+  Scene: class extends Obj3D {},
+  Mesh: MeshMock,
+  InstancedMesh: class extends MeshMock { setMatrixAt(){} },
+  Matrix4: class { makeRotationY(){return this;} setPosition(){return this;} compose(){return this;} },
+  Quaternion: class { setFromAxisAngle(){return this;} },
+  FogExp2: class { constructor(c, d){ this.color = new ColorMock(c); this.density = d; } },
+  PerspectiveCamera: class extends Obj3D { constructor(){ super(); this.fov = 60; } updateProjectionMatrix(){} },
+  HemisphereLight: LightMock,
+  DirectionalLight: LightMock,
+  PointLight: LightMock,
+  SpotLight: LightMock,
+  BoxGeometry: Geom,
+  PlaneGeometry: Geom,
+  CylinderGeometry: Geom,
+  ConeGeometry: Geom,
+  SphereGeometry: Geom,
+  RingGeometry: Geom,
+  TorusGeometry: Geom,
+  CircleGeometry: Geom,
+  DodecahedronGeometry: Geom,
+  IcosahedronGeometry: Geom,
+  OctahedronGeometry: Geom,
+  CapsuleGeometry: Geom,
+  ExtrudeGeometry: Geom,
+  ShapeGeometry: Geom,
+  BufferGeometry: Geom,
+  Float32BufferAttribute: class {},
+  Shape: class { moveTo(){} lineTo(){} absarc(){} quadraticCurveTo(){} bezierCurveTo(){} closePath(){} },
+  Path: class { moveTo(){} lineTo(){} absarc(){} closePath(){} },
+  CanvasTexture: class { constructor(c){ this.image = c; this.repeat = { set(){} }; this.offset = { set(){} }; } clone(){ return new globalThis.THREE.CanvasTexture(this.image); } },
+  MeshStandardMaterial: Mat,
+  MeshPhysicalMaterial: Mat,
+  MeshBasicMaterial: Mat,
+  MeshLambertMaterial: Mat,
+  SpriteMaterial: Mat,
+  Sprite: class extends Obj3D { constructor(m){ super(); this.material = m; } },
+};
+"""
+
+
+def transform_es_module(code: str, filename: str) -> str:
+    code = re.sub(r"import\s+\*\s+as\s+THREE\s+from\s+['\"][^'\"]+['\"];?", '', code)
+    aliases = []
+
+    def repl_import(m):
+        for part in m.group(1).split(','):
+            part = part.strip()
+            if ' as ' in part:
+                orig, alias = [x.strip() for x in part.split(' as ', 1)]
+                aliases.append((orig, alias))
+        return ''
+
+    code = re.sub(r"import\s*\{([^}]+)\}\s*from\s*['\"][^'\"]+['\"];?", repl_import, code, flags=re.S)
+
+    lines = []
+    exports = []
+    for line in code.splitlines():
+        m_exp = re.match(r'^(\s*)export\s+(const|let|var|function|class)\s+([A-Za-z0-9_]+)(.*)$', line)
+        if m_exp:
+            indent, kw, name, rest = m_exp.groups()
+            exports.append(name)
+            lines.append(f'{indent}{kw} {name}{rest}')
+        else:
+            lines.append(line)
+
+    alias_lines = '\n'.join(f'  const {alias} = globalThis.__exports.{orig};' for orig, alias in aliases)
+    assigns = '\n'.join(f'  globalThis.__exports.{n} = {n};' for n in exports)
+    return (
+        f'// === MODULE: {filename} ===\n'
+        f'(() => {{\n  with (globalThis.__exports) {{\n{alias_lines}\n'
+        + '\n'.join(lines)
+        + f'\n{assigns}\n  }}\n}})();\n'
+    )
+
+
+core_parts = ['globalThis.__exports = {};\n', THREE_MOCK]
+for mod in MODULES:
+    src = (ROOT / 'src' / mod).read_text()
+    core_parts.append(transform_es_module(src, mod))
+core_bundle = '\n'.join(core_parts)
+
+TEST_DRIVER = r"""
+const E = globalThis.__exports;
+function assert(cond, msg) {
+  if (!cond) throw new Error('ASSERTION FAILED: ' + msg);
+}
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0x9ec5e6, 0.00115);
+const renderer = { toneMappingExposure: 1.1 };
+const hemi = new THREE.HemisphereLight(0xdbeafe, 0x4b5544, 0.95);
+const sun = new THREE.DirectionalLight(0xffe4b5, 2.1);
+
+const toasts = [];
+const banners = [];
+const showToast = (m, t) => toasts.push({ m, t });
+const showBanner = (a, b, s) => banners.push({ a, b, s });
+
+const audio = new E.SoundEngine();
+const world = E.buildAnnArborWorld(scene);
+const atmosphere = new E.AtmosphereController(scene, renderer, hemi, sun);
+const vehicleMgr = new E.VehicleManager(scene, world, audio, showToast);
+vehicleMgr.spawnInitialVehicles();
+
+const player = new E.PlayerController(scene, world, vehicleMgr, audio, showToast);
+const pedMgr = new E.PedestrianManager(scene, world, audio, showToast);
+pedMgr.spawnAmbientCrowd();
+const policeMgr = new E.PoliceManager(scene, vehicleMgr, pedMgr, audio, showToast);
+const missionMgr = new E.MissionManager(scene, vehicleMgr, pedMgr, policeMgr, audio, {
+  onToast: showToast,
+  onBanner: showBanner,
+});
+const collectiblesMgr = new E.CollectiblesManager(scene, audio, {
+  onToast: showToast,
+  onBanner: showBanner,
+});
+const weather = new E.WeatherController(scene, world, vehicleMgr, atmosphere);
+const shopsMgr = new E.ShopsAndSafehousesManager(
+  scene, world, vehicleMgr, policeMgr, missionMgr, collectiblesMgr, audio,
+  { onToast: showToast, onBanner: showBanner }
+);
+
+const radarCanvas = document.createElement('canvas');
+const fullMapCanvas = document.createElement('canvas');
+const minimap = new E.MinimapRenderer(radarCanvas, fullMapCanvas, world.mapBuildings);
+
+print('World built: colliders=' + world.colliders.length + ', ramps=' + world.ramps.length + ', vehicles=' + vehicleMgr.vehicles.length);
+
+// --- CHECK 1: 10 Unique Stunt Jumps clear of colliders & river ---
+assert(world.ramps.length === 10, 'Expected 10 Unique Stunt Jumps, got ' + world.ramps.length);
+const rampIds = new Set();
+for (const r of world.ramps) {
+  assert(r.id && !rampIds.has(r.id), 'Duplicate or missing ramp id: ' + r.id);
+  rampIds.add(r.id);
+  assert(!E.isInHuronRiver(r.x, r.z), 'Ramp in river water: ' + r.id);
+  for (const c of world.colliders) {
+    assert(!(r.x + 2.8 > c.minX && r.x - 2.8 < c.maxX && r.z + 2.8 > c.minZ && r.z - 2.8 < c.maxZ),
+      `${r.id} overlaps collider '${c.label}'`);
+  }
+}
+print('CHECK 1 PASSED: All 10 Unique Stunt Ramps clear of colliders & river.');
+
+// --- CHECK 2: Venues & Safehouse Garage Carports clear of colliders & river ---
+assert(E.VENUES.length === 8, 'Expected 8 venues, got ' + E.VENUES.length);
+for (const v of E.VENUES) {
+  assert(!E.isInHuronRiver(v.x, v.z), 'Venue in river water: ' + v.id);
+  for (const c of world.colliders) {
+    assert(!(v.x + 0.85 > c.minX && v.x - 0.85 < c.maxX && v.z + 0.85 > c.minZ && v.z - 0.85 < c.maxZ),
+      `Venue ${v.id} inside collider '${c.label}'`);
+  }
+  if (v.garageSpot) {
+    const gs = v.garageSpot;
+    assert(!E.isInHuronRiver(gs.x, gs.z), 'Garage carport in river water: ' + v.id);
+    for (const c of world.colliders) {
+      assert(!(gs.x + 2.1 > c.minX && gs.x - 2.1 < c.maxX && gs.z + 3.2 > c.minZ && gs.z - 3.2 < c.maxZ),
+        `GarageSpot of ${v.id} overlaps collider '${c.label}'`);
+    }
+  }
+}
+print('CHECK 2 PASSED: All 8 Venue markers and 2 Personal Garage carports clear of colliders & river.');
+
+// --- CHECK 3: Weather & Seasons cycling ---
+assert(weather.cachedNatureMats.length > 0 && weather.cachedRoadMats.length > 0, 'Expected WeatherController material caches');
+const baseVehCount = vehicleMgr.vehicles.length;
+const w1 = weather.cycleWeather();
+assert(weather.currentMode.id === 'autumn', 'Expected autumn');
+const w2 = weather.cycleWeather();
+assert(weather.currentMode.id === 'snow' && weather.activeSnowplows.length === 2 && vehicleMgr.vehicles.length === baseVehCount + 2, 'Expected snow + 2 snowplows');
+const w3 = weather.cycleWeather();
+assert(weather.currentMode.id === 'rain' && weather.activeSnowplows.length === 0 && Math.abs(weather.cachedRoadMats[0].mat.roughness - 0.14) < 0.001, 'Expected rain wet roads');
+const w4 = weather.cycleWeather();
+assert(weather.currentMode.id === 'clear' && weather.cachedNatureMats[0].mat.color.getHex() === weather.cachedNatureMats[0].origHex, 'Expected restored clear materials');
+print('CHECK 3 PASSED: All 4 Weather/Season modes verified (' + [w1, w2, w3, w4].join(' -> ') + ').');
+
+// --- CHECK 4: Outfits, Customs & Stunt Physics ---
+assert(E.PLAYER_OUTFITS.length === 6, 'Expected 6 M-Den outfits');
+for (const out of E.PLAYER_OUTFITS) {
+  player.applyOutfit(out.id);
+  assert(player.equippedOutfit === out.id && player.mesh, 'Failed to equip outfit: ' + out.id);
+}
+player.applyOutfit('football');
+const customCar = vehicleMgr.spawnVehicle('wolverine_gt', -74.0, 37.5, 0, { isParked: true });
+const origBodyChildren = customCar.bodyGroup.children.length;
+const origMaxHp = customCar.maxHp;
+vehicleMgr.resprayVehicle(customCar, 0xffcb05);
+vehicleMgr.applyWingedLivery(customCar);
+vehicleMgr.applyTurboUpgrade(customCar);
+vehicleMgr.applyHeavyArmorUpgrade(customCar);
+assert(customCar.customColor === 0xffcb05 && customCar.hasWingedLivery && customCar.bodyGroup.children.length === origBodyChildren + 1, 'Customs visual mismatch');
+assert(customCar.turboLevel === 1 && customCar.armorLevel === 1 && customCar.maxHp === origMaxHp * 2, 'Customs upgrade stats mismatch');
+
+const ramp1 = world.ramps[0];
+const stuntCar = vehicleMgr.spawnVehicle('wolverine_gt', ramp1.x, ramp1.z, Math.atan2(ramp1.dirX, ramp1.dirZ), {});
+stuntCar.isPlayerControlled = true;
+stuntCar.speed = 32;
+player.inVehicle = stuntCar;
+let launchedRamp = null, landedInfo = null;
+const pState = {
+  x: stuntCar.x, z: stuntCar.z, wantedLevel: 0, inVehicle: true, cash: player.cash,
+  onRiverSplash: () => {},
+  onStuntLaunch: (v, r) => { launchedRamp = r; },
+  onStuntLand: (v, r, airTime) => { landedInfo = { r, airTime }; shopsMgr.recordStuntJump(r, airTime, player); },
+};
+const zeroInput = { forward: true, backward: false, left: false, right: false, sprint: false, jump: false };
+vehicleMgr.update(0.02, zeroInput, pState, () => {});
+assert(launchedRamp && launchedRamp.id === ramp1.id, 'Expected onStuntLaunch');
+for (let step = 0; step < 90 && !landedInfo; step++) {
+  pState.x = stuntCar.x; pState.z = stuntCar.z;
+  vehicleMgr.update(0.03, zeroInput, pState, () => {});
+}
+assert(landedInfo && shopsMgr.completedStunts.has(ramp1.id), 'Expected stunt landing recorded');
+print('CHECK 4 PASSED: 6 outfits, Maize n Spray upgrades & Unique Stunt Jump verified.');
+
+// --- CHECK 5: Persistent Save/Load & Garage Respawn ---
+player.inVehicle = null;
+stuntCar.isPlayerControlled = false;
+player.cash = 25000; player.maxHealth = 125; player.health = 118; player.armor = 85; player.sprintMult = 1.15;
+player.grantWeapon('pistol', 28);
+shopsMgr.ownedSafehouses.add('tower_plaza_penthouse');
+const towerVenue = E.VENUES.find((v) => v.id === 'tower_plaza_penthouse');
+assert(shopsMgr.storeVehicleInGarage(towerVenue, customCar) === true, 'Garage store failed');
+missionMgr.completed.add('zingerman_run');
+collectiblesMgr.collectedPackages.add('pkg_0');
+shopsMgr.saveGame(player, true);
+
+const player2 = new E.PlayerController(scene, world, vehicleMgr, audio, showToast);
+const missionMgr2 = new E.MissionManager(scene, vehicleMgr, pedMgr, policeMgr, audio, { onToast: showToast, onBanner: showBanner });
+const collectiblesMgr2 = new E.CollectiblesManager(scene, audio, { onToast: showToast, onBanner: showBanner });
+const shopsMgr2 = new E.ShopsAndSafehousesManager(
+  scene, world, vehicleMgr, policeMgr, missionMgr2, collectiblesMgr2, audio,
+  { onToast: showToast, onBanner: showBanner }
+);
+assert(shopsMgr2.loadGame(player2) === true && player2.cash === 25000 && player2.equippedOutfit === 'football', 'Save/Load restore mismatch');
+const respawnedCar = shopsMgr2.spawnedGarageInstances['tower_plaza_penthouse'];
+assert(respawnedCar && respawnedCar.customColor === 0xffcb05 && respawnedCar.hasWingedLivery && respawnedCar.turboLevel === 1, 'Garage respawn mismatch');
+print('CHECK 5 PASSED: Persistent Save/Load round-trip & Garage respawn verified.');
+
+// --- CHECK 6: POI Spatial Separation ---
+const pois = [];
+for (const r of world.ramps) pois.push({ kind: 'ramp', id: r.id, x: r.x, z: r.z, rad: 4.0 });
+for (const v of E.VENUES) {
+  pois.push({ kind: 'venue', id: v.id, x: v.x, z: v.z, rad: 2.0 });
+  if (v.garageSpot) pois.push({ kind: 'carport', id: v.id + '_garage', x: v.garageSpot.x, z: v.garageSpot.z, rad: 3.2 });
+}
+for (const wp of collectiblesMgr.weaponNodes) pois.push({ kind: 'weapon', id: wp.id, x: wp.x, z: wp.z, rad: 1.5 });
+for (const pk of collectiblesMgr.packageNodes) pois.push({ kind: 'package', id: pk.id, x: pk.x, z: pk.z, rad: 1.5 });
+for (const m of E.MISSION_DEFS) pois.push({ kind: 'mission', id: m.id, x: m.startX, z: m.startZ, rad: 2.5 });
+for (let i = 0; i < pois.length; i++) {
+  for (let j = i + 1; j < pois.length; j++) {
+    const a = pois[i], b = pois[j];
+    const d = Math.hypot(a.x - b.x, a.z - b.z);
+    assert(d >= a.rad + b.rad, `POI overlap: ${a.kind}:${a.id} <-> ${b.kind}:${b.id}`);
+  }
+}
+print('CHECK 6 PASSED: All ' + pois.length + ' interactive POIs cleanly separated.');
+
+// --- CHECK 7: Zero Text Overlaps on Full-Screen GPS Map across Zooms & Filters ---
+const mapState = {
+  px: player2.x, pz: player2.z, heading: player2.heading,
+  vehicles: vehicleMgr.vehicles, playerVehicle: null,
+  markers: missionMgr2.getMapMarkers(), primaryTarget: null, gpsPath: [],
+  venueIcons: shopsMgr2.getMapIcons(),
+};
+for (const filter of ['all', 'poi', 'landmarks', 'clean']) {
+  minimap.setFilterMode(filter);
+  for (const zTarget of [1.0, 1.8, 3.0]) {
+    minimap.resetView();
+    if (zTarget > 1.0) minimap.zoomAt(zTarget, 430, 300);
+    const drawnTexts = [];
+    const origFillText = minimap.fCtx.fillText;
+    minimap.fCtx.fillText = function(txt, tx, ty) {
+      const s = String(txt);
+      if (s.length > 2) {
+        const w = s.length * 6.2;
+        drawnTexts.push({ s, x1: tx - w / 2, y1: ty - 6, x2: tx + w / 2, y2: ty + 6 });
+      }
+    };
+    minimap.renderFullMap(mapState);
+    minimap.fCtx.fillText = origFillText;
+    if (filter !== 'clean') {
+      const minExpected = zTarget === 1.0 ? 8 : 3;
+      assert(drawnTexts.length >= minExpected, `Expected >=${minExpected} labels in ${filter}@${zTarget}x`);
+    }
+    for (let i = 0; i < drawnTexts.length; i++) {
+      for (let j = i + 1; j < drawnTexts.length; j++) {
+        const a = drawnTexts[i], b = drawnTexts[j];
+        assert(a.x2 < b.x1 || a.x1 > b.x2 || a.y2 < b.y1 || a.y1 > b.y2,
+          `MAP LABEL OVERLAP (${filter}@${zTarget}x): "${a.s}" <-> "${b.s}"`);
+      }
+    }
+  }
+}
+minimap.resetView(); minimap.setFilterMode('all'); minimap.renderFullMap(mapState);
+assert(minimap.hitTestFullMap(430, 300)?.title, 'Expected hitTestFullMap title');
+print('CHECK 7 PASSED: Zero overlapping GPS Map labels across all zooms & filters.');
+
+// --- CHECK 8: Citywide Traffic Distribution & 15s Anti-Gridlock Simulation ---
+const sceneT = new THREE.Scene();
+const vehMgrT = new E.VehicleManager(sceneT, world, audio, showToast);
+vehMgrT.spawnInitialVehicles();
+for (const pv of vehMgrT.vehicles) {
+  assert(!E.isInHuronRiver(pv.x, pv.z), 'Vehicle in river: ' + pv.spec.name);
+  if (pv.isParked) {
+    for (const c of world.colliders) {
+      assert(!(pv.x + 1.2 > c.minX && pv.x - 1.2 < c.maxX && pv.z + 1.2 > c.minZ && pv.z - 1.2 < c.maxZ),
+        `Parked car at (${pv.x},${pv.z}) inside ${c.label}`);
+    }
+  }
+}
+const initAmbient = vehMgrT.vehicles.filter((v) => v.isAmbientTraffic);
+assert(initAmbient.length >= 50, 'Expected >= 50 ambient cars');
+const districtsWithTraffic = new Set(initAmbient.map((v) => E.getDistrictAt(v.x, v.z)));
+assert(districtsWithTraffic.size >= 5, 'Expected traffic in >= 5 districts');
+const simPlayer = { x: -220, z: 30, wantedLevel: 0, inVehicle: false, cash: 500 };
+const emptyIn = { forward: false, backward: false, left: false, right: false, sprint: false, jump: false };
+for (let step = 0; step < 300; step++) vehMgrT.update(0.05, emptyIn, simPlayer, () => {});
+const postAmbient = vehMgrT.vehicles.filter((v) => v.isAmbientTraffic && !v.destroyed);
+const movingRatio = postAmbient.filter((v) => v.speed > 7.5).length / Math.max(1, postAmbient.length);
+const nearDowntown = postAmbient.filter((v) => Math.hypot(v.x - (-220), v.z - 30) < 235).length;
+assert(movingRatio >= 0.82 && nearDowntown >= 12, `Traffic check failed: movingRatio=${movingRatio}, nearDowntown=${nearDowntown}`);
+print(`CHECK 8 PASSED: Traffic smooth (${Math.round(movingRatio*100)}% moving, ${nearDowntown} near Downtown, ${districtsWithTraffic.size} districts).`);
+"""
+
+DOM_MOCK = r"""
+const __domElements = {};
+const __origCreate = globalThis.document.createElement.bind(globalThis.document);
+function makeEl(id = '') {
+  const listeners = {};
+  return {
+    id, textContent: '', innerHTML: '', className: '', disabled: false,
+    width: 1720, height: 1200, children: [], parentNode: null, style: {}, dataset: {},
+    classList: {
+      _set: new Set(),
+      add(...c) { c.forEach(x => this._set.add(x)); },
+      remove(...c) { c.forEach(x => this._set.delete(x)); },
+      toggle(c, force) {
+        if (force === undefined) { if (this._set.has(c)) this._set.delete(c); else this._set.add(c); }
+        else if (force) this._set.add(c); else this._set.delete(c);
+      },
+      contains(c) { return this._set.has(c); }
+    },
+    appendChild(ch) { ch.parentNode = this; this.children.push(ch); return ch; },
+    removeChild(ch) { const i = this.children.indexOf(ch); if (i >= 0) this.children.splice(i, 1); ch.parentNode = null; },
+    append(...chs) { chs.forEach(c => this.appendChild(c)); },
+    get firstChild() { return this.children[0] || null; },
+    addEventListener(ev, fn) { (listeners[ev] = listeners[ev] || []).push(fn); },
+    dispatchEvent(evObj) { (listeners[evObj.type] || []).forEach(fn => fn(evObj)); },
+    click() { (listeners['click'] || []).forEach(fn => fn({ button: 0, target: { closest: () => null } })); },
+    querySelectorAll() { return []; },
+    getBoundingClientRect() { return { left: 0, top: 0, width: 860, height: 600 }; },
+    getContext(t) { return __origCreate('canvas').getContext(t); },
+    requestPointerLock() {},
+  };
+}
+globalThis.window.innerWidth = 1280;
+globalThis.window.innerHeight = 800;
+globalThis.window.devicePixelRatio = 2;
+const __winListeners = {};
+globalThis.window.addEventListener = (ev, fn) => { (__winListeners[ev] = __winListeners[ev] || []).push(fn); };
+globalThis.window.dispatchKey = (type, code) => { (__winListeners[type] || []).forEach(fn => fn({ code, repeat: false })); };
+globalThis.setTimeout = () => 1;
+globalThis.clearTimeout = () => {};
+let __rafCb = null;
+globalThis.requestAnimationFrame = (cb) => { __rafCb = cb; return 1; };
+globalThis.document.getElementById = (id) => { if (!__domElements[id]) __domElements[id] = makeEl(id); return __domElements[id]; };
+globalThis.document.querySelectorAll = (sel) => sel === '#wanted-row .star' ? [1,2,3,4,5].map(i => makeEl('star_' + i)) : [];
+globalThis.document.createElement = (tag) => tag === 'canvas' ? __origCreate('canvas') : makeEl(tag);
+globalThis.document.pointerLockElement = null;
+globalThis.document.exitPointerLock = () => {};
+globalThis.THREE.WebGLRenderer = class {
+  constructor() { this.domElement = makeEl('webgl-canvas'); this.shadowMap = {}; }
+  setSize() {} setPixelRatio() {} render() {}
+};
+"""
+
+main_clean = re.sub(r"import\s+\*\s+as\s+THREE\s+from\s+['\"][^'\"]+['\"];?", '', main_src)
+main_clean = re.sub(r"import\s*\{([^}]+)\}\s*from\s*['\"][^'\"]+['\"];?", '', main_clean, flags=re.S)
+
+MAIN_TEST = f"""
+{DOM_MOCK}
+with (globalThis.__exports) {{
+{main_clean}
+}}
+__rafCb(1016);
+__domElements['start-btn'].click();
+if (!__domElements['title-screen'].classList.contains('hidden')) throw new Error('start-btn did not hide title-screen');
+if (__domElements['hud'].classList.contains('hidden')) throw new Error('start-btn did not show hud');
+__rafCb(1033);
+globalThis.window.dispatchKey('keydown', 'KeyM');
+__domElements['map-zoom-in'].click();
+__domElements['full-map-canvas'].dispatchEvent({{ type: 'mousemove', clientX: 430, clientY: 300 }});
+__domElements['map-zoom-reset'].click();
+globalThis.window.dispatchKey('keydown', 'KeyM');
+globalThis.window.dispatchKey('keydown', 'KeyY');
+globalThis.window.dispatchKey('keydown', 'KeyG');
+__rafCb(1050);
+print('CHECK 9 PASSED: main.js launch, HUD transition, and M/Y/G controls verified.');
+print('ALL JSC VERIFICATION CHECKS PASSED!');
+"""
+
+with tempfile.TemporaryDirectory() as tmpdir:
+    tmp = Path(tmpdir)
+    suite_path = tmp / 'verify_suite.js'
+    main_path = tmp / 'verify_main.js'
+    suite_path.write_text(core_bundle + '\n' + TEST_DRIVER)
+    main_path.write_text(core_bundle + '\n' + MAIN_TEST)
+
+    r1 = subprocess.run([JSC_PATH, str(suite_path)], capture_output=True, text=True)
+    print(r1.stdout, end='')
+    if r1.returncode != 0:
+        print('JSC SUITE STDERR:\n', r1.stderr)
+        raise SystemExit(r1.returncode)
+
+    r2 = subprocess.run([JSC_PATH, str(main_path)], capture_output=True, text=True)
+    print(r2.stdout, end='')
+    if r2.returncode != 0:
+        print('JSC MAIN STDERR:\n', r2.stderr)
+        raise SystemExit(r2.returncode)
