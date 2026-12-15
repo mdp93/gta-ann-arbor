@@ -2,9 +2,11 @@
 
 A browser-based 3D open-world action driving game built with Three.js and WebAudio, set across a stylized map of Ann Arbor and the University of Michigan.
 
+**Play Online (GitHub Pages):** https://mdp93.github.io/gta-ann-arbor/
+
 ## Quick Start
 
-Serve the folder locally with the included multi-threaded Python 3 HTTP/1.1 server (no `npm` or build step required):
+Or run locally with the included multi-threaded Python 3 HTTP/1.1 server (no `npm` or build step required):
 
 ```bash
 git clone https://github.com/mdp93/gta-ann-arbor.git
