@@ -1,0 +1,142 @@
+{
+  "burton_tower": {
+    "label": "Burton Memorial Tower",
+    "file": "./assets/buildings/burton_tower.jpg",
+    "source_title": "File:University of Michigan August 2013 150 (Burton Memorial Tower).jpg",
+    "source_url": "https://commons.wikimedia.org/wiki/File:University_of_Michigan_August_2013_150_(Burton_Memorial_Tower).jpg",
+    "license": "CC BY-SA 4.0"
+  },
+  "angell_hall": {
+    "label": "Angell Hall",
+    "file": "./assets/buildings/angell_hall.jpg",
+    "source_title": "File:Angell Hall, University of Michigan, State Street, Ann Arbor, MI.jpg",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Angell_Hall,_University_of_Michigan,_State_Street,_Ann_Arbor,_MI.jpg",
+    "license": "CC BY-SA 2.0"
+  },
+  "michigan_union": {
+    "label": "Michigan Union",
+    "file": "./assets/buildings/michigan_union.jpg",
+    "source_title": "File:Michigan Union, University of Michigan, State Street, Ann Arbor, MI - 54381358289.jpg",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Michigan_Union,_University_of_Michigan,_State_Street,_Ann_Arbor,_MI_-_54381358289.jpg",
+    "license": "CC BY-SA 2.0"
+  },
+  "michigan_theater": {
+    "label": "Michigan Theater",
+    "file": "./assets/buildings/michigan_theater.jpg",
+    "source_title": "File:Michigan theater (Ann Arbor).jpg",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Michigan_theater_(Ann_Arbor).jpg",
+    "license": "CC BY 2.0"
+  },
+  "nickels_arcade": {
+    "label": "Nickels Arcade",
+    "file": "./assets/buildings/nickels_arcade.jpg",
+    "source_title": "File:Nickels-Arcade Ann-Arbor-MI 2013.jpg",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Nickels-Arcade_Ann-Arbor-MI_2013.jpg",
+    "license": "CC0"
+  },
+  "law_quad": {
+    "label": "University of Michigan Law Quadrangle",
+    "file": "./assets/buildings/law_quad.jpg",
+    "source_title": "File:The Law Quadrangle at University of Michigan.jpg",
+    "source_url": "https://commons.wikimedia.org/wiki/File:The_Law_Quadrangle_at_University_of_Michigan.jpg",
+    "license": "CC BY-SA 4.0"
+  },
+  "hatcher_library": {
+    "label": "Hatcher Graduate Library",
+    "file": "./assets/buildings/hatcher_library.jpg",
+    "source_title": "File:UM-Hatcher-Graduate-Library Ann-Arbor-MI.jpg",
+    "source_url": "https://commons.wikimedia.org/wiki/File:UM-Hatcher-Graduate-Library_Ann-Arbor-MI.jpg",
+    "license": "CC0"
+  },
+  "zingermans": {
+    "label": "Zingerman's Delicatessen",
+    "file": "./assets/buildings/zingermans.jpg",
+    "source_title": "File:Zingermans Deli, Ann Arbor, Michigan (21558919980).jpg",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Zingermans_Deli,_Ann_Arbor,_Michigan_(21558919980).jpg",
+    "license": "CC BY-SA 2.0"
+  },
+  "kerrytown": {
+    "label": "Kerrytown Market & Shops",
+    "file": "./assets/buildings/kerrytown.jpg",
+    "source_title": "File:Ann Arbor August 2013 22 (Kerrytown Market & Shops).jpg",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Ann_Arbor_August_2013_22_(Kerrytown_Market_%26_Shops).jpg",
+    "license": "CC BY-SA 4.0"
+  },
+  "crisler_center": {
+    "label": "Crisler Center",
+    "file": "./assets/buildings/crisler_center.jpg",
+    "source_title": "File:Crisler Center, an arena in Ann Arbor, MI that hosts various Michigan Wolverines athletics events.jpg",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Crisler_Center,_an_arena_in_Ann_Arbor,_MI_that_hosts_various_Michigan_Wolverines_athletics_events.jpg",
+    "license": "CC BY-SA 2.0"
+  },
+  "lurie_tower": {
+    "label": "Lurie Bell Tower",
+    "file": "./assets/buildings/lurie_tower.jpg",
+    "source_title": "File:University of Michigan August 2013 035 (Lurie Tower).jpg",
+    "source_url": "https://commons.wikimedia.org/wiki/File:University_of_Michigan_August_2013_035_(Lurie_Tower).jpg",
+    "license": "CC BY-SA 4.0"
+  },
+  "duderstadt": {
+    "label": "Duderstadt Center",
+    "file": "./assets/buildings/duderstadt.jpg",
+    "source_title": "File:University of Michigan August 2013 029 (Duderstadt Center).jpg",
+    "source_url": "https://commons.wikimedia.org/wiki/File:University_of_Michigan_August_2013_029_(Duderstadt_Center).jpg",
+    "license": "CC BY-SA 4.0"
+  },
+  "ross_business": {
+    "label": "Ross School of Business",
+    "file": "./assets/buildings/ross_business.jpg",
+    "source_title": "File:Ross School Exterior.jpg",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Ross_School_Exterior.jpg",
+    "license": "CC BY-SA 3.0"
+  },
+  "yost_arena": {
+    "label": "Yost Ice Arena",
+    "file": "./assets/buildings/yost_arena.jpg",
+    "source_title": "File:University of Michigan August 2013 267 (Yost Ice Arena).jpg",
+    "source_url": "https://commons.wikimedia.org/wiki/File:University_of_Michigan_August_2013_267_(Yost_Ice_Arena).jpg",
+    "license": "CC BY-SA 4.0"
+  },
+  "main_street": {
+    "label": "Main Street Ann Arbor Downtown",
+    "file": "./assets/buildings/main_street.jpg",
+    "source_title": "File:Ann Arbor August 2013 26 (Main Street).jpg",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Ann_Arbor_August_2013_26_(Main_Street).jpg",
+    "license": "CC BY-SA 4.0"
+  },
+  "um_hospital": {
+    "label": "University of Michigan Hospital",
+    "file": "./assets/buildings/um_hospital.jpg",
+    "source_title": "File:C.S. Mott Children's Hospital, University of Michigan, Hospital Drive and Medical Center Drive, Ann Arbor, MI.jpg",
+    "source_url": "https://commons.wikimedia.org/wiki/File:C.S._Mott_Children%27s_Hospital,_University_of_Michigan,_Hospital_Drive_and_Medical_Center_Drive,_Ann_Arbor,_MI.jpg",
+    "license": "CC BY-SA 2.0"
+  },
+  "tower_plaza": {
+    "label": "Tower Plaza Ann Arbor",
+    "file": "./assets/buildings/tower_plaza.jpg",
+    "source_title": "File:Tower Plaza Building, Ann Arbor, Michigan - panoramio.jpg",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Tower_Plaza_Building,_Ann_Arbor,_Michigan_-_panoramio.jpg",
+    "license": "CC BY 3.0"
+  },
+  "hill_auditorium": {
+    "label": "Hill Auditorium",
+    "file": "./assets/buildings/hill_auditorium.jpg",
+    "source_title": "File:University of Michigan August 2013 146 (Hill Auditorium).jpg",
+    "source_url": "https://commons.wikimedia.org/wiki/File:University_of_Michigan_August_2013_146_(Hill_Auditorium).jpg",
+    "license": "CC BY-SA 4.0"
+  },
+  "michigan_stadium": {
+    "label": "Michigan Stadium (The Big House)",
+    "file": "./assets/buildings/michigan_stadium.jpg",
+    "source_title": "File:University of Michigan August 2013 249 (Michigan Stadium).jpg",
+    "source_url": "https://commons.wikimedia.org/wiki/File:University_of_Michigan_August_2013_249_(Michigan_Stadium).jpg",
+    "license": "CC BY-SA 4.0"
+  },
+  "beyster_eecs": {
+    "label": "Bob and Betty Beyster Building (EECS)",
+    "file": "./assets/buildings/beyster_eecs.jpg",
+    "source_title": "File:University of Michigan August 2013 021 (Bob and Betty Beyster Building).jpg",
+    "source_url": "https://commons.wikimedia.org/wiki/File:University_of_Michigan_August_2013_021_(Bob_and_Betty_Beyster_Building).jpg",
+    "license": "CC BY-SA 4.0"
+  }
+}

@@ -1,0 +1,800 @@
+import * as THREE from 'three';
+import {
+  ROAD_WIDTH,
+  SIDEWALK_WIDTH,
+  SIDEWALK_HEIGHT,
+  RIVER_Z,
+  RIVER_HALF_WIDTH,
+  NODES,
+  ROADS,
+  getIntersectionInfo,
+} from './worldData.js';
+import { makeLabelTexture } from './worldBuilder.js';
+
+// High-resolution procedural canvas texture for Ann Arbor streets with full lane information:
+// - Double solid yellow centerline
+// - Multi-lane white dashed dividers ('4lane')
+// - Ann Arbor emerald-green protected bike lanes with white bicycle & arrow stencils ('bike_ave')
+// - Left-turn / through / right-turn white lane arrows approaching intersections
+// - Solid white stop bars, bus transit boxes, manhole covers & storm drain grates
+function createRoadLaneTexture(road, segLen) {
+  const W = 512;
+  const H = 1024;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+
+  // 1. Rich Asphalt Base + Aggregate Grain + Dual Tire-Wear Polish Tracks
+  ctx.fillStyle = '#252932';
+  ctx.fillRect(0, 0, W, H);
+
+  // Subtle lighter/darker wheel wear tracks inside travel lanes
+  const wearCenters = [115, 195, 317, 397];
+  for (const wx of wearCenters) {
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.025)';
+    ctx.fillRect(wx - 16, 0, 32, H);
+  }
+
+  for (let i = 0; i < 2200; i++) {
+    const x = (i * 97) % W;
+    const y = (i * 179) % H;
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.045)' : 'rgba(0,0,0,0.09)';
+    ctx.fillRect(x, y, 2, 2);
+  }
+
+  // Concrete gutter strip right along left & right curbs
+  ctx.fillStyle = '#525864';
+  ctx.fillRect(0, 0, 14, H);
+  ctx.fillRect(W - 14, 0, 14, H);
+
+  // Storm drain grates along curb gutters
+  ctx.fillStyle = '#14171d';
+  for (const gy of [210, 520, 820]) {
+    ctx.fillRect(4, gy, 11, 24);
+    ctx.fillRect(W - 15, gy + 40, 11, 24);
+  }
+
+  // Round iron manhole covers
+  for (const my of [340, 710]) {
+    ctx.fillStyle = '#383d47';
+    ctx.beginPath();
+    ctx.arc(236, my, 11, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#1c1f26';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+
+  const style = road.laneStyle || '2lane';
+
+  // 2. Ann Arbor Protected Emerald-Green Bike Lanes ('bike_ave')
+  if (style === 'bike_ave') {
+    const bikeW = 58;
+    // Left side bike lane (x = 16..74) & Right side bike lane (x = W-74..W-16)
+    ctx.fillStyle = '#166534'; // Authentic Ann Arbor green bike lane paint
+    ctx.fillRect(16, 36, bikeW, H - 72);
+    ctx.fillRect(W - 16 - bikeW, 36, bikeW, H - 72);
+
+    // Dashed green conflict-zone near intersection approaches
+    ctx.fillStyle = '#252932';
+    for (const yZone of [40, 68, H - 88, H - 60]) {
+      ctx.fillRect(16, yZone, bikeW, 14);
+      ctx.fillRect(W - 16 - bikeW, yZone, bikeW, 14);
+    }
+
+    // Crisp white buffered bike lane lines
+    ctx.fillStyle = '#f1f5f9';
+    ctx.fillRect(15, 32, 4, H - 64);
+    ctx.fillRect(74, 32, 5, H - 64);
+    ctx.fillRect(79, 32, 3, H - 64); // double buffer stripe!
+
+    ctx.fillRect(W - 19, 32, 4, H - 64);
+    ctx.fillRect(W - 79, 32, 5, H - 64);
+    ctx.fillRect(W - 82, 32, 3, H - 64);
+
+    // Painted White Bicycle Stencils + Directional Arrows in both bike lanes!
+    const drawBikeStencil = (cx, cy, flip) => {
+      ctx.save();
+      ctx.translate(cx, cy);
+      if (flip) ctx.rotate(Math.PI);
+      ctx.strokeStyle = '#ffffff';
+      ctx.fillStyle = '#ffffff';
+      ctx.lineWidth = 3;
+      // Two bicycle wheels
+      ctx.beginPath();
+      ctx.arc(0, 13, 7, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, -13, 7, 0, Math.PI * 2);
+      ctx.stroke();
+      // Frame diamond
+      ctx.beginPath();
+      ctx.moveTo(0, 13);
+      ctx.lineTo(-5, 0);
+      ctx.lineTo(0, -13);
+      ctx.moveTo(-5, 0);
+      ctx.lineTo(6, -3);
+      ctx.stroke();
+      // Directional chevron arrow ahead of bike (up = -Y on right lane, flipped on left lane)
+      ctx.beginPath();
+      ctx.moveTo(0, -36);
+      ctx.lineTo(-9, -24);
+      ctx.lineTo(9, -24);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    };
+
+    for (const sy of [230, 520, 800]) {
+      // Right-hand side of road (x = W - 45) travels toward -Y (top of texture = end B)
+      drawBikeStencil(W - 45, sy, false);
+      // Left-hand side of road (x = 45) travels toward +Y (bottom of texture = end A)
+      drawBikeStencil(45, sy, true);
+    }
+  } else {
+    // Standard crisp white outer shoulder fog lines
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillRect(18, 28, 5, H - 56);
+    ctx.fillRect(W - 23, 28, 5, H - 56);
+  }
+
+  // 3. Multi-Lane Dashed White Lane Dividers ('4lane')
+  if (style === '4lane') {
+    ctx.fillStyle = '#f1f5f9';
+    for (let y = 55; y < H - 65; y += 54) {
+      ctx.fillRect(136, y, 5, 28);
+      ctx.fillRect(W - 141, y, 5, 28);
+    }
+  }
+
+  // 4. Double Solid Yellow Center Divider Line (with dashed center turn-pocket near intersections!)
+  ctx.fillStyle = '#facc15';
+  const cx = W / 2;
+  ctx.fillRect(cx - 7, 30, 5, H - 60);
+  ctx.fillRect(cx + 2, 30, 5, H - 60);
+
+  // 5. Realistic Painted White Lane Directional Arrows & Speed Stencils Approaching Intersections!
+  const drawLaneArrow = (ax, ay, flip, kind = 'straight_turn') => {
+    ctx.save();
+    ctx.translate(ax, ay);
+    if (flip) ctx.rotate(Math.PI);
+    ctx.fillStyle = 'rgba(248, 250, 252, 0.92)';
+
+    // Main vertical arrow shaft + head pointing -Y (forward toward intersection ahead)
+    ctx.fillRect(-3.5, -18, 7, 38);
+    ctx.beginPath();
+    ctx.moveTo(0, -34);
+    ctx.lineTo(-11, -16);
+    ctx.lineTo(11, -16);
+    ctx.closePath();
+    ctx.fill();
+
+    if (kind === 'left_and_straight') {
+      // Curved left-turn branch (-X)
+      ctx.fillRect(-16, -4, 14, 6);
+      ctx.beginPath();
+      ctx.moveTo(-25, -1);
+      ctx.lineTo(-14, -10);
+      ctx.lineTo(-14, 8);
+      ctx.closePath();
+      ctx.fill();
+    } else if (kind === 'right_and_straight') {
+      // Curved right-turn branch (+X)
+      ctx.fillRect(3, -4, 13, 6);
+      ctx.beginPath();
+      ctx.moveTo(25, -1);
+      ctx.lineTo(14, -10);
+      ctx.lineTo(14, 8);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  };
+
+  if (style === '4lane') {
+    // Top approach (right side of road x > 256 approaching end B at y ~ 115)
+    drawLaneArrow(cx + 58, 125, false, 'left_and_straight');
+    drawLaneArrow(cx + 175, 125, false, 'right_and_straight');
+    // Bottom approach (left side of road x < 256 approaching end A at y ~ H - 125)
+    drawLaneArrow(cx - 58, H - 125, true, 'left_and_straight');
+    drawLaneArrow(cx - 175, H - 125, true, 'right_and_straight');
+  } else if (style === 'bike_ave') {
+    drawLaneArrow(cx + 82, 125, false, 'left_and_straight');
+    drawLaneArrow(cx - 82, H - 125, true, 'left_and_straight');
+  } else {
+    drawLaneArrow(cx + 105, 130, false, 'straight');
+    drawLaneArrow(cx - 105, H - 130, true, 'straight');
+
+    // Speed limit pavement stencil mid-block ("25")
+    ctx.save();
+    ctx.fillStyle = 'rgba(241, 245, 249, 0.78)';
+    ctx.font = '900 32px Impact, "Arial Black", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(road.speedLimit || 25), cx + 108, H * 0.5);
+    ctx.translate(cx - 108, H * 0.5);
+    ctx.rotate(Math.PI);
+    ctx.fillText(String(road.speedLimit || 25), 0, 0);
+    ctx.restore();
+  }
+
+  // 6. UM Transit "BUS STOP" Curb Box (on campus transit corridors)
+  if (road.hasBusBox) {
+    const bx = W - 86;
+    const by = 430;
+    ctx.strokeStyle = '#facc15';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(bx, by, 66, 150);
+    ctx.save();
+    ctx.translate(bx + 33, by + 75);
+    ctx.fillStyle = '#fef08a';
+    ctx.font = '900 20px Impact, "Arial Black", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('BUS', 0, -10);
+    ctx.fillText('STOP', 0, 16);
+    ctx.restore();
+  }
+
+  // 7. Thick White Stop Bars right before intersection crosswalks!
+  // Right-hand oncoming traffic stops at top (y = 26) for end B; left-hand stops at bottom (y = H - 40) for end A
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(cx + 8, 22, W - cx - 26, 15);
+  ctx.fillRect(18, H - 37, cx - 26, 15);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+// Crisp concrete sidewalk + brick tree-lawn paver ribbon texture
+function createSidewalkTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+
+  // Concrete slab surface
+  ctx.fillStyle = '#c4c7ce';
+  ctx.fillRect(0, 0, 256, 512);
+
+  // Concrete Curb edge on street side (left strip x = 0..24)
+  ctx.fillStyle = '#d8dce3';
+  ctx.fillRect(0, 0, 22, 512);
+  ctx.fillStyle = '#8b929e';
+  ctx.fillRect(22, 0, 3, 512);
+
+  // Ann Arbor Red-Brick Boulevard Tree-Lawn Paver Strip (x = 25..78)
+  ctx.fillStyle = '#8c3f2f';
+  ctx.fillRect(25, 0, 52, 512);
+  ctx.fillStyle = '#682b1e';
+  for (let y = 0; y < 512; y += 16) {
+    ctx.fillRect(25, y, 52, 2);
+  }
+
+  // Sidewalk Concrete Expansion Control Joints
+  ctx.fillStyle = '#9aa0ab';
+  for (let y = 0; y < 512; y += 64) {
+    ctx.fillRect(0, y, 256, 3);
+  }
+  ctx.fillRect(166, 0, 2, 512);
+
+  // Subtle aggregate speckle
+  for (let i = 0; i < 700; i++) {
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)';
+    ctx.fillRect((i * 61) % 256, (i * 113) % 512, 2, 2);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+// Street Name Blade Texture (Authentic Ann Arbor Reflective Green & White Municipal Sign)
+function makeStreetBladeTexture(streetName) {
+  return makeLabelTexture(streetName.toUpperCase(), {
+    bg: '#0c5c34',
+    fg: '#ffffff',
+    border: '#e2e8f0',
+    width: 512,
+    height: 112,
+    fontSize: streetName.length > 16 ? 34 : 42,
+  });
+}
+
+// Red Octagonal STOP Sign Texture
+function makeStopSignTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, 256, 256);
+
+  const drawOct = (r, fill) => {
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+      const x = 128 + Math.cos(a) * r;
+      const y = 128 + Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    ctx.fill();
+  };
+
+  drawOct(122, '#ffffff');
+  drawOct(112, '#dc2626');
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '900 72px Impact, "Arial Black", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('STOP', 128, 132);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+const SIGNALIZED_NODES = new Set([
+  'hur_ash', 'lib_ash', 'wil_ash', 'sta_ash',
+  'lib_main', 'wil_main', 'hur_main', 'sou_main', 'hoo_main', 'sta_main',
+  'hur_div', 'lib_div',
+  'hur_state', 'lib_state', 'wil_state', 'sou_state', 'hoo_state', 'sta_state',
+  'hur_eastu', 'dep_med', 'sou_eastu',
+  'bon_beal', 'bon_div', 'bon_glen', 'ply_beal', 'ply_glen',
+]);
+
+export function buildRealisticStreetsAndSigns(worldGroup, colliders) {
+  const halfRoad = ROAD_WIDTH / 2; // 8.0
+  const swW = SIDEWALK_WIDTH;      // 5.4
+  const swH = SIDEWALK_HEIGHT;     // 0.24
+
+  const baseAsphaltMat = new THREE.MeshStandardMaterial({ color: 0x252932, roughness: 0.84, metalness: 0.08 });
+  const swBaseTex = createSidewalkTexture();
+  const cornerConcreteMat = new THREE.MeshStandardMaterial({ color: 0xc5c8cf, roughness: 0.86 });
+  const tactileAdaMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.72 });
+  const crosswalkWhiteMat = new THREE.MeshBasicMaterial({ color: 0xf1f5f9 });
+  const postSteelMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.35, metalness: 0.78 });
+  const bridgeSteelMat = new THREE.MeshStandardMaterial({ color: 0x335374, roughness: 0.38, metalness: 0.72 });
+  const bridgeConcreteMat = new THREE.MeshStandardMaterial({ color: 0x9ca3af, roughness: 0.85 });
+  const stopSignMat = new THREE.MeshBasicMaterial({ map: makeStopSignTexture(), transparent: true, side: THREE.DoubleSide });
+
+  const bladeTexCache = new Map();
+  const getBladeMat = (name) => {
+    if (!bladeTexCache.has(name)) {
+      bladeTexCache.set(name, new THREE.MeshBasicMaterial({ map: makeStreetBladeTexture(name) }));
+    }
+    return bladeTexCache.get(name);
+  };
+
+  // 1. INTERSECTIONS: Asphalt Box, Raised Corner Sidewalks, ADA Tactile Ramps, Branch-Accurate Crosswalks & Street Name Signs!
+  for (const [nodeId, node] of Object.entries(NODES)) {
+    const { ewName, nsName, branches } = getIntersectionInfo(nodeId);
+
+    // Asphalt intersection box
+    const pad = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_WIDTH + 0.3, ROAD_WIDTH + 0.3), baseAsphaltMat);
+    pad.rotation.x = -Math.PI / 2;
+    pad.position.set(node.x, 0.105, node.z);
+    pad.receiveShadow = true;
+    worldGroup.add(pad);
+
+    // 4 Raised Corner Sidewalk Plazas (5.4 x 5.4 x 0.24)
+    const cOff = halfRoad + swW / 2; // 10.7
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        const corner = new THREE.Mesh(new THREE.BoxGeometry(swW, swH, swW), cornerConcreteMat);
+        corner.position.set(node.x + sx * cOff, swH / 2, node.z + sz * cOff);
+        corner.receiveShadow = true;
+        worldGroup.add(corner);
+
+        // Bright Yellow ADA Tactile Curb-Cut Ramps facing active crosswalks!
+        if ((sz < 0 && branches.north) || (sz > 0 && branches.south)) {
+          const adaEW = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.03, 1.5), tactileAdaMat);
+          adaEW.position.set(node.x + sx * (halfRoad + 0.65), swH + 0.01, node.z + sz * (halfRoad + 1.1));
+          worldGroup.add(adaEW);
+        }
+        if ((sx < 0 && branches.west) || (sx > 0 && branches.east)) {
+          const adaNS = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.03, 1.1), tactileAdaMat);
+          adaNS.position.set(node.x + sx * (halfRoad + 1.1), swH + 0.01, node.z + sz * (halfRoad + 0.65));
+          worldGroup.add(adaNS);
+        }
+      }
+    }
+
+    // Fill continuous raised sidewalk across unbroken T-intersection sides (e.g., State St fronting The Diag!)
+    if (!branches.east) {
+      const fillE = new THREE.Mesh(new THREE.BoxGeometry(swW, swH, ROAD_WIDTH), cornerConcreteMat);
+      fillE.position.set(node.x + cOff, swH / 2, node.z);
+      fillE.receiveShadow = true;
+      worldGroup.add(fillE);
+    }
+    if (!branches.west) {
+      const fillW = new THREE.Mesh(new THREE.BoxGeometry(swW, swH, ROAD_WIDTH), cornerConcreteMat);
+      fillW.position.set(node.x - cOff, swH / 2, node.z);
+      fillW.receiveShadow = true;
+      worldGroup.add(fillW);
+    }
+    if (!branches.north) {
+      const fillN = new THREE.Mesh(new THREE.BoxGeometry(ROAD_WIDTH, swH, swW), cornerConcreteMat);
+      fillN.position.set(node.x, swH / 2, node.z - cOff);
+      fillN.receiveShadow = true;
+      worldGroup.add(fillN);
+    }
+    if (!branches.south) {
+      const fillS = new THREE.Mesh(new THREE.BoxGeometry(ROAD_WIDTH, swH, swW), cornerConcreteMat);
+      fillS.position.set(node.x, swH / 2, node.z + cOff);
+      fillS.receiveShadow = true;
+      worldGroup.add(fillS);
+    }
+
+    // Continental Ladder Crosswalks ONLY across active incoming road branches!
+    const drawCrosswalk = (dirX, dirZ) => {
+      const horizCross = dirZ !== 0; // Crosses a North/South branch horizontally
+      const baseX = node.x + dirX * (halfRoad + 1.35);
+      const baseZ = node.z + dirZ * (halfRoad + 1.35);
+      for (let s = -6.0; s <= 6.0; s += 2.0) {
+        const bar = new THREE.Mesh(
+          new THREE.PlaneGeometry(horizCross ? 0.95 : 2.5, horizCross ? 2.5 : 0.95),
+          crosswalkWhiteMat
+        );
+        bar.rotation.x = -Math.PI / 2;
+        bar.position.set(
+          baseX + (horizCross ? s : 0),
+          0.118,
+          baseZ + (horizCross ? 0 : s)
+        );
+        worldGroup.add(bar);
+      }
+    };
+    if (branches.north) drawCrosswalk(0, -1);
+    if (branches.south) drawCrosswalk(0, 1);
+    if (branches.east)  drawCrosswalk(1, 0);
+    if (branches.west)  drawCrosswalk(-1, 0);
+
+    // AUTHENTIC ANN ARBOR GREEN STREET-NAME BLADE SIGNS AT EVERY INTERSECTION CORNER!
+    const signGroup = new THREE.Group();
+    signGroup.position.set(node.x - (halfRoad + 1.15), swH, node.z - (halfRoad + 1.15));
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 3.9, 8), postSteelMat);
+    pole.position.y = 1.95;
+    signGroup.add(pole);
+
+    if (ewName) {
+      const ewMat = getBladeMat(ewName);
+      const ewBox = new THREE.Mesh(
+        new THREE.BoxGeometry(3.4, 0.68, 0.1),
+        [postSteelMat, postSteelMat, postSteelMat, postSteelMat, ewMat, ewMat]
+      );
+      ewBox.position.set(0.85, 3.85, 0);
+      signGroup.add(ewBox);
+    }
+    if (nsName) {
+      const nsMat = getBladeMat(nsName);
+      const nsBox = new THREE.Mesh(
+        new THREE.BoxGeometry(0.1, 0.68, 3.4),
+        [nsMat, nsMat, postSteelMat, postSteelMat, postSteelMat, postSteelMat]
+      );
+      nsBox.position.set(0, 3.16, 0.85);
+      signGroup.add(nsBox);
+    }
+    worldGroup.add(signGroup);
+
+    // Opposite SE corner gets a second matching street sign post on major intersections for 360° readability!
+    if (SIGNALIZED_NODES.has(nodeId)) {
+      const cloneSign = signGroup.clone();
+      cloneSign.position.set(node.x + (halfRoad + 1.15), swH, node.z + (halfRoad + 1.15));
+      cloneSign.rotation.y = Math.PI;
+      worldGroup.add(cloneSign);
+    } else {
+      // Non-signalized intersections get crisp Red Octagonal STOP Signs at the corners!
+      for (const [cx, cz, rot] of [
+        [halfRoad + 0.95, halfRoad + 2.8, 0],
+        [-(halfRoad + 0.95), -(halfRoad + 2.8), Math.PI],
+      ]) {
+        const sp = new THREE.Group();
+        sp.position.set(node.x + cx, swH, node.z + cz);
+        sp.rotation.y = rot;
+        const sPole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 2.7, 6), postSteelMat);
+        sPole.position.y = 1.35;
+        sp.add(sPole);
+        const oct = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 1.15), stopSignMat);
+        oct.position.set(0, 2.55, 0.06);
+        sp.add(oct);
+        worldGroup.add(sp);
+      }
+    }
+  }
+
+  // 2. CANTILEVERED TRAFFIC SIGNAL GANTRIES AT MAJOR SIGNALIZED INTERSECTIONS
+  const redSigMat = new THREE.MeshBasicMaterial({ color: 0xff1744 });
+  const amberSigMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b });
+  const greenSigMat = new THREE.MeshBasicMaterial({ color: 0x22c55e });
+
+  for (const nid of [
+    'hur_ash', 'lib_ash',
+    'lib_main', 'wil_main', 'hur_main', 'sou_main', 'hoo_main',
+    'lib_state', 'wil_state', 'sou_state', 'hur_state', 'hoo_state',
+    'sou_eastu', 'bon_beal',
+  ]) {
+    const n = NODES[nid];
+    if (!n) continue;
+    const { ewName } = getIntersectionInfo(nid);
+    const g = new THREE.Group();
+    g.position.set(n.x + halfRoad + 1.6, swH, n.z - (halfRoad + 1.6));
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 6.8, 10), postSteelMat);
+    mast.position.y = 3.4;
+    g.add(mast);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(9.2, 0.18, 0.18), postSteelMat);
+    arm.position.set(-4.6, 6.4, 0);
+    g.add(arm);
+
+    // Overhead illuminated street-name placard mounted right on the traffic mast arm (just like real Ann Arbor!)
+    if (ewName) {
+      const armMat = getBladeMat(ewName);
+      const armSign = new THREE.Mesh(
+        new THREE.BoxGeometry(4.2, 0.78, 0.12),
+        [postSteelMat, postSteelMat, postSteelMat, postSteelMat, armMat, armMat]
+      );
+      armSign.position.set(-4.8, 6.45, 0.15);
+      g.add(armSign);
+    }
+
+    for (const ax of [-2.4, -7.4]) {
+      const box = new THREE.Mesh(new THREE.BoxGeometry(0.48, 1.25, 0.38), postSteelMat);
+      box.position.set(ax, 5.85, 0);
+      g.add(box);
+      const lR = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 8), redSigMat);
+      lR.position.set(ax, 6.21, 0.2);
+      g.add(lR);
+      const lY = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 8), amberSigMat);
+      lY.position.set(ax, 5.85, 0.2);
+      g.add(lY);
+      const lG = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 8), greenSigMat);
+      lG.position.set(ax, 5.49, 0.2);
+      g.add(lG);
+    }
+    worldGroup.add(g);
+  }
+
+  // 3. ROAD SEGMENTS WITH FULL LANE TEXTURES + WIDE RAISED 3D SIDEWALKS + SPEED LIMIT SIGNS!
+  const speed25Tex = makeLabelTexture('25', {
+    bg: '#f8fafc', fg: '#0f172a', border: '#0f172a', width: 192, height: 256, fontSize: 92, subText: 'MPH',
+  });
+  const speed35Tex = makeLabelTexture('35', {
+    bg: '#f8fafc', fg: '#0f172a', border: '#0f172a', width: 192, height: 256, fontSize: 92, subText: 'MPH',
+  });
+
+  for (const r of ROADS) {
+    const na = NODES[r.a];
+    const nb = NODES[r.b];
+    const dx = nb.x - na.x;
+    const dz = nb.z - na.z;
+    const len = Math.hypot(dx, dz);
+    const cx = (na.x + nb.x) / 2;
+    const cz = (na.z + nb.z) / 2;
+    const horiz = Math.abs(dx) > Math.abs(dz);
+    // Stop cleanly right behind intersection crosswalks!
+    const segLen = Math.max(2, len - ROAD_WIDTH - 4.8);
+
+    // High-res custom lane-marked road surface!
+    const laneTex = createRoadLaneTexture(r, segLen);
+    const segMat = new THREE.MeshStandardMaterial({
+      map: laneTex,
+      roughness: 0.82,
+      metalness: 0.08,
+    });
+
+    // Always PlaneGeometry(ROAD_WIDTH, segLen) rotated so U = across road width, V = along road length!
+    const asphalt = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_WIDTH, segLen), segMat);
+    asphalt.rotation.order = 'YXZ';
+    // Heading from A to B:
+    // PlaneGeometry local +Y rotated by rotation.x = -PI/2 points along -Z (North)!
+    // So if road goes A -> B along -Z (dz < 0), rotY = 0; along +Z (dz > 0), rotY = PI;
+    // along +X (dx > 0), rotY = -PI/2; along -X (dx < 0), rotY = +PI/2!
+    let rotY = 0;
+    if (horiz) rotY = dx > 0 ? -Math.PI / 2 : Math.PI / 2;
+    else rotY = dz > 0 ? Math.PI : 0;
+
+    asphalt.rotation.y = rotY;
+    asphalt.rotation.x = -Math.PI / 2;
+    asphalt.position.set(cx, r.isBridge ? 0.16 : 0.11, cz);
+    asphalt.receiveShadow = true;
+    worldGroup.add(asphalt);
+
+    // Fill connector asphalt apron under crosswalk zone
+    const fullAsphalt = new THREE.Mesh(
+      new THREE.PlaneGeometry(horiz ? len - ROAD_WIDTH : ROAD_WIDTH, horiz ? ROAD_WIDTH : len - ROAD_WIDTH),
+      baseAsphaltMat
+    );
+    fullAsphalt.rotation.x = -Math.PI / 2;
+    fullAsphalt.position.set(cx, r.isBridge ? 0.15 : 0.102, cz);
+    fullAsphalt.receiveShadow = true;
+    worldGroup.add(fullAsphalt);
+
+    // Wide Raised 3D Concrete & Brick-Ribbon Sidewalks on BOTH sides of every road!
+    if (!r.isBridge) {
+      const swSegLen = Math.max(1, len - ROAD_WIDTH - swW * 2);
+      const swTex = swBaseTex.clone();
+      swTex.needsUpdate = true;
+      if (swTex.repeat) swTex.repeat.set(1, Math.max(1, Math.round(swSegLen / 12)));
+      const swTopMat = new THREE.MeshStandardMaterial({ map: swTex, roughness: 0.86 });
+
+      for (const side of [-1, 1]) {
+        const offset = side * (halfRoad + swW / 2);
+        const swMesh = new THREE.Mesh(
+          new THREE.BoxGeometry(swW, swH, swSegLen),
+          [cornerConcreteMat, cornerConcreteMat, swTopMat, cornerConcreteMat, cornerConcreteMat, cornerConcreteMat]
+        );
+        if (horiz) {
+          swMesh.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2;
+          swMesh.position.set(cx, swH / 2, cz + offset);
+        } else {
+          swMesh.rotation.y = side > 0 ? 0 : Math.PI;
+          swMesh.position.set(cx + offset, swH / 2, cz);
+        }
+        swMesh.receiveShadow = true;
+        worldGroup.add(swMesh);
+      }
+
+      // Roadside Speed Limit Sign mid-block on major thoroughfares
+      if (segLen > 55) {
+        const spSign = new THREE.Group();
+        const sTex = (r.speedLimit || 25) >= 35 ? speed35Tex : speed25Tex;
+        const sPole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 2.8, 6), postSteelMat);
+        sPole.position.y = 1.4;
+        spSign.add(sPole);
+        const plate = new THREE.Mesh(
+          new THREE.BoxGeometry(0.95, 1.25, 0.06),
+          new THREE.MeshBasicMaterial({ map: sTex })
+        );
+        plate.position.y = 2.55;
+        spSign.add(plate);
+
+        if (horiz) {
+          spSign.position.set(cx, swH, cz + halfRoad + 1.0);
+          spSign.rotation.y = Math.PI / 2;
+        } else {
+          spSign.position.set(cx + halfRoad + 1.0, swH, cz);
+        }
+        worldGroup.add(spSign);
+      }
+    } else {
+      // Steel Arch Huron River Bridges with Raised Pedestrian Sidewalk Decks Inside Steel Guardrails!
+      const bridgeLen = RIVER_HALF_WIDTH * 2 + 20;
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(ROAD_WIDTH + 8.4, 1.1, bridgeLen), bridgeConcreteMat);
+      deck.position.set(cx, -0.4, RIVER_Z);
+      worldGroup.add(deck);
+
+      // Raised bridge pedestrian walkways on left & right
+      for (const side of [-1, 1]) {
+        const bWalk = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.24, bridgeLen), cornerConcreteMat);
+        bWalk.position.set(cx + side * (halfRoad + 1.45), 0.22, RIVER_Z);
+        worldGroup.add(bWalk);
+
+        const gx = cx + side * (halfRoad + 3.1);
+        const barrier = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.35, bridgeLen), bridgeConcreteMat);
+        barrier.position.set(gx, 0.75, RIVER_Z);
+        worldGroup.add(barrier);
+
+        colliders.push({
+          minX: gx - 0.75,
+          maxX: gx + 0.75,
+          minZ: RIVER_Z - bridgeLen / 2,
+          maxZ: RIVER_Z + bridgeLen / 2,
+          height: 3.2,
+          label: r.name,
+        });
+
+        for (let k = -3; k <= 3; k++) {
+          const postH = 8.4 - (k * k) * 0.6;
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.55, postH, 0.55), bridgeSteelMat);
+          post.position.set(gx, postH / 2 + 1.15, RIVER_Z + k * 10.5);
+          worldGroup.add(post);
+        }
+        const archTop = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.75, bridgeLen * 0.8), bridgeSteelMat);
+        archTop.position.set(gx, 9.3, RIVER_Z);
+        worldGroup.add(archTop);
+      }
+
+      for (const pz of [RIVER_Z - 18, RIVER_Z + 18]) {
+        for (const px of [cx - 5, cx + 5]) {
+          const pier = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.5, 3.4, 12), bridgeConcreteMat);
+          pier.position.set(px, -1.8, pz);
+          worldGroup.add(pier);
+        }
+      }
+
+      const signTex = makeLabelTexture(r.name.toUpperCase(), {
+        bg: '#0c5c34', fg: '#ffffff', border: '#ffffff', fontSize: 38,
+        subText: cx < 0 ? '↑ NORTH CAMPUS   •   KERRYTOWN ↓' : '↑ NORTH CAMPUS / EECS   •   MEDICAL CAMPUS ↓',
+      });
+      const overhead = new THREE.Mesh(
+        new THREE.BoxGeometry(ROAD_WIDTH + 5.8, 2.4, 0.5),
+        new THREE.MeshBasicMaterial({ map: signTex })
+      );
+      overhead.position.set(cx, 8.5, RIVER_Z);
+      worldGroup.add(overhead);
+    }
+  }
+
+  // 4. ICONIC UM MAIZE-AND-BLUE CAMPUS WAYFINDING MONOLITH SIGNS & HIGHWAY DIRECTIONAL SIGNS!
+  const umNavyMat = new THREE.MeshStandardMaterial({ color: 0x00274c, roughness: 0.45, metalness: 0.25 });
+  const umMaizeMat = new THREE.MeshStandardMaterial({ color: 0xffcb05, roughness: 0.38, metalness: 0.3 });
+
+  function addCampusMonolithSign(x, z, rotY, title, subText) {
+    const g = new THREE.Group();
+    g.position.set(x, swH, z);
+    g.rotation.y = rotY;
+
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.45, 0.85), cornerConcreteMat);
+    plinth.position.y = 0.22;
+    g.add(plinth);
+
+    const body = new THREE.Mesh(new THREE.BoxGeometry(3.0, 3.2, 0.55), umNavyMat);
+    body.position.y = 2.0;
+    body.castShadow = true;
+    g.add(body);
+
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(3.15, 0.35, 0.65), umMaizeMat);
+    cap.position.y = 3.72;
+    g.add(cap);
+
+    const tex = makeLabelTexture(`M  ${title}`, {
+      bg: '#00274c', fg: '#ffcb05', border: '#ffcb05', width: 512, height: 256, fontSize: 42, subText,
+    });
+    const faceMat = new THREE.MeshBasicMaterial({ map: tex });
+    for (const side of [-1, 1]) {
+      const plate = new THREE.Mesh(new THREE.PlaneGeometry(2.75, 1.8), faceMat);
+      plate.position.set(0, 2.35, side * 0.29);
+      if (side < 0) plate.rotation.y = Math.PI;
+      g.add(plate);
+    }
+    worldGroup.add(g);
+  }
+
+  addCampusMonolithSign(12.2, 34, -Math.PI / 2, 'CENTRAL CAMPUS', 'THE DIAG • ANGELL • KELSEY MUSEUM');
+  addCampusMonolithSign(-12.2, 86, Math.PI / 2, 'MICHIGAN UNION', "REGENTS' CUBE • STATE ST");
+  addCampusMonolithSign(12.2, 126, -Math.PI / 2, 'UMMA ART MUSEUM', 'ALUMNI MEMORIAL HALL • SOUTH U');
+  addCampusMonolithSign(13.5, 158, 0, 'LAW QUADRANGLE', 'HUTCHINS • COOK LEGAL RESEARCH');
+  addCampusMonolithSign(-120, 253, Math.PI, 'MICHIGAN STADIUM', 'THE BIG HOUSE • NORTH TUNNEL →');
+  addCampusMonolithSign(78, -393, 0, 'NORTH CAMPUS', 'LURIE TOWER • BEYSTER EECS');
+  addCampusMonolithSign(12.2, -108, -Math.PI / 2, 'NORTH QUAD & RACKHAM', 'INGALLS MALL • GRADUATE LIBRARY');
+  addCampusMonolithSign(134, -133, Math.PI, 'MICHIGAN MEDICINE', 'MOTT CHILDREN • CVC • ROGEL CANCER');
+  addCampusMonolithSign(253, -72, -Math.PI / 2, 'NICHOLS ARBORETUM', 'PEONY GARDEN • HURON RIVER TRAILS');
+  addCampusMonolithSign(254, -368, 0, 'HURON TOWERS', '2200 FULLER CT • RIVERFRONT APARTMENTS');
+
+  // Green Roadside District Guide Signs
+  function addDistrictGuideSign(x, z, rotY, line1, line2) {
+    const g = new THREE.Group();
+    g.position.set(x, swH, z);
+    g.rotation.y = rotY;
+    for (const px of [-1.4, 1.4]) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 3.6, 6), postSteelMat);
+      post.position.set(px, 1.8, 0);
+      g.add(post);
+    }
+    const gTex = makeLabelTexture(line1, {
+      bg: '#0c5c34', fg: '#ffffff', border: '#ffffff', width: 512, height: 160, fontSize: 38, subText: line2,
+    });
+    const board = new THREE.Mesh(
+      new THREE.BoxGeometry(4.4, 1.45, 0.12),
+      new THREE.MeshBasicMaterial({ map: gTex })
+    );
+    board.position.y = 3.25;
+    g.add(board);
+    worldGroup.add(g);
+  }
+
+  addDistrictGuideSign(-208, -15, -Math.PI / 2, 'DOWNTOWN MAIN ST', 'FIRST NATIONAL • SHINOLA • ASHLEY ST');
+  addDistrictGuideSign(-148, -234, 0, 'AMTRAK STATION (ARB)', '325 DEPOT ST • WOLVERINE LINE');
+  addDistrictGuideSign(-12.2, -45, Math.PI / 2, 'STATE ST THEATERS', 'STATE THEATRE • MICHIGAN THEATER • M-DEN');
+  addDistrictGuideSign(-98, -207, 0, 'KERRYTOWN MARKET', "FARMERS MARKET • ZINGERMAN'S • BRAUN CT");
+  addDistrictGuideSign(-52, -234, 0, 'HISTORIC DEPOT ST', 'THE GANDY DANCER • ARGO CANOE LIVERY');
+  addDistrictGuideSign(-98, -238, 0, '↑ BROADWAY BRIDGE', 'TO NORTH CAMPUS & LURIE TOWER');
+  addDistrictGuideSign(228, -238, 0, '↑ FULLER RD BRIDGE', 'TO NORTH CAMPUS & BEYSTER EECS');
+  addDistrictGuideSign(-12, 226, Math.PI / 2, '↓ STADIUM DISTRICT', 'THE BIG HOUSE • CRISLER • MAIZE N SPRAY');
+}

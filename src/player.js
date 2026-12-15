@@ -1,0 +1,529 @@
+import * as THREE from 'three';
+import { RIVER_Z, RIVER_HALF_WIDTH, isInHuronRiver, getSurfaceElevation } from './worldData.js';
+import { buildRealisticCharacter, animateCharacterRig } from './characterModel.js';
+
+// Classic GTA Arsenal: Player starts UNARMED (Fists only)!
+// All melee weapons and firearms must be discovered & picked up around Ann Arbor!
+export const WEAPONS = [
+  { id: 'fists',    name: 'FISTS',             range: 3.4, cooldown: 0.34, damage: 28,  infinite: true,  unlocked: true,  pickupAmmo: 0,  color: 0x94a3b8 },
+  { id: 'stick',    name: 'YOST HOCKEY STICK', range: 4.5, cooldown: 0.40, damage: 58,  infinite: true,  unlocked: false, pickupAmmo: 0,  color: 0xffcb05 },
+  { id: 'pistol',   name: '9MM PISTOL',        range: 46,  cooldown: 0.30, damage: 36,  infinite: false, unlocked: false, ammo: 0, pickupAmmo: 36, pellets: 1, spread: 0.015, speed: 96,  projColor: 0xfef08a, color: 0x22c55e },
+  { id: 'shotgun',  name: 'SAWED-OFF SHOTGUN', range: 28,  cooldown: 0.72, damage: 26,  infinite: false, unlocked: false, ammo: 0, pickupAmmo: 16, pellets: 5, spread: 0.14,  speed: 88,  projColor: 0xfb923c, color: 0xf97316 },
+  { id: 'smg',      name: 'RAPID SMG',         range: 48,  cooldown: 0.10, damage: 22,  infinite: false, unlocked: false, ammo: 0, pickupAmmo: 90, pellets: 1, spread: 0.045, speed: 98,  projColor: 0x38bdf8, color: 0x38bdf8 },
+  { id: 'rifle',    name: 'ASSAULT CARBINE',   range: 72,  cooldown: 0.13, damage: 34,  infinite: false, unlocked: false, ammo: 0, pickupAmmo: 75, pellets: 1, spread: 0.012, speed: 120, projColor: 0xc084fc, color: 0xa855f7 },
+  { id: 'launcher', name: 'ROCKET LAUNCHER',   range: 68,  cooldown: 0.95, damage: 210, infinite: false, unlocked: false, ammo: 0, pickupAmmo: 6,  pellets: 1, spread: 0,     speed: 64,  projColor: 0xff4d00, explosive: true, color: 0xef4444 },
+];
+
+export const PLAYER_OUTFITS = [
+  {
+    id: 'varsity',
+    name: 'VARSITY LETTERMAN',
+    cost: 0,
+    desc: 'Classic UM Navy & Maize sleeves with baseball cap',
+    rigOpts: {
+      archetype: 'player', shirtColor: 0x00274c, sleeveColor: 0xfef08a, trimColor: 0xffcb05,
+      pantsColor: 0x1e293b, shoeColor: 0xf8fafc, hairStyle: 'cap', hasBackpack: true, backpackColor: 0x111827, heightScale: 1.03,
+    },
+  },
+  {
+    id: 'football',
+    name: 'BIG HOUSE WINGED UNIFORM',
+    cost: 850,
+    desc: 'Michigan #1 Jersey, Maize Pants & 3D Winged Football Helmet',
+    rigOpts: {
+      archetype: 'varsity', shirtColor: 0x00274c, sleeveColor: 0x00274c, trimColor: 0xffcb05,
+      pantsColor: 0xffcb05, shoeColor: 0x00274c, hairStyle: 'winged_helmet', hasBackpack: false, heightScale: 1.05, buildScale: 1.08,
+    },
+  },
+  {
+    id: 'hockey',
+    name: 'YOST CHAMPIONSHIP SWEATER',
+    cost: 750,
+    desc: 'Maize Michigan Ice Hockey Sweater & Winter Beanie',
+    rigOpts: {
+      archetype: 'um_student', shirtColor: 0xffcb05, sleeveColor: 0xffcb05, trimColor: 0x00274c,
+      pantsColor: 0x0f172a, shoeColor: 0xf8fafc, hairStyle: 'beanie', hasBackpack: false, heightScale: 1.04, buildScale: 1.05,
+    },
+  },
+  {
+    id: 'hoodie',
+    name: "GREY BLOCK 'M' HOODIE",
+    cost: 400,
+    desc: 'Heather-gray Diag student hoodie, headphones & backpack',
+    rigOpts: {
+      archetype: 'um_student', shirtColor: 0x9ca3af, sleeveColor: 0x9ca3af, trimColor: 0x00274c,
+      pantsColor: 0x1e3a5f, shoeColor: 0xf8fafc, hairStyle: 'short', hasHeadphones: true, hasBackpack: true, backpackColor: 0x00274c, heightScale: 1.03,
+    },
+  },
+  {
+    id: 'doctor',
+    name: 'MICHIGAN MEDICINE SURGEON',
+    cost: 1100,
+    desc: 'White Chief Surgeon lab coat over scrubs & eyeglasses',
+    rigOpts: {
+      archetype: 'medic', shirtColor: 0xf8fafc, sleeveColor: 0xf8fafc, trimColor: 0x38bdf8,
+      pantsColor: 0x0284c7, shoeColor: 0xf8fafc, hairStyle: 'short', hasGlasses: true, hasBackpack: false, heightScale: 1.03,
+    },
+  },
+  {
+    id: 'tuxedo',
+    name: 'MICHIGAN THEATER TUXEDO',
+    cost: 2200,
+    desc: 'Midnight black-tie gala blazer, crisp dress shirt & gold trim',
+    rigOpts: {
+      archetype: 'professor', shirtColor: 0x090d16, sleeveColor: 0x090d16, trimColor: 0xffcb05,
+      pantsColor: 0x090d16, shoeColor: 0x111827, hairStyle: 'short', hasGlasses: false, hasBackpack: false, heightScale: 1.04,
+    },
+  },
+];
+
+export function buildCharacterMesh(opts = {}) {
+  return buildRealisticCharacter(opts);
+}
+
+export class PlayerController {
+  constructor(scene, world, vehicleMgr, audio, onToast) {
+    this.scene = scene;
+    this.world = world;
+    this.vehicleMgr = vehicleMgr;
+    this.audio = audio;
+    this.onToast = onToast;
+
+    // Playable Wolverine protagonist in UM Navy & Maize Varsity Letterman Jacket!
+    this.rig = buildRealisticCharacter({
+      archetype: 'player',
+      shirtColor: 0x00274c,
+      sleeveColor: 0xfef08a,
+      trimColor: 0xffcb05,
+      pantsColor: 0x1e293b,
+      shoeColor: 0xf8fafc,
+      hairStyle: 'cap',
+      hasBackpack: true,
+      backpackColor: 0x111827,
+      heightScale: 1.03,
+    });
+    this.mesh = this.rig.group;
+
+    // Spawn on the wide East Sidewalk of S State St overlooking Angell Hall, Nickels Arcade & Burton Tower!
+    this.x = 10.8;
+    this.z = 52;
+    this.y = getSurfaceElevation(this.x, this.z);
+    this.vy = 0;
+    this.heading = Math.PI;
+    this.mesh.position.set(this.x, this.y, this.z);
+    scene.add(this.mesh);
+
+    this.health = 100;
+    this.maxHealth = 100;
+    this.sprintMult = 1.0;
+    this.armor = 50;
+    this.cash = 500;
+    this.wantedLevel = 0;
+    this.wantedCooldown = 0;
+    this.equippedOutfit = 'varsity';
+    this.unlockedOutfits = new Set(['varsity']);
+
+    this.inVehicle = null;
+    this.weaponIndex = 0;
+    this.weapons = WEAPONS.map((w) => ({ ...w }));
+    this.attackTimer = 0;
+    this.walkCycle = 0;
+    this.idleClock = 0;
+
+    this.projectiles = [];
+    this.projGroup = new THREE.Group();
+    scene.add(this.projGroup);
+  }
+
+  get currentWeapon() {
+    return this.weapons[this.weaponIndex];
+  }
+
+  applyOutfit(outfitId) {
+    const found = PLAYER_OUTFITS.find((o) => o.id === outfitId) || PLAYER_OUTFITS[0];
+    this.equippedOutfit = found.id;
+    this.unlockedOutfits.add(found.id);
+
+    const wasVisible = this.mesh ? this.mesh.visible : true;
+    if (this.mesh) {
+      this.scene.remove(this.mesh);
+    }
+    this.rig = buildRealisticCharacter(found.rigOpts);
+    this.mesh = this.rig.group;
+    this.mesh.visible = wasVisible;
+    this.mesh.position.set(this.x, this.y, this.z);
+    this.mesh.rotation.y = this.heading;
+    this.scene.add(this.mesh);
+    this.syncWeaponVisual();
+  }
+
+  syncWeaponVisual() {
+    const w = this.currentWeapon;
+    const vis = this.rig.weaponVisuals;
+    if (w.id === 'fists') {
+      this.rig.weaponProp.visible = false;
+    } else {
+      this.rig.weaponProp.visible = true;
+      vis.hockeyGroup.visible = w.id === 'stick';
+      if (vis.pistolGroup) vis.pistolGroup.visible = w.id === 'pistol';
+      if (vis.shotgunGroup) vis.shotgunGroup.visible = w.id === 'shotgun';
+      vis.smgBody.visible = w.id === 'smg';
+      vis.smgMag.visible = w.id === 'smg';
+      if (vis.rifleGroup) vis.rifleGroup.visible = w.id === 'rifle';
+      vis.launcherTube.visible = w.id === 'launcher';
+    }
+  }
+
+  grantWeapon(weaponId, bonusAmmo = null, autoEquipIfUnarmed = true) {
+    const idx = this.weapons.findIndex((w) => w.id === weaponId);
+    if (idx === -1) return null;
+    const w = this.weapons[idx];
+    const wasNew = !w.unlocked;
+    w.unlocked = true;
+    let added = 0;
+    if (!w.infinite) {
+      added = bonusAmmo !== null ? bonusAmmo : w.pickupAmmo;
+      w.ammo += added;
+    }
+    if (autoEquipIfUnarmed && (wasNew || this.weaponIndex === 0)) {
+      this.weaponIndex = idx;
+      this.syncWeaponVisual();
+    }
+    return { weapon: w, wasNew, added };
+  }
+
+  selectWeaponSlot(slotIdx) {
+    if (slotIdx < 0 || slotIdx >= this.weapons.length) return;
+    const target = this.weapons[slotIdx];
+    if (!target.unlocked) {
+      this.onToast(`${target.name} not found yet — search Ann Arbor alleys & landmarks!`);
+      return;
+    }
+    if (!target.infinite && target.ammo <= 0) {
+      this.onToast(`${target.name} is out of ammo!`);
+      return;
+    }
+    this.weaponIndex = slotIdx;
+    this.syncWeaponVisual();
+    this.audio.playClick();
+  }
+
+  cycleWeapon(dir = 1) {
+    if (dir === 0) {
+      if (!this.currentWeapon.unlocked) this.weaponIndex = 0;
+      this.syncWeaponVisual();
+      this.audio.playClick();
+      return;
+    }
+    const len = this.weapons.length;
+    for (let step = 1; step <= len; step++) {
+      const candidate = (this.weaponIndex + dir * step + len * 4) % len;
+      const w = this.weapons[candidate];
+      if (w.unlocked && (w.infinite || w.ammo > 0)) {
+        this.weaponIndex = candidate;
+        this.syncWeaponVisual();
+        this.audio.playClick();
+        return;
+      }
+    }
+  }
+
+  takeDamage(amount) {
+    if (this.health <= 0) return;
+    if (this.armor > 0) {
+      const absorbed = Math.min(this.armor, amount * 0.7);
+      this.armor -= absorbed;
+      amount -= absorbed;
+    }
+    this.health = Math.max(0, this.health - amount);
+  }
+
+  tryEnterOrExitVehicle(pedMgr, onCrime) {
+    if (this.inVehicle) {
+      const v = this.inVehicle;
+      v.isPlayerControlled = false;
+      v.hasDriver = false;
+      v.isParked = true;
+
+      const sideX = -Math.cos(v.heading) * (v.spec.width * 0.5 + 1.3);
+      const sideZ = Math.sin(v.heading) * (v.spec.width * 0.5 + 1.3);
+      this.x = v.x + sideX;
+      this.z = v.z + sideZ;
+      this.y = Math.max(getSurfaceElevation(this.x, this.z), v.y);
+      this.heading = v.heading;
+      this.inVehicle = null;
+      this.mesh.visible = true;
+      this.mesh.position.set(this.x, this.y, this.z);
+      this.audio.playDoor();
+      return;
+    }
+
+    const target = this.vehicleMgr.findNearestJackableVehicle(this.x, this.z, 6.5);
+    if (!target) return;
+
+    if (target.hasDriver) {
+      const ejectX = target.x - Math.cos(target.heading) * (target.spec.width * 0.5 + 1.4);
+      const ejectZ = target.z + Math.sin(target.heading) * (target.spec.width * 0.5 + 1.4);
+
+      if (pedMgr) {
+        const wasCop = target.isPolice;
+        pedMgr.spawnEjectedDriver(ejectX, ejectZ, wasCop);
+      }
+
+      if (target.isPolice) {
+        onCrime(1.6, 'HIJACKED AAPD INTERCEPTOR!', { isAgainstPolice: true, maxStars: 2 });
+      } else {
+        this.onToast(`Carjacked ${target.spec.name}!`);
+        // In real GTA, carjacking a civilian car only triggers ★1 immediately if witnessed by police nearby
+        // (or after a multi-carjacking spree within a short window)!
+        onCrime(0.36, 'GRAND THEFT AUTO REPORTED!', { maxStars: 1 });
+      }
+    } else {
+      this.onToast(`Entered ${target.spec.name}`);
+    }
+
+    target.isPlayerControlled = true;
+    target.isParked = false;
+    target.hasDriver = true;
+    target.aiChase = false;
+    target.aiFlee = false;
+
+    this.inVehicle = target;
+    this.mesh.visible = false;
+    this.audio.playDoor();
+  }
+
+  handleRiverSplash(v) {
+    if (this.inVehicle === v) {
+      v.isPlayerControlled = false;
+      this.inVehicle = null;
+      this.mesh.visible = true;
+    }
+    this.vehicleMgr.removeVehicle(v);
+    this.z = this.z < RIVER_Z ? RIVER_Z - RIVER_HALF_WIDTH - 5 : RIVER_Z + RIVER_HALF_WIDTH + 5;
+    this.y = getSurfaceElevation(this.x, this.z);
+    this.vy = 0;
+    this.mesh.position.set(this.x, this.y, this.z);
+    this.onToast('Sank ride in the Huron River! Swam ashore.', 'police');
+  }
+
+  fireOrSwing(pedMgr, onCrime) {
+    if (this.inVehicle || this.attackTimer > 0) return;
+    const w = this.currentWeapon;
+    if (!w.infinite && w.ammo <= 0) {
+      const fallbackIdx = this.weapons[1]?.unlocked ? 1 : 0;
+      this.weaponIndex = fallbackIdx;
+      this.syncWeaponVisual();
+      this.onToast(`${w.name} out of ammo! Switched to ${this.currentWeapon.name}.`);
+      return;
+    }
+
+    this.attackTimer = w.cooldown;
+    if (!w.infinite) w.ammo--;
+
+    const fx = Math.sin(this.heading);
+    const fz = Math.cos(this.heading);
+
+    this.rig.armR.rotation.x = -1.55;
+    this.rig.elbowR.rotation.x = -0.35;
+
+    if (w.id === 'fists' || w.id === 'stick') {
+      this.audio.playSwing();
+      if (pedMgr) {
+        pedMgr.checkMeleeHit(this.x, this.z, fx, fz, w.range, w.damage, onCrime);
+      }
+      for (const v of this.vehicleMgr.vehicles) {
+        if (v.destroyed) continue;
+        const dx = v.x - this.x;
+        const dz = v.z - this.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist < w.range + 2.2 && (dx * fx + dz * fz) > 0) {
+          this.vehicleMgr.damageVehicle(v, w.damage * 0.65, true, onCrime);
+          this.audio.playCrash(0.3);
+        }
+      }
+    } else {
+      this.audio.playShot(Boolean(w.explosive));
+      const pellets = w.pellets || 1;
+      const spread = w.spread || 0;
+      const spd = w.speed || (w.explosive ? 64 : 96);
+      const size = w.explosive ? 0.42 : w.id === 'shotgun' ? 0.16 : 0.2;
+      const color = w.projColor || 0xffcb05;
+
+      for (let p = 0; p < pellets; p++) {
+        const angleJitter = pellets > 1
+          ? ((p / (pellets - 1)) - 0.5) * spread * 2 + (Math.random() - 0.5) * 0.03
+          : (Math.random() - 0.5) * spread;
+        const ang = this.heading + angleJitter;
+        const pfx = Math.sin(ang);
+        const pfz = Math.cos(ang);
+
+        const pMesh = new THREE.Mesh(
+          new THREE.SphereGeometry(size, 6, 6),
+          new THREE.MeshBasicMaterial({ color })
+        );
+        pMesh.position.set(this.x + fx * 1.1, this.y + 1.35, this.z + fz * 1.1);
+        this.projGroup.add(pMesh);
+        this.projectiles.push({
+          mesh: pMesh,
+          x: pMesh.position.x,
+          y: pMesh.position.y,
+          z: pMesh.position.z,
+          vx: pfx * spd,
+          vz: pfz * spd,
+          distLeft: w.range,
+          damage: w.damage,
+          explosive: Boolean(w.explosive),
+        });
+      }
+    }
+  }
+
+  update(dt, input, cameraYaw, pedMgr, onCrime) {
+    this.attackTimer = Math.max(0, this.attackTimer - dt);
+    this.idleClock += dt;
+
+    // Update projectiles
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {
+      const p = this.projectiles[i];
+      const step = Math.hypot(p.vx, p.vz) * dt;
+      p.x += p.vx * dt;
+      p.z += p.vz * dt;
+      p.distLeft -= step;
+      p.mesh.position.set(p.x, p.y, p.z);
+
+      let hit = p.distLeft <= 0;
+
+      if (!hit) {
+        for (const v of this.vehicleMgr.vehicles) {
+          if (v === this.inVehicle) continue;
+          if (Math.abs(p.x - v.x) < v.spec.length * 0.55 && Math.abs(p.z - v.z) < v.spec.length * 0.55) {
+            this.vehicleMgr.damageVehicle(v, p.damage, true, onCrime);
+            hit = true;
+            break;
+          }
+        }
+      }
+
+      if (!hit && pedMgr && pedMgr.checkProjectileHit(p.x, p.z, p.explosive ? 6.5 : 1.4, p.damage, onCrime)) {
+        hit = true;
+      }
+
+      if (!hit) {
+        for (const c of this.world.colliders) {
+          if (p.x >= c.minX && p.x <= c.maxX && p.z >= c.minZ && p.z <= c.maxZ) {
+            hit = true;
+            break;
+          }
+        }
+      }
+
+      if (hit) {
+        if (p.explosive) {
+          this.audio.playExplosion();
+          for (let k = 0; k < 10; k++) {
+            this.vehicleMgr.emitSmoke(
+              p.x + (Math.random() - 0.5) * 4,
+              1.1 + Math.random() * 2,
+              p.z + (Math.random() - 0.5) * 4,
+              k % 2 === 0 ? 0xff5500 : 0xfacc15,
+              1.5,
+              0.7
+            );
+          }
+          for (const v of this.vehicleMgr.vehicles) {
+            if (v === this.inVehicle) continue;
+            if (Math.hypot(v.x - p.x, v.z - p.z) < 9.5) {
+              this.vehicleMgr.damageVehicle(v, p.damage, true, onCrime);
+            }
+          }
+          if (pedMgr) pedMgr.checkProjectileHit(p.x, p.z, 8.5, p.damage, onCrime);
+        }
+        this.projGroup.remove(p.mesh);
+        this.projectiles.splice(i, 1);
+      }
+    }
+
+    if (this.inVehicle) {
+      if (this.inVehicle.destroyed) {
+        this.takeDamage(28);
+        this.tryEnterOrExitVehicle(pedMgr, onCrime);
+        return;
+      }
+      this.x = this.inVehicle.x;
+      this.y = this.inVehicle.y;
+      this.z = this.inVehicle.z;
+      this.heading = this.inVehicle.heading;
+      return;
+    }
+
+    const moveForward = (input.forward ? 1 : 0) - (input.backward ? 1 : 0);
+    const moveRight = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+
+    let currentSpeed = 0;
+    if (moveForward !== 0 || moveRight !== 0) {
+      const inputAngle = Math.atan2(moveRight, moveForward);
+      this.heading = cameraYaw - inputAngle;
+
+      currentSpeed = (input.sprint ? 17.5 : 10.5) * (this.sprintMult || 1.0);
+      this.x += Math.sin(this.heading) * currentSpeed * dt;
+      this.z += Math.cos(this.heading) * currentSpeed * dt;
+      this.walkCycle += dt * (input.sprint ? 15.5 : 9.8);
+    }
+
+    const groundY = getSurfaceElevation(this.x, this.z);
+
+    if (input.jump && this.y <= groundY + 0.04) {
+      this.vy = 11.5;
+      this.audio.playJump();
+    }
+
+    if (this.y > groundY || this.vy > 0) {
+      this.y += this.vy * dt;
+      this.vy -= 30 * dt;
+      if (this.y <= groundY) {
+        this.y = groundY;
+        this.vy = 0;
+      }
+    } else {
+      this.y += (groundY - this.y) * Math.min(1, 18 * dt);
+    }
+
+    if (isInHuronRiver(this.x, this.z)) {
+      this.z = this.z < RIVER_Z ? RIVER_Z - RIVER_HALF_WIDTH - 2.5 : RIVER_Z + RIVER_HALF_WIDTH + 2.5;
+    }
+
+    const pr = 0.75;
+    for (const c of this.world.colliders) {
+      if (this.y > c.height) continue;
+      const cx = Math.max(c.minX, Math.min(this.x, c.maxX));
+      const cz = Math.max(c.minZ, Math.min(this.z, c.maxZ));
+      const dx = this.x - cx;
+      const dz = this.z - cz;
+      const dSq = dx * dx + dz * dz;
+      if (dSq < pr * pr) {
+        const d = Math.sqrt(dSq) || 0.001;
+        this.x = cx + (dx / d) * pr;
+        this.z = cz + (dz / d) * pr;
+      }
+    }
+
+    if (input.attack) {
+      this.fireOrSwing(pedMgr, onCrime);
+    }
+
+    const w = this.currentWeapon;
+    const isGun = w.id !== 'fists' && w.id !== 'stick';
+    animateCharacterRig(this.rig, {
+      walkCycle: this.walkCycle,
+      speed: currentSpeed,
+      isSprinting: Boolean(input.sprint && currentSpeed > 0),
+      isArmed: isGun,
+      attackOverride: this.attackTimer > 0,
+      idleTime: this.idleClock,
+    });
+
+    this.mesh.position.set(this.x, this.y, this.z);
+    this.mesh.rotation.y = this.heading;
+  }
+}

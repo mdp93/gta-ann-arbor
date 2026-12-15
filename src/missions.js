@@ -1,0 +1,517 @@
+import * as THREE from 'three';
+import { computeGpsPath, BIG_HOUSE, MAIZE_N_SPRAY } from './worldData.js';
+
+export const MISSION_DEFS = [
+  {
+    id: 'zingermans_heist',
+    shortLabel: 'Z',
+    title: "The Zingerman's Reuben Heist",
+    startX: -92,
+    startZ: -206,
+    reward: 2000,
+  },
+  {
+    id: 'buckeye_sabotage',
+    shortLabel: 'B',
+    title: 'Buckeye Sabotage',
+    startX: -12,
+    startZ: 104,
+    reward: 2800,
+  },
+  {
+    id: 'blue_bus_run',
+    shortLabel: 'M',
+    title: 'Grand Theft Blue Bus',
+    startX: -52,
+    startZ: -392,
+    reward: 3200,
+  },
+  {
+    id: 'eecs_extraction',
+    shortLabel: 'E',
+    title: 'Autograder Blackout',
+    startX: 60,
+    startZ: 58,
+    reward: 4000,
+  },
+  {
+    id: 'big_house_finale',
+    shortLabel: 'S',
+    title: 'Turf War at The Big House',
+    startX: -56,
+    startZ: -40,
+    reward: 7500,
+  },
+];
+
+function createBeaconMesh(color = 0xffcb05, radius = 4.2) {
+  const group = new THREE.Group();
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(radius * 0.76, radius, 28),
+    new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide })
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.2;
+  group.add(ring);
+
+  const pillar = new THREE.Mesh(
+    new THREE.CylinderGeometry(radius * 0.85, radius * 0.85, 16, 20, 1, true),
+    new THREE.MeshBasicMaterial({
+      color,
+      transparent: true,
+      opacity: 0.24,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    })
+  );
+  pillar.position.y = 8;
+  group.add(pillar);
+
+  return group;
+}
+
+export class MissionManager {
+  constructor(scene, vehicleMgr, pedMgr, policeMgr, audio, callbacks) {
+    this.scene = scene;
+    this.vehicleMgr = vehicleMgr;
+    this.pedMgr = pedMgr;
+    this.policeMgr = policeMgr;
+    this.audio = audio;
+    this.cb = callbacks; // { onToast, onBanner }
+
+    this.completed = new Set();
+    this.active = null; // Current running mission state
+    this.beaconGroup = new THREE.Group();
+    scene.add(this.beaconGroup);
+
+    this.startBeacons = [];
+    this.objectiveBeacon = createBeaconMesh(0xe879f9, 5.2);
+    this.objectiveBeacon.visible = false;
+    scene.add(this.objectiveBeacon);
+
+    this.briefcaseMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(1.1, 0.85, 0.45),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+    );
+    this.briefcaseMesh.visible = false;
+    scene.add(this.briefcaseMesh);
+
+    this.gpsTimer = 0;
+    this.gpsPath = [];
+
+    this.rebuildStartBeacons();
+  }
+
+  rebuildStartBeacons() {
+    while (this.beaconGroup.children.length) {
+      this.beaconGroup.remove(this.beaconGroup.children[0]);
+    }
+    this.startBeacons = [];
+
+    if (this.active) return;
+
+    // If all 5 completed, allow replaying any mission!
+    const allDone = this.completed.size >= MISSION_DEFS.length;
+
+    for (const def of MISSION_DEFS) {
+      if (!allDone && this.completed.has(def.id)) continue;
+      const mesh = createBeaconMesh(0xffcb05, 4.0);
+      mesh.position.set(def.startX, 0, def.startZ);
+      this.beaconGroup.add(mesh);
+      this.startBeacons.push({ def, mesh });
+    }
+  }
+
+  cleanupMissionEntities() {
+    this.policeMgr.lockWantedMin = 0;
+    this.objectiveBeacon.visible = false;
+    this.briefcaseMesh.visible = false;
+    this.gpsPath = [];
+
+    if (!this.active) return;
+
+    for (const v of this.active.spawnedVehicles || []) {
+      v.isMissionVehicle = false;
+      v.isMissionTarget = false;
+      v.persistent = false;
+      if (!v.isPlayerControlled) {
+        this.vehicleMgr.removeVehicle(v);
+      }
+    }
+    for (const p of this.active.spawnedPeds || []) {
+      const idx = this.pedMgr.peds.indexOf(p);
+      if (idx !== -1) {
+        this.pedMgr.group.remove(p.mesh);
+        this.pedMgr.peds.splice(idx, 1);
+      }
+    }
+  }
+
+  failMission(reason) {
+    if (!this.active) return;
+    const title = this.active.def.title;
+    this.cleanupMissionEntities();
+    this.active = null;
+    this.rebuildStartBeacons();
+    this.audio.playFail();
+    this.cb.onBanner('MISSION FAILED', `${title} — ${reason}`, 'danger');
+  }
+
+  completeMission(player) {
+    if (!this.active) return;
+    const def = this.active.def;
+    this.completed.add(def.id);
+    player.cash += def.reward;
+
+    // Bonus ammo restock for any firearms the player has already discovered!
+    for (const w of player.weapons) {
+      if (w.unlocked && !w.infinite) {
+        w.ammo += w.pickupAmmo;
+      }
+    }
+    player.health = 100;
+    player.armor = 100;
+
+    this.cleanupMissionEntities();
+    this.active = null;
+    this.policeMgr.clearWanted(player, true);
+    this.rebuildStartBeacons();
+    this.audio.playMissionPassed();
+
+    const allDone = this.completed.size >= MISSION_DEFS.length;
+    this.cb.onBanner(
+      allDone ? 'KING OF ANN ARBOR!' : 'MISSION PASSED!',
+      `+$${def.reward.toLocaleString()} • ${def.title.toUpperCase()}`,
+      'gold'
+    );
+  }
+
+  startMission(def, player) {
+    this.active = {
+      def,
+      stage: 0,
+      objective: '',
+      timer: null,
+      progress: null,
+      targetPos: null,
+      spawnedVehicles: [],
+      spawnedPeds: [],
+    };
+    this.rebuildStartBeacons();
+    this.audio.playCash();
+    this.cb.onBanner(def.title.toUpperCase(), 'GO BLUE OR GO HOME', 'gold', 2.1);
+
+    if (def.id === 'zingermans_heist') {
+      const van = this.vehicleMgr.spawnVehicle('deli_van', -165, -196, Math.PI / 2, {
+        isParked: true,
+        isMissionVehicle: true,
+        maxHp: 300,
+      });
+      this.active.van = van;
+      this.active.spawnedVehicles.push(van);
+
+      const g1 = this.pedMgr.spawnPed(-160, -193, { role: 'rival', missionTag: def.id });
+      const g2 = this.pedMgr.spawnPed(-170, -193, { role: 'rival', missionTag: def.id });
+      this.active.spawnedPeds.push(g1, g2);
+
+      this.active.timer = 115;
+      this.active.objective = "Hijack the armored Zingerman's Reuben Van in Kerrytown!";
+      this.active.targetPos = { x: van.x, z: van.z };
+    } else if (def.id === 'buckeye_sabotage') {
+      const spawns = [
+        { x: 0, z: -20, h: 0 },
+        { x: -110, z: -25, h: 0 },
+        { x: 120, z: 30, h: 0 },
+      ];
+      this.active.rivals = [];
+      for (const s of spawns) {
+        const rv = this.vehicleMgr.spawnVehicle('buckeye_car', s.x, s.z, s.h, {
+          isMissionTarget: true,
+          maxHp: 135,
+          speed: 30,
+        });
+        rv.aiFlee = true;
+        this.active.rivals.push(rv);
+        this.active.spawnedVehicles.push(rv);
+      }
+      this.active.timer = 135;
+      this.active.objective = 'Chase down and WRECK all 3 Scarlet Rival GTs (0 / 3)!';
+      this.active.progress = 0;
+    } else if (def.id === 'blue_bus_run') {
+      // Ensure a fresh UM Blue Bus is right near Pierpont if needed
+      const bus = this.vehicleMgr.spawnVehicle('blue_bus', -35, -384, Math.PI / 2, {
+        isParked: true,
+        isMissionVehicle: true,
+      });
+      this.active.spawnedVehicles.push(bus);
+      this.active.stops = [
+        { x: 158, z: -386, label: 'EECS / Beyster Stop' },
+        { x: 114, z: -120, label: 'Michigan Medicine / Huron Stop' },
+        { x: 6,   z: 58,   label: 'Central Campus Diag Stop' },
+      ];
+      this.active.stopIdx = 0;
+      this.active.timer = 125;
+      this.active.objective = 'Get behind the wheel of ANY UM Blue Bus!';
+      this.active.targetPos = { x: bus.x, z: bus.z };
+    } else if (def.id === 'eecs_extraction') {
+      const bx = 132;
+      const bz = -425;
+      this.briefcaseMesh.position.set(bx, 0.9, bz);
+      this.briefcaseMesh.visible = true;
+      this.active.briefcasePos = { x: bx, z: bz };
+
+      for (const [ox, oz] of [[-5, -4], [5, -4], [-4, 5], [5, 5]]) {
+        const g = this.pedMgr.spawnPed(bx + ox, bz + oz, { role: 'rival', missionTag: def.id });
+        this.active.spawnedPeds.push(g);
+      }
+      // Park a fast getaway Wolverine GT near Bonisteel!
+      const gt = this.vehicleMgr.spawnVehicle('wolverine_gt', 105, -386, -Math.PI / 2, {
+        isParked: true,
+        isMissionVehicle: true,
+      });
+      this.active.spawnedVehicles.push(gt);
+      this.active.objective = 'Cross the Huron River to North Campus EECS & grab the Autograder Server!';
+      this.active.targetPos = { x: bx, z: bz };
+    } else if (def.id === 'big_house_finale') {
+      // Park the armored VIP Limo right on the 50-yard line of Michigan Stadium!
+      const limo = this.vehicleMgr.spawnVehicle('vip_limo', BIG_HOUSE.x, BIG_HOUSE.z, Math.PI, {
+        isParked: true,
+        isMissionVehicle: true,
+        maxHp: 380,
+      });
+      this.active.limo = limo;
+      this.active.spawnedVehicles.push(limo);
+
+      for (const [ox, oz] of [[-8, -7], [8, -7], [-8, 7], [8, 7], [0, -11]]) {
+        const g = this.pedMgr.spawnPed(BIG_HOUSE.x + ox, BIG_HOUSE.z + oz, {
+          role: 'rival',
+          missionTag: def.id,
+        });
+        this.active.spawnedPeds.push(g);
+      }
+      this.active.objective = 'Storm The Big House 50-yard line via Hoover Tunnel & hijack the VIP Limo!';
+      this.active.targetPos = { x: BIG_HOUSE.x, z: BIG_HOUSE.z };
+    }
+  }
+
+  update(dt, player) {
+    // Rotate glowing beacons
+    const t = performance.now() * 0.002;
+    for (const b of this.startBeacons) {
+      b.mesh.rotation.y = t;
+    }
+    this.objectiveBeacon.rotation.y = -t * 1.4;
+    if (this.briefcaseMesh.visible) {
+      this.briefcaseMesh.rotation.y = t * 2.2;
+      this.briefcaseMesh.position.y = 0.9 + Math.sin(t * 2.5) * 0.2;
+    }
+
+    // Check entering a mission start beacon during Free Roam
+    if (!this.active) {
+      for (const b of this.startBeacons) {
+        const dist = Math.hypot(player.x - b.def.startX, player.z - b.def.startZ);
+        if (dist < 4.6 && (!player.inVehicle || Math.abs(player.inVehicle.speed) < 18)) {
+          this.startMission(b.def, player);
+          break;
+        }
+      }
+      return;
+    }
+
+    // Active Mission Logic
+    const m = this.active;
+    if (m.timer !== null) {
+      m.timer -= dt;
+      if (m.timer <= 0) {
+        this.failMission('Out of time!');
+        return;
+      }
+    }
+
+    // Mission 1: Zingerman's Reuben Heist
+    if (m.def.id === 'zingermans_heist') {
+      if (m.van.destroyed) {
+        this.failMission('The Reuben Van was destroyed!');
+        return;
+      }
+      if (m.stage === 0) {
+        m.targetPos = { x: m.van.x, z: m.van.z };
+        if (player.inVehicle === m.van) {
+          m.stage = 1;
+          this.policeMgr.setWantedLevel(player, 2, "ZINGERMAN'S HEIST ALARM");
+        }
+      } else if (m.stage === 1) {
+        if (player.inVehicle !== m.van) {
+          m.objective = "Get back inside the Zingerman's Reuben Van!";
+          m.targetPos = { x: m.van.x, z: m.van.z };
+        } else if (player.wantedLevel > 0) {
+          m.objective = "Lose AAPD pursuit or visit Maize 'n' Spray (Main & Hoover)!";
+          m.targetPos = { x: MAIZE_N_SPRAY.x, z: MAIZE_N_SPRAY.z };
+        } else {
+          m.stage = 2;
+        }
+      } else if (m.stage === 2) {
+        const drop = { x: 56, z: 168 };
+        m.objective = 'Deliver the Reubens behind the Michigan Law Quad!';
+        m.targetPos = drop;
+        this.objectiveBeacon.visible = true;
+        this.objectiveBeacon.position.set(drop.x, 0, drop.z);
+        if (player.inVehicle === m.van && Math.hypot(player.x - drop.x, player.z - drop.z) < 6.5) {
+          this.completeMission(player);
+          return;
+        }
+      }
+    }
+
+    // Mission 2: Buckeye Sabotage
+    else if (m.def.id === 'buckeye_sabotage') {
+      const alive = m.rivals.filter((rv) => !rv.destroyed);
+      const wrecked = m.rivals.length - alive.length;
+      m.progress = (wrecked / m.rivals.length) * 100;
+      m.objective = `WRECK all 3 fleeing Scarlet Rival GTs (${wrecked} / 3)!`;
+
+      if (alive.length === 0) {
+        this.completeMission(player);
+        return;
+      }
+      // Point GPS to nearest surviving rival car
+      alive.sort((a, b) => Math.hypot(a.x - player.x, a.z - player.z) - Math.hypot(b.x - player.x, b.z - player.z));
+      m.targetPos = { x: alive[0].x, z: alive[0].z };
+      this.objectiveBeacon.visible = false;
+    }
+
+    // Mission 3: Grand Theft Blue Bus
+    else if (m.def.id === 'blue_bus_run') {
+      const drivingBus = player.inVehicle && player.inVehicle.typeId === 'blue_bus';
+      if (!drivingBus) {
+        m.objective = 'Hijack or hop into ANY UM Blue Bus!';
+        const anyBus = this.vehicleMgr.vehicles.find((v) => v.typeId === 'blue_bus' && !v.destroyed);
+        if (anyBus) m.targetPos = { x: anyBus.x, z: anyBus.z };
+        this.objectiveBeacon.visible = false;
+      } else {
+        if (m.stage === 0) {
+          m.stage = 1;
+          this.policeMgr.setWantedLevel(player, 2, 'STOLEN UM TRANSIT BUS');
+          // Spawn waiting CS student passenger at Stop 1
+          const s0 = m.stops[0];
+          m.passenger = this.pedMgr.spawnPed(s0.x + 2.5, s0.z + 2.5, { role: 'hacker', missionTag: m.def.id });
+          m.spawnedPeds.push(m.passenger);
+        }
+        const curStop = m.stops[m.stopIdx];
+        m.objective = `Pick up stranded EECS students at ${curStop.label} (${m.stopIdx + 1}/3)!`;
+        m.targetPos = curStop;
+        m.progress = (m.stopIdx / m.stops.length) * 100;
+        this.objectiveBeacon.visible = true;
+        this.objectiveBeacon.position.set(curStop.x, 0, curStop.z);
+
+        if (Math.hypot(player.x - curStop.x, player.z - curStop.z) < 8.5 && Math.abs(player.inVehicle.speed) < 22) {
+          this.audio.playDoor();
+          this.cb.onToast(`Boarded students at ${curStop.label}!`);
+          if (m.passenger) {
+            this.pedMgr.group.remove(m.passenger.mesh);
+            const idx = this.pedMgr.peds.indexOf(m.passenger);
+            if (idx !== -1) this.pedMgr.peds.splice(idx, 1);
+            m.passenger = null;
+          }
+          m.stopIdx++;
+          if (m.stopIdx >= m.stops.length) {
+            this.completeMission(player);
+            return;
+          } else {
+            const nxt = m.stops[m.stopIdx];
+            m.passenger = this.pedMgr.spawnPed(nxt.x + 2.5, nxt.z + 2.5, { role: 'hacker', missionTag: m.def.id });
+            m.spawnedPeds.push(m.passenger);
+          }
+        }
+      }
+    }
+
+    // Mission 4: Autograder Blackout (EECS Extraction)
+    else if (m.def.id === 'eecs_extraction') {
+      if (m.stage === 0) {
+        this.objectiveBeacon.visible = true;
+        this.objectiveBeacon.position.set(m.briefcasePos.x, 0, m.briefcasePos.z);
+        if (Math.hypot(player.x - m.briefcasePos.x, player.z - m.briefcasePos.z) < 4.5) {
+          m.stage = 1;
+          this.briefcaseMesh.visible = false;
+          this.policeMgr.setWantedLevel(player, 3, 'EECS SERVER BREACH — 3 STARS');
+          this.audio.playCash();
+          this.cb.onToast('Encrypted Autograder Server acquired! Escape to South U!');
+        }
+      } else if (m.stage === 1) {
+        const drop = { x: 134, z: 114 };
+        m.objective = "Escape across the Huron River & drop the server behind Rick's Cafe!";
+        m.targetPos = drop;
+        this.objectiveBeacon.visible = true;
+        this.objectiveBeacon.position.set(drop.x, 0, drop.z);
+        if (Math.hypot(player.x - drop.x, player.z - drop.z) < 6.8) {
+          this.completeMission(player);
+          return;
+        }
+      }
+    }
+
+    // Mission 5: Turf War at The Big House (Finale)
+    else if (m.def.id === 'big_house_finale') {
+      if (m.limo.destroyed) {
+        this.failMission('The Stadium VIP Limo blew up!');
+        return;
+      }
+      if (m.stage === 0) {
+        m.targetPos = { x: m.limo.x, z: m.limo.z };
+        this.objectiveBeacon.visible = true;
+        this.objectiveBeacon.position.set(m.limo.x, 0, m.limo.z);
+        if (player.inVehicle === m.limo) {
+          m.stage = 1;
+          this.policeMgr.setWantedLevel(player, 4, 'STADIUM HEIST — SWAT DEPLOYED');
+          this.policeMgr.lockWantedMin = 3;
+          this.cb.onToast('Break out through the Stadium Tunnel & race to The Arb Overlook!');
+        }
+      } else if (m.stage === 1) {
+        const arb = { x: 292, z: 45 };
+        if (player.inVehicle !== m.limo) {
+          m.objective = 'Get back inside the Stadium VIP Limo!';
+          m.targetPos = { x: m.limo.x, z: m.limo.z };
+        } else {
+          m.objective = 'Survive SWAT pursuit & escape with the VIP Limo to The Arb Overlook!';
+          m.targetPos = arb;
+          this.objectiveBeacon.visible = true;
+          this.objectiveBeacon.position.set(arb.x, 0, arb.z);
+          if (Math.hypot(player.x - arb.x, player.z - arb.z) < 9.0) {
+            this.completeMission(player);
+            return;
+          }
+        }
+      }
+    }
+
+    // Recompute GPS path along Ann Arbor roads every 0.35s
+    this.gpsTimer -= dt;
+    if (this.gpsTimer <= 0 && m.targetPos) {
+      this.gpsTimer = 0.35;
+      this.gpsPath = computeGpsPath(player.x, player.z, m.targetPos.x, m.targetPos.z);
+    }
+  }
+
+  getMapMarkers() {
+    if (this.active) {
+      if (!this.active.targetPos) return [];
+      return [
+        {
+          x: this.active.targetPos.x,
+          z: this.active.targetPos.z,
+          color: '#e879f9',
+          shortLabel: '!',
+          title: this.active.def.title,
+        },
+      ];
+    }
+    return this.startBeacons.map((b) => ({
+      x: b.def.startX,
+      z: b.def.startZ,
+      color: '#ffcb05',
+      shortLabel: b.def.shortLabel,
+      title: `[${b.def.shortLabel}] ${b.def.title}`,
+    }));
+  }
+}

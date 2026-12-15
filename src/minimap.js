@@ -1,0 +1,912 @@
+import {
+  WORLD_BOUNDS,
+  RIVER_Z,
+  RIVER_HALF_WIDTH,
+  NODES,
+  ROADS,
+  MAIZE_N_SPRAY,
+  getDistrictAt,
+} from './worldData.js';
+
+// Tier-1 iconic Ann Arbor & UM landmarks prioritized at 1.0x overview zoom
+const TIER1_LANDMARK_PATTERNS = [
+  'Big House',
+  'Crisler Center',
+  'Michigan Union',
+  'Angell Hall',
+  'Burton Memorial',
+  'Rackham',
+  'University Hospital',
+  'Mott Children',
+  'Lurie Bell Tower',
+  'Huron Towers',
+  'Duderstadt',
+  'Bursley Hall',
+  'Zingerman',
+  'Amtrak Station',
+  'Michigan Theater',
+  'Nickels Arcade',
+  'Tower Plaza',
+  'Law Quad',
+  'Yost Ice Arena',
+  'First National',
+  'Kerrytown Market',
+];
+
+function isTier1Landmark(label = '') {
+  return TIER1_LANDMARK_PATTERNS.some((pat) => label.includes(pat));
+}
+
+function drawRoundedRect(ctx, x, y, w, h, r) {
+  const rad = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rad, y);
+  ctx.lineTo(x + w - rad, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+  ctx.lineTo(x + w, y + h - rad);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+  ctx.lineTo(x + rad, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+  ctx.lineTo(x, y + rad);
+  ctx.quadraticCurveTo(x, y, x + rad, y);
+  ctx.closePath();
+}
+
+export class MinimapRenderer {
+  constructor(radarCanvas, fullCanvas, mapBuildings) {
+    this.radarCanvas = radarCanvas;
+    this.rCtx = radarCanvas.getContext('2d');
+    this.fullCanvas = fullCanvas;
+    this.fCtx = fullCanvas.getContext('2d');
+    this.mapBuildings = mapBuildings;
+    this.flashPhase = 0;
+
+    // Interactive Full-Screen GPS Map view state
+    this.zoom = 1.0;
+    this.panX = 0; // world-space pan offset
+    this.panZ = 0;
+    this.filterMode = 'all'; // 'all' | 'poi' | 'landmarks' | 'clean'
+    this.hoveredItem = null;
+    this.lastFullState = null;
+
+    // Logical CSS viewport size (backing canvas is 2x for crisp HiDPI text)
+    this.viewW = 860;
+    this.viewH = 600;
+    this.dpr = 2;
+  }
+
+  resetView() {
+    this.zoom = 1.0;
+    this.panX = 0;
+    this.panZ = 0;
+  }
+
+  setFilterMode(mode) {
+    this.filterMode = mode;
+  }
+
+  zoomAt(factor, cssX = this.viewW / 2, cssY = this.viewH / 2) {
+    const before = this.screenToWorld(cssX, cssY);
+    this.zoom = Math.max(1.0, Math.min(4.5, this.zoom * factor));
+    if (this.zoom <= 1.01) {
+      this.zoom = 1.0;
+      this.panX = 0;
+      this.panZ = 0;
+      return;
+    }
+    const after = this.screenToWorld(cssX, cssY);
+    this.panX += before.wx - after.wx;
+    this.panZ += before.wz - after.wz;
+    this.clampPan();
+  }
+
+  panByPixels(dxCss, dyCss) {
+    const { scale } = this.getTransform();
+    this.panX -= dxCss / scale;
+    this.panZ -= dyCss / scale;
+    this.clampPan();
+  }
+
+  clampPan() {
+    const halfW = (WORLD_BOUNDS.maxX - WORLD_BOUNDS.minX) * 0.5;
+    const halfH = (WORLD_BOUNDS.maxZ - WORLD_BOUNDS.minZ) * 0.5;
+    this.panX = Math.max(-halfW * 0.85, Math.min(halfW * 0.85, this.panX));
+    this.panZ = Math.max(-halfH * 0.85, Math.min(halfH * 0.85, this.panZ));
+  }
+
+  getTransform() {
+    const worldW = WORLD_BOUNDS.maxX - WORLD_BOUNDS.minX;
+    const worldH = WORLD_BOUNDS.maxZ - WORLD_BOUNDS.minZ;
+    const baseScale = Math.min((this.viewW - 44) / worldW, (this.viewH - 44) / worldH);
+    const scale = baseScale * this.zoom;
+    const centerX = (WORLD_BOUNDS.minX + WORLD_BOUNDS.maxX) / 2 + this.panX;
+    const centerZ = (WORLD_BOUNDS.minZ + WORLD_BOUNDS.maxZ) / 2 + this.panZ;
+    const ox = this.viewW / 2 - centerX * scale;
+    const oz = this.viewH / 2 - centerZ * scale;
+    return { scale, ox, oz };
+  }
+
+  worldToScreen(wx, wz) {
+    const { scale, ox, oz } = this.getTransform();
+    return { sx: wx * scale + ox, sy: wz * scale + oz };
+  }
+
+  screenToWorld(sx, sy) {
+    const { scale, ox, oz } = this.getTransform();
+    return { wx: (sx - ox) / scale, wz: (sy - oz) / scale };
+  }
+
+  hitTestFullMap(cssX, cssY) {
+    const state = this.lastFullState;
+    if (!state) return null;
+
+    const { wx, wz } = this.screenToWorld(cssX, cssY);
+    const district = getDistrictAt(wx, wz);
+
+    // 1. Check Player
+    const pScr = this.worldToScreen(state.px, state.pz);
+    if (Math.hypot(cssX - pScr.sx, cssY - pScr.sy) < 12) {
+      return {
+        badge: 'PLAYER',
+        color: '#ffffff',
+        title: 'Your Current Location',
+        detail: district,
+        wx: state.px,
+        wz: state.pz,
+      };
+    }
+
+    // 2. Check Mission Markers
+    for (const m of state.markers || []) {
+      const ms = this.worldToScreen(m.x, m.z);
+      if (Math.hypot(cssX - ms.sx, cssY - ms.sy) < 13) {
+        return {
+          badge: m.shortLabel ? 'MISSION' : 'OBJECTIVE',
+          color: m.color || '#ffcb05',
+          title: m.title || 'Active Mission Objective',
+          detail: `${district} • Drive into beacon to start`,
+          wx: m.x,
+          wz: m.z,
+        };
+      }
+    }
+
+    // 3. Check Maize 'n' Spray
+    const spScr = this.worldToScreen(MAIZE_N_SPRAY.x, MAIZE_N_SPRAY.z);
+    if (Math.hypot(cssX - spScr.sx, cssY - spScr.sy) < 12) {
+      return {
+        badge: 'CUSTOM AUTO [G]',
+        color: '#38bdf8',
+        title: "Maize 'n' Spray Customs",
+        detail: 'Respray, Winged-Helmet Livery, Twin-Turbo, Armor & Clear Wanted Stars',
+        wx: MAIZE_N_SPRAY.x,
+        wz: MAIZE_N_SPRAY.z,
+      };
+    }
+
+    // 4. Check Safehouses & Shops
+    for (const vi of state.venueIcons || []) {
+      const vs = this.worldToScreen(vi.x, vi.z);
+      if (Math.hypot(cssX - vs.sx, cssY - vs.sy) < 12) {
+        const kindBadge = vi.kind === 'safehouse'
+          ? (vi.owned ? 'OWNED SAFEHOUSE [G]' : 'SAFEHOUSE FOR SALE [G]')
+          : vi.kind === 'outfits'
+            ? 'APPAREL & GEAR [G]'
+            : 'DINING & BUFFS [G]';
+        return {
+          badge: kindBadge,
+          color: vi.color,
+          title: vi.label,
+          detail: district,
+          wx: vi.x,
+          wz: vi.z,
+        };
+      }
+    }
+
+    // 5. Check Buildings (smallest containing footprint wins so nested/adjacent buildings inspect cleanly)
+    let bestBldg = null;
+    let bestArea = Infinity;
+    for (const b of this.mapBuildings) {
+      if (!b.label) continue;
+      if (
+        wx >= b.x - b.w / 2 &&
+        wx <= b.x + b.w / 2 &&
+        wz >= b.z - b.d / 2 &&
+        wz <= b.z + b.d / 2
+      ) {
+        const area = b.w * b.d;
+        if (area < bestArea) {
+          bestArea = area;
+          bestBldg = b;
+        }
+      }
+    }
+    if (bestBldg) {
+      return {
+        badge: isTier1Landmark(bestBldg.label) ? 'ICONIC LANDMARK' : 'BUILDING',
+        color: '#facc15',
+        title: bestBldg.label,
+        detail: district,
+        bldg: bestBldg,
+      };
+    }
+
+    // 6. Check Nearest Street Segment
+    let bestRoad = null;
+    let bestDist = 10.5;
+    for (const r of ROADS) {
+      if (!r.name) continue;
+      const na = NODES[r.a];
+      const nb = NODES[r.b];
+      const vx = nb.x - na.x;
+      const vz = nb.z - na.z;
+      const lenSq = vx * vx + vz * vz || 1;
+      const t = Math.max(0, Math.min(1, ((wx - na.x) * vx + (wz - na.z) * vz) / lenSq));
+      const px = na.x + vx * t;
+      const pz = na.z + vz * t;
+      const d = Math.hypot(wx - px, wz - pz);
+      if (d < bestDist) {
+        bestDist = d;
+        bestRoad = r;
+      }
+    }
+    if (bestRoad) {
+      return {
+        badge: 'STREET',
+        color: '#94a3b8',
+        title: bestRoad.name,
+        detail: district,
+      };
+    }
+
+    return {
+      badge: 'DISTRICT',
+      color: '#64748b',
+      title: district,
+      detail: `Coords (${Math.round(wx)}, ${Math.round(wz)}) • Scroll to zoom, drag to pan`,
+    };
+  }
+
+  renderRadar(state, dt) {
+    this.flashPhase += dt * 9;
+    const ctx = this.rCtx;
+    const w = this.radarCanvas.width;
+    const h = this.radarCanvas.height;
+    const cx = w / 2;
+    const cy = h / 2;
+    const scale = 0.44; // pixels per world unit
+
+    ctx.save();
+    ctx.clearRect(0, 0, w, h);
+
+    // Grass background
+    ctx.fillStyle = '#1b3320';
+    ctx.fillRect(0, 0, w, h);
+
+    // Translate so player is centered (North-up GTA radar)
+    ctx.translate(cx - state.px * scale, cy - state.pz * scale);
+
+    this.drawWorldGeometry(ctx, scale);
+
+    // GPS Route Line
+    if (state.gpsPath && state.gpsPath.length > 1) {
+      ctx.strokeStyle = '#e879f9';
+      ctx.lineWidth = 4.5;
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(state.gpsPath[0].x * scale, state.gpsPath[0].z * scale);
+      for (let i = 1; i < state.gpsPath.length; i++) {
+        ctx.lineTo(state.gpsPath[i].x * scale, state.gpsPath[i].z * scale);
+      }
+      ctx.stroke();
+    }
+
+    // Maize 'n' Spray icon
+    ctx.fillStyle = '#38bdf8';
+    ctx.strokeStyle = '#000';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(MAIZE_N_SPRAY.x * scale, MAIZE_N_SPRAY.z * scale, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Safehouses & Shops on Radar
+    if (state.venueIcons) {
+      for (const vi of state.venueIcons) {
+        ctx.fillStyle = vi.color;
+        ctx.strokeStyle = '#000';
+        ctx.lineWidth = 1.4;
+        if (vi.kind === 'safehouse') {
+          ctx.fillRect(vi.x * scale - 4.5, vi.z * scale - 4.5, 9, 9);
+          ctx.strokeRect(vi.x * scale - 4.5, vi.z * scale - 4.5, 9, 9);
+        } else {
+          ctx.beginPath();
+          ctx.arc(vi.x * scale, vi.z * scale, 4.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+    }
+
+    // Traffic & police / mission targets on radar
+    for (const v of state.vehicles) {
+      if (v === state.playerVehicle || v.destroyed) continue;
+      if (v.isPolice) {
+        const isRed = Math.sin(this.flashPhase) > 0;
+        ctx.fillStyle = isRed ? '#ff3b4e' : '#3b82f6';
+        ctx.beginPath();
+        ctx.arc(v.x * scale, v.z * scale, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (v.isMissionTarget) {
+        ctx.fillStyle = '#ef4444';
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(v.x * scale, v.z * scale, 5.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+
+    // Mission Start Markers / Active Objective Marker
+    for (const m of state.markers) {
+      ctx.fillStyle = m.color || '#ffcb05';
+      ctx.strokeStyle = '#000';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(m.x * scale, m.z * scale, 6.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      if (m.shortLabel) {
+        ctx.fillStyle = '#000';
+        ctx.font = '900 9px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(m.shortLabel, m.x * scale, m.z * scale + 0.5);
+      }
+    }
+
+    // Clamp off-screen objective indicator to edge of radar ring
+    if (state.primaryTarget) {
+      const dx = (state.primaryTarget.x - state.px) * scale;
+      const dz = (state.primaryTarget.z - state.pz) * scale;
+      const dist = Math.hypot(dx, dz);
+      const maxR = cx - 13;
+      if (dist > maxR) {
+        const ex = state.px * scale + (dx / dist) * maxR;
+        const ez = state.pz * scale + (dz / dist) * maxR;
+        ctx.fillStyle = '#f0abfc';
+        ctx.strokeStyle = '#000';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(ex, ez, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+
+    // Player Arrow
+    ctx.save();
+    ctx.translate(state.px * scale, state.pz * scale);
+    ctx.rotate(-state.heading + Math.PI);
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = '#00274c';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, -8);
+    ctx.lineTo(6, 7);
+    ctx.lineTo(0, 4);
+    ctx.lineTo(-6, 7);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.restore();
+  }
+
+  renderFullMap(state) {
+    this.lastFullState = state;
+    const ctx = this.fCtx;
+
+    // Ensure backing store is HiDPI 2x for razor-sharp typography
+    const targetW = this.viewW * this.dpr;
+    const targetH = this.viewH * this.dpr;
+    if (this.fullCanvas.width !== targetW || this.fullCanvas.height !== targetH) {
+      this.fullCanvas.width = targetW;
+      this.fullCanvas.height = targetH;
+    }
+
+    ctx.save();
+    ctx.scale(this.dpr, this.dpr);
+    ctx.clearRect(0, 0, this.viewW, this.viewH);
+
+    // Rich dark satellite-parkland cartographic backdrop
+    ctx.fillStyle = '#101f16';
+    ctx.fillRect(0, 0, this.viewW, this.viewH);
+
+    const { scale, ox, oz } = this.getTransform();
+
+    // --- 1. WORLD GEOMETRY LAYER (Rivers, Parks, Roads, Building Footprints — NO raw overlapping text!) ---
+    ctx.save();
+    ctx.translate(ox, oz);
+    this.drawWorldGeometry(ctx, scale, true);
+
+    // Highlight hovered building footprint if any
+    if (this.hoveredItem?.bldg) {
+      const hb = this.hoveredItem.bldg;
+      ctx.strokeStyle = '#ffcb05';
+      ctx.lineWidth = 2.4;
+      ctx.strokeRect(
+        (hb.x - hb.w / 2) * scale - 1.5,
+        (hb.z - hb.d / 2) * scale - 1.5,
+        hb.w * scale + 3,
+        hb.d * scale + 3
+      );
+    }
+
+    // GPS Route Line
+    if (state.gpsPath && state.gpsPath.length > 1) {
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.55)';
+      ctx.lineWidth = 6.5;
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(state.gpsPath[0].x * scale, state.gpsPath[0].z * scale);
+      for (let i = 1; i < state.gpsPath.length; i++) {
+        ctx.lineTo(state.gpsPath[i].x * scale, state.gpsPath[i].z * scale);
+      }
+      ctx.stroke();
+
+      ctx.strokeStyle = '#e879f9';
+      ctx.lineWidth = 3.8;
+      ctx.stroke();
+    }
+
+    // Subtle moving traffic dots (so players can even see active Ann Arbor traffic flow on GPS!)
+    for (const v of state.vehicles) {
+      if (v.destroyed || v === state.playerVehicle) continue;
+      if (v.isPolice) {
+        ctx.fillStyle = '#ef4444';
+        ctx.strokeStyle = '#000';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(v.x * scale, v.z * scale, 4.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      } else if (!v.isParked) {
+        ctx.fillStyle = 'rgba(226, 232, 240, 0.45)';
+        ctx.beginPath();
+        ctx.arc(v.x * scale, v.z * scale, Math.max(1.8, 2.2 * Math.min(1.5, this.zoom)), 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    ctx.restore();
+
+    // --- 2. SCREEN-SPACE COLLISION-FREE ICON & LABEL ENGINE ---
+    // Every icon and pill label registers a padded screen-space AABB; NO two labels can EVER overlap!
+    const placedBoxes = [];
+
+    const isInsideViewport = (sx, sy, pad = 24) =>
+      sx >= -pad && sx <= this.viewW + pad && sy >= -pad && sy <= this.viewH + pad;
+
+    const hasCollision = (box) => {
+      if (box.x1 < 6 || box.y1 < 6 || box.x2 > this.viewW - 6 || box.y2 > this.viewH - 6) {
+        return true; // keep all pills cleanly inside the map frame
+      }
+      for (const b of placedBoxes) {
+        if (!(box.x2 < b.x1 || box.x1 > b.x2 || box.y2 < b.y1 || box.y1 > b.y2)) {
+          return true;
+        }
+      }
+      return false;
+    };
+
+    const reserveCircle = (sx, sy, r) => {
+      placedBoxes.push({ x1: sx - r, y1: sy - r, x2: sx + r, y2: sy + r });
+    };
+
+    const tryDrawPillLabel = (
+      text,
+      anchorX,
+      anchorY,
+      {
+        font = '700 10.5px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+        fg = '#f8fafc',
+        bg = 'rgba(8, 14, 26, 0.86)',
+        border = 'rgba(255, 255, 255, 0.22)',
+        padX = 6,
+        padY = 3,
+        margin = 5,
+        offsets = [{ dx: 0, dy: 0, align: 'center' }],
+      } = {}
+    ) => {
+      ctx.font = font;
+      const textW = ctx.measureText(text).width;
+      const pillW = textW + padX * 2;
+      const pillH = 15 + (padY - 3) * 2;
+
+      for (const off of offsets) {
+        let x1 = anchorX + off.dx;
+        if (off.align === 'center') x1 -= pillW / 2;
+        else if (off.align === 'right') x1 -= pillW;
+        const y1 = anchorY + off.dy - pillH / 2;
+
+        const candidate = {
+          x1: x1 - margin,
+          y1: y1 - margin,
+          x2: x1 + pillW + margin,
+          y2: y1 + pillH + margin,
+        };
+        if (!hasCollision(candidate)) {
+          placedBoxes.push(candidate);
+          drawRoundedRect(ctx, x1, y1, pillW, pillH, 4.5);
+          ctx.fillStyle = bg;
+          ctx.fill();
+          if (border) {
+            ctx.strokeStyle = border;
+            ctx.lineWidth = 1;
+            ctx.stroke();
+          }
+          ctx.fillStyle = fg;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(text, x1 + pillW / 2, y1 + pillH / 2 + 0.5);
+          return true;
+        }
+      }
+      return false;
+    };
+
+    const cardinalOffsets = (r) => [
+      { dx: r + 5, dy: 0, align: 'left' },
+      { dx: -(r + 5), dy: 0, align: 'right' },
+      { dx: 0, dy: -(r + 10), align: 'center' },
+      { dx: 0, dy: r + 10, align: 'center' },
+    ];
+
+    // 2A. Reserve & Draw Player Directional Marker (Highest Priority)
+    const pScr = this.worldToScreen(state.px, state.pz);
+    reserveCircle(pScr.sx, pScr.sy, 11);
+
+    // 2B. Reserve & Draw Mission Icons, Safehouses, Maize 'n' Spray & Shops
+    const showPois = this.filterMode === 'all' || this.filterMode === 'poi';
+    const missionScreens = [];
+    if (this.filterMode !== 'landmarks') {
+      for (const m of state.markers || []) {
+        const ms = this.worldToScreen(m.x, m.z);
+        if (!isInsideViewport(ms.sx, ms.sy)) continue;
+        reserveCircle(ms.sx, ms.sy, 10);
+        missionScreens.push({ m, sx: ms.sx, sy: ms.sy });
+      }
+    }
+
+    const spScr = this.worldToScreen(MAIZE_N_SPRAY.x, MAIZE_N_SPRAY.z);
+    if (showPois && isInsideViewport(spScr.sx, spScr.sy)) {
+      reserveCircle(spScr.sx, spScr.sy, 9);
+    }
+
+    const venueScreens = [];
+    if (showPois && state.venueIcons) {
+      for (const vi of state.venueIcons) {
+        const vs = this.worldToScreen(vi.x, vi.z);
+        if (!isInsideViewport(vs.sx, vs.sy)) continue;
+        reserveCircle(vs.sx, vs.sy, 9);
+        venueScreens.push({ vi, sx: vs.sx, sy: vs.sy });
+      }
+    }
+
+    // Draw Maize 'n' Spray Icon Badge
+    if (showPois && isInsideViewport(spScr.sx, spScr.sy)) {
+      ctx.fillStyle = '#0ea5e9';
+      ctx.strokeStyle = '#020617';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(spScr.sx, spScr.sy, 7.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#020617';
+      ctx.font = '900 8.5px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('S', spScr.sx, spScr.sy + 0.5);
+    }
+
+    // Draw Safehouses & Shops Badges
+    for (const { vi, sx, sy } of venueScreens) {
+      ctx.fillStyle = vi.color;
+      ctx.strokeStyle = '#020617';
+      ctx.lineWidth = 2;
+      if (vi.kind === 'safehouse') {
+        drawRoundedRect(ctx, sx - 6.8, sy - 6.8, 13.6, 13.6, 3);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#020617';
+        ctx.font = '900 8.5px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('H', sx, sy + 0.5);
+      } else {
+        ctx.beginPath();
+        ctx.arc(sx, sy, 6.6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        const ch = vi.kind === 'outfits' ? 'M' : vi.label[0];
+        ctx.fillStyle = '#020617';
+        ctx.font = '900 8px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(ch, sx, sy + 0.5);
+      }
+    }
+
+    // Draw Mission Start / Objective Badges
+    for (const { m, sx, sy } of missionScreens) {
+      ctx.fillStyle = m.color || '#ffcb05';
+      ctx.strokeStyle = '#020617';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(sx, sy, 8.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#020617';
+      ctx.font = '900 9.5px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(m.shortLabel || '★', sx, sy + 0.5);
+    }
+
+    // Draw Player Arrow & Pulsing Halo on top of icons
+    ctx.save();
+    ctx.translate(pScr.sx, pScr.sy);
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.25)';
+    ctx.beginPath();
+    ctx.arc(0, 0, 13, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.rotate(-state.heading + Math.PI);
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = '#00274c';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(0, -9);
+    ctx.lineTo(6.5, 7.5);
+    ctx.lineTo(0, 4.2);
+    ctx.lineTo(-6.5, 7.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    // --- 2C. PRIORITY-ORDERED NON-OVERLAPPING TEXT PILLS ---
+    // Priority 1: Mission Titles
+    for (const { m, sx, sy } of missionScreens) {
+      if (!m.title) continue;
+      tryDrawPillLabel(m.title, sx, sy, {
+        font: '800 10.5px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+        fg: '#fef08a',
+        bg: 'rgba(15, 23, 42, 0.92)',
+        border: 'rgba(255, 203, 5, 0.65)',
+        margin: 4,
+        offsets: cardinalOffsets(9),
+      });
+    }
+
+    // Priority 2: Safehouse & Shop Names (shown in 'poi' mode, or when non-overlapping!)
+    if (showPois) {
+      if (this.filterMode === 'poi' || this.zoom >= 1.2) {
+        tryDrawPillLabel("Maize 'n' Spray", spScr.sx, spScr.sy, {
+          font: '700 9.5px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+          fg: '#7dd3fc',
+          bg: 'rgba(8, 17, 32, 0.88)',
+          border: 'rgba(56, 189, 248, 0.5)',
+          margin: 4,
+          offsets: cardinalOffsets(8),
+        });
+      }
+      // Owned safehouses first, then shops
+      const sortedVenues = [...venueScreens].sort((a, b) =>
+        (b.vi.kind === 'safehouse' ? 1 : 0) - (a.vi.kind === 'safehouse' ? 1 : 0)
+      );
+      for (const { vi, sx, sy } of sortedVenues) {
+        if (this.filterMode !== 'poi' && vi.kind !== 'safehouse' && this.zoom < 1.35) continue;
+        tryDrawPillLabel(vi.label, sx, sy, {
+          font: '700 9.5px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+          fg: vi.kind === 'safehouse' ? (vi.owned ? '#6ee7b7' : '#fcd34d') : '#e2e8f0',
+          bg: 'rgba(8, 17, 32, 0.88)',
+          border: 'rgba(255, 255, 255, 0.22)',
+          margin: 4,
+          offsets: cardinalOffsets(8),
+        });
+      }
+    }
+
+    // Priority 3: Clean District Headers (soft gold-blue cartographic headers)
+    const districtAnchors = [
+      { name: 'NORTH CAMPUS', wx: 120, wz: -475 },
+      { name: 'HURON RIVER', wx: 65, wz: RIVER_Z },
+      { name: 'KERRYTOWN & DEPOT', wx: -120, wz: -222 },
+      { name: 'MICHIGAN MEDICINE', wx: 225, wz: -185 },
+      { name: 'DOWNTOWN MAIN ST', wx: -235, wz: -10 },
+      { name: 'THE DIAG & CENTRAL CAMPUS', wx: 60, wz: 54 },
+      { name: 'NICHOLS ARBORETUM', wx: 342, wz: 10 },
+      { name: 'STADIUM DISTRICT', wx: -92, wz: 268 },
+    ];
+    for (const d of districtAnchors) {
+      const ds = this.worldToScreen(d.wx, d.wz);
+      if (!isInsideViewport(ds.sx, ds.sy)) continue;
+      const isRiver = d.name === 'HURON RIVER';
+      tryDrawPillLabel(d.name, ds.sx, ds.sy, {
+        font: '800 9.5px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+        fg: isRiver ? '#bae6fd' : '#93c5fd',
+        bg: isRiver ? 'rgba(12, 74, 110, 0.78)' : 'rgba(15, 23, 42, 0.72)',
+        border: isRiver ? 'rgba(125, 211, 252, 0.35)' : 'rgba(147, 197, 253, 0.28)',
+        margin: 6,
+      });
+    }
+
+    // Priority 4: Major Street Corridor Labels (progressive with zoom)
+    const streetCorridors = [
+      { name: 'PLYMOUTH RD', wx: 75, wz: -560, minZoom: 1.0 },
+      { name: 'E HURON ST', wx: -95, wz: -120, minZoom: 1.15 },
+      { name: 'S MAIN ST', wx: -220, wz: 98, minZoom: 1.0 },
+      { name: 'S ASHLEY ST', wx: -295, wz: 98, minZoom: 1.6 },
+      { name: 'S STATE ST', wx: 0, wz: -45, minZoom: 1.15 },
+      { name: 'SOUTH UNIVERSITY', wx: 118, wz: 145, minZoom: 1.4 },
+      { name: 'W STADIUM BLVD', wx: -165, wz: 390, minZoom: 1.0 },
+      { name: 'FULLER / HURON PKWY', wx: 240, wz: -300, minZoom: 1.35 },
+    ];
+    for (const st of streetCorridors) {
+      if (this.zoom < st.minZoom) continue;
+      const ss = this.worldToScreen(st.wx, st.wz);
+      if (!isInsideViewport(ss.sx, ss.sy)) continue;
+      tryDrawPillLabel(st.name, ss.sx, ss.sy, {
+        font: '700 8.5px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+        fg: '#cbd5e1',
+        bg: 'rgba(30, 41, 59, 0.82)',
+        border: 'rgba(148, 163, 184, 0.25)',
+        padX: 5,
+        padY: 2,
+        margin: 5,
+      });
+    }
+
+    // Priority 5: Architectural Landmarks & Buildings (Strictly gated by filter, zoom & zero-overlap!)
+    if (this.filterMode === 'all' || this.filterMode === 'landmarks') {
+      const candidates = this.mapBuildings
+        .filter((b) => Boolean(b.label))
+        .map((b) => ({
+          b,
+          tier1: isTier1Landmark(b.label),
+          area: b.w * b.d,
+        }))
+        .sort((a, b) => {
+          if (a.tier1 !== b.tier1) return (b.tier1 ? 1 : 0) - (a.tier1 ? 1 : 0);
+          return b.area - a.area;
+        });
+
+      for (const { b, tier1, area } of candidates) {
+        // Progressive detail: at 1.0x show only Tier-1 landmarks; at >=1.55x show medium buildings; at >=2.3x show storefronts
+        if (!tier1) {
+          if (this.filterMode === 'all' && this.zoom < 1.65) continue;
+          if (this.filterMode === 'landmarks' && area < 700 && this.zoom < 1.45) continue;
+          if (area < 420 && this.zoom < 2.25) continue;
+        }
+
+        const bs = this.worldToScreen(b.x, b.z);
+        if (!isInsideViewport(bs.sx, bs.sy)) continue;
+
+        tryDrawPillLabel(b.label, bs.sx, bs.sy, {
+          font: tier1
+            ? '700 9.5px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+            : '600 9px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+          fg: tier1 ? '#f8fafc' : '#cbd5e1',
+          bg: tier1 ? 'rgba(9, 15, 28, 0.84)' : 'rgba(15, 23, 42, 0.78)',
+          border: tier1 ? 'rgba(255, 255, 255, 0.24)' : 'rgba(255, 255, 255, 0.14)',
+          padX: 5.5,
+          padY: 2.5,
+          margin: tier1 ? 6 : 5,
+        });
+      }
+    }
+
+    ctx.restore();
+  }
+
+  drawWorldGeometry(ctx, scale, detailed = false) {
+    // Nichols Arboretum lush green reserve highlight on east side
+    if (detailed) {
+      ctx.fillStyle = '#183622';
+      ctx.fillRect(245 * scale, -245 * scale, 210 * scale, 490 * scale);
+    }
+
+    // Huron River + subtle shoreline border
+    if (detailed) {
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillRect(
+        WORLD_BOUNDS.minX * scale,
+        (RIVER_Z - RIVER_HALF_WIDTH - 2.2) * scale,
+        (WORLD_BOUNDS.maxX - WORLD_BOUNDS.minX) * scale,
+        (RIVER_HALF_WIDTH * 2 + 4.4) * scale
+      );
+    }
+    ctx.fillStyle = '#0e6494';
+    ctx.fillRect(
+      WORLD_BOUNDS.minX * scale,
+      (RIVER_Z - RIVER_HALF_WIDTH) * scale,
+      (WORLD_BOUNDS.maxX - WORLD_BOUNDS.minX) * scale,
+      RIVER_HALF_WIDTH * 2 * scale
+    );
+
+    // The Diag & North Campus Grove highlights
+    ctx.fillStyle = '#254f2c';
+    ctx.fillRect(10 * scale, -18 * scale, 100 * scale, 150 * scale);
+    if (detailed) {
+      ctx.fillRect(27 * scale, -469 * scale, 116 * scale, 78 * scale);
+    }
+
+    // Road casing + asphalt fill for crisp cartographic contrast
+    if (detailed) {
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = Math.max(5.5, 18.5 * scale);
+      ctx.lineCap = 'round';
+      for (const r of ROADS) {
+        const na = NODES[r.a];
+        const nb = NODES[r.b];
+        ctx.beginPath();
+        ctx.moveTo(na.x * scale, na.z * scale);
+        ctx.lineTo(nb.x * scale, nb.z * scale);
+        ctx.stroke();
+      }
+    }
+
+    ctx.strokeStyle = detailed ? '#475569' : '#4b5563';
+    ctx.lineWidth = Math.max(4, 15 * scale);
+    ctx.lineCap = detailed ? 'round' : 'square';
+    for (const r of ROADS) {
+      const na = NODES[r.a];
+      const nb = NODES[r.b];
+      ctx.beginPath();
+      ctx.moveTo(na.x * scale, na.z * scale);
+      ctx.lineTo(nb.x * scale, nb.z * scale);
+      ctx.stroke();
+    }
+
+    // Subtle centerline stripe when zoomed in on Full Map
+    if (detailed && scale > 0.72) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(250, 204, 21, 0.35)';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 4]);
+      for (const r of ROADS) {
+        const na = NODES[r.a];
+        const nb = NODES[r.b];
+        ctx.beginPath();
+        ctx.moveTo(na.x * scale, na.z * scale);
+        ctx.lineTo(nb.x * scale, nb.z * scale);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // Building footprints with crisp 1px architectural outline
+    for (const b of this.mapBuildings) {
+      const bx = (b.x - b.w / 2) * scale;
+      const bz = (b.z - b.d / 2) * scale;
+      const bw = b.w * scale;
+      const bd = b.d * scale;
+      ctx.fillStyle = b.color || '#64748b';
+      ctx.fillRect(bx, bz, bw, bd);
+      if (detailed) {
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.7)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(bx, bz, bw, bd);
+      }
+    }
+  }
+}

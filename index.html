@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Grand Theft Auto: Ann Arbor</title>
+  <link rel="stylesheet" href="./styles.css?v=12" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js",
+        "./src/worldData.js": "./src/worldData.js?v=12",
+        "./src/architecture3D.js": "./src/architecture3D.js?v=12",
+        "./src/landmarks3D.js": "./src/landmarks3D.js?v=12",
+        "./src/kerrytown3D.js": "./src/kerrytown3D.js?v=12",
+        "./src/stateStreet3D.js": "./src/stateStreet3D.js?v=12",
+        "./src/medicalAndArb3D.js": "./src/medicalAndArb3D.js?v=12",
+        "./src/northCampus3D.js": "./src/northCampus3D.js?v=12",
+        "./src/downtownAndAmtrak3D.js": "./src/downtownAndAmtrak3D.js?v=12",
+        "./src/streetscape.js": "./src/streetscape.js?v=12",
+        "./src/worldBuilder.js": "./src/worldBuilder.js?v=12",
+        "./src/environment.js": "./src/environment.js?v=12",
+        "./src/weather.js": "./src/weather.js?v=12",
+        "./src/minimap.js": "./src/minimap.js?v=12",
+        "./src/vehicles.js": "./src/vehicles.js?v=12",
+        "./src/characterModel.js": "./src/characterModel.js?v=12",
+        "./src/player.js": "./src/player.js?v=12",
+        "./src/pedestrians.js": "./src/pedestrians.js?v=12",
+        "./src/police.js": "./src/police.js?v=12",
+        "./src/missions.js": "./src/missions.js?v=12",
+        "./src/collectibles.js": "./src/collectibles.js?v=12",
+        "./src/shopsAndSafehouses.js": "./src/shopsAndSafehouses.js?v=12",
+        "./src/audio.js": "./src/audio.js?v=12"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="game-container"></div>
+
+  <!-- Title / Splash Screen -->
+  <div id="title-screen" class="overlay-screen">
+    <div class="title-card">
+      <div class="title-badge">WASHTENAW COUNTY UNDERGROUND</div>
+      <h1 class="gta-logo">
+        <span class="gta-top">grand theft auto</span>
+        <span class="gta-sub">ANN ARBOR</span>
+      </h1>
+      <p class="title-tagline">
+        From Kerrytown to The Big House, across the Huron River to North Campus.<br />
+        Hijack Blue Buses, outrun AAPD cruisers, and pull off UM-themed heists.
+      </p>
+      <div class="controls-grid">
+        <div><kbd>W A S D</kbd> / <kbd>Arrows</kbd> Move or Drive</div>
+        <div><kbd>F</kbd> or <kbd>Enter</kbd> Carjack / Exit Vehicle</div>
+        <div><kbd>Space</kbd> Handbrake Drift / Jump</div>
+        <div><kbd>Shift</kbd> Sprint / Nitro Boost</div>
+        <div><kbd>Click</kbd> or <kbd>J</kbd> Attack / Fire Weapon</div>
+        <div><kbd>Q</kbd> / <kbd>E</kbd> Look Left/Right (Car) &bull; Weapon</div>
+        <div><kbd>G</kbd> Enter Shop / Safehouse / Customs</div>
+        <div><kbd>B</kbd> Rearview &nbsp; <kbd>C</kbd> Camera View</div>
+        <div><kbd>T</kbd> Time &nbsp; <kbd>Y</kbd> Weather (Autumn/Snow/Rain)</div>
+        <div><kbd>R</kbd> Radio &nbsp; <kbd>H</kbd> Horn &nbsp; <kbd>M</kbd> Map</div>
+      </div>
+      <div class="title-btn-row">
+        <button id="start-btn" class="gta-btn">HIT THE STREETS</button>
+        <button id="new-game-btn" class="gta-btn secondary hidden">NEW GAME</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Interactive Shop / Safehouse / Custom Auto Garage Modal (G) -->
+  <div id="shop-modal" class="overlay-screen hidden">
+    <div class="shop-card">
+      <div class="shop-header">
+        <div>
+          <div id="shop-badge" class="title-badge" style="margin-bottom: 6px;">ANN ARBOR ESTABLISHMENT</div>
+          <h2 id="shop-title">ZINGERMAN'S DELICATESSEN</h2>
+          <div id="shop-subtitle">422 DETROIT ST</div>
+        </div>
+        <div class="shop-header-right">
+          <div id="shop-cash-pill">$500</div>
+          <button id="close-shop-btn" class="gta-btn small">LEAVE [ESC]</button>
+        </div>
+      </div>
+      <div id="shop-items-list" class="shop-items-list"></div>
+    </div>
+  </div>
+
+  <!-- Full-Screen Map Modal (M) -->
+  <div id="map-modal" class="overlay-screen hidden">
+    <div class="map-card">
+      <div class="map-header">
+        <div>
+          <h2>ANN ARBOR CITY &amp; CAMPUS GPS</h2>
+          <div class="map-subhint">Scroll to zoom &bull; Drag to pan &bull; Hover any building, street, or icon to inspect</div>
+        </div>
+        <div class="map-header-controls">
+          <div class="map-filter-group" id="map-filter-group">
+            <button class="map-pill active" data-filter="all">OVERVIEW</button>
+            <button class="map-pill" data-filter="poi">MISSIONS &amp; SHOPS</button>
+            <button class="map-pill" data-filter="landmarks">LANDMARKS</button>
+            <button class="map-pill" data-filter="clean">STREETS ONLY</button>
+          </div>
+          <div class="map-zoom-group">
+            <button id="map-zoom-out" class="map-pill" title="Zoom Out">&minus;</button>
+            <button id="map-zoom-reset" class="map-pill" title="Reset View">100%</button>
+            <button id="map-zoom-in" class="map-pill" title="Zoom In">+</button>
+          </div>
+          <button id="close-map-btn" class="gta-btn small">RESUME [M]</button>
+        </div>
+      </div>
+      <div class="map-canvas-wrap">
+        <canvas id="full-map-canvas" width="1720" height="1200"></canvas>
+      </div>
+      <div class="map-footer-bar">
+        <div id="map-hover-info">
+          <span id="map-hover-badge" class="map-hover-badge">GPS READY</span>
+          <strong id="map-hover-title">Move cursor over map to inspect Ann Arbor landmarks &amp; shops</strong>
+          <span id="map-hover-detail" class="map-hover-detail"></span>
+        </div>
+        <div class="map-legend">
+          <span><i class="dot player"></i> You</span>
+          <span><i class="dot mission"></i> Mission</span>
+          <span><i class="dot safehouse"></i> Safehouse / Shop [G]</span>
+          <span><i class="dot spray"></i> Maize 'n' Spray</span>
+          <span><i class="dot cop"></i> AAPD</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Active Gameplay HUD -->
+  <div id="hud" class="hidden">
+    <!-- Top Left: Controls hint & Mission briefing box -->
+    <div id="top-left-hud">
+      <div id="mission-panel" class="hidden">
+        <div id="mission-title" class="mission-label">MISSION</div>
+        <div id="mission-objective">Drive to the marker.</div>
+        <div id="mission-timer" class="hidden">01:30</div>
+        <div id="mission-progress-wrap" class="hidden">
+          <div id="mission-progress-bar"></div>
+        </div>
+      </div>
+      <div id="free-roam-hint">
+        <kbd>G</kbd> Shops &amp; Safehouses &bull; <kbd>Y</kbd> Weather &bull; <kbd>T</kbd> Time &bull; <kbd>C</kbd> Cam &bull; <kbd>M</kbd> Map
+      </div>
+    </div>
+
+    <!-- Top Center: Radio Banner & Prompt -->
+    <div id="top-center-hud">
+      <div id="radio-banner" class="hidden">WCBN 88.3 FM — UNDERGROUND SYNTH</div>
+      <div id="action-prompt" class="hidden">Press <kbd>F</kbd> to hijack UM Blue Bus</div>
+    </div>
+
+    <!-- Top Right: Classic GTA Stats (Stars, Cash, Weapon, Health/Armor) -->
+    <div id="top-right-hud">
+      <div id="wanted-row">
+        <span class="star" data-star="1">&#9733;</span>
+        <span class="star" data-star="2">&#9733;</span>
+        <span class="star" data-star="3">&#9733;</span>
+        <span class="star" data-star="4">&#9733;</span>
+        <span class="star" data-star="5">&#9733;</span>
+      </div>
+      <div id="cash-display">$00000500</div>
+      <div id="bars-row">
+        <div class="stat-bar armor-wrap" title="Armor">
+          <div id="armor-bar" class="bar-fill" style="width: 50%"></div>
+        </div>
+        <div class="stat-bar health-wrap" title="Health">
+          <div id="health-bar" class="bar-fill" style="width: 100%"></div>
+        </div>
+      </div>
+      <div id="weapon-box">
+        <span id="weapon-name">FISTS</span>
+        <span id="weapon-ammo">&infin;</span>
+      </div>
+      <div id="campaign-tracker">MISSIONS: 0 / 5</div>
+      <div id="packages-tracker">PACKAGES: 0 / 20</div>
+      <div id="stunts-tracker">STUNTS: 0 / 10</div>
+    </div>
+
+    <!-- Center Dramatic Banner (Mission Passed / Busted / Wasted) -->
+    <div id="center-banner" class="hidden">
+      <div id="banner-main">MISSION PASSED!</div>
+      <div id="banner-sub">RESPECT + &bull; $2,500</div>
+    </div>
+
+    <!-- Center Crosshair (when armed on foot) -->
+    <div id="crosshair" class="hidden"></div>
+
+    <!-- Bottom Left: GTA Minimap Radar -->
+    <div id="radar-wrap">
+      <canvas id="radar-canvas" width="210" height="210"></canvas>
+      <div id="radar-North">N</div>
+      <div id="gps-distance" class="hidden">120m</div>
+    </div>
+
+    <!-- Bottom Right: District Name & Vehicle Speedometer -->
+    <div id="bottom-right-hud">
+      <div id="district-popup">CENTRAL CAMPUS &mdash; THE DIAG</div>
+      <div id="vehicle-hud" class="hidden">
+        <div id="vehicle-name">UM BLUE BUS</div>
+        <div class="speed-row">
+          <span id="speed-value">0</span>
+          <span class="speed-unit">MPH</span>
+        </div>
+        <div class="vehicle-bars">
+          <div class="mini-bar" title="Vehicle Integrity">
+            <span>HP</span>
+            <div class="mini-track"><div id="veh-hp-bar"></div></div>
+          </div>
+          <div class="mini-bar" title="Nitro Boost [Shift]">
+            <span>NOS</span>
+            <div class="mini-track"><div id="veh-nos-bar"></div></div>
+          </div>
+        </div>
+        <div class="veh-look-hint"><kbd>Q</kbd> &lsaquo; LOOK &rsaquo; <kbd>E</kbd> &nbsp; <kbd>B</kbd> REAR</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Feed (Carjack alerts, police chatter, stunts) -->
+  <div id="toast-feed"></div>
+
+  <script type="module" src="./src/main.js?v=12"></script>
+</body>
+</html>

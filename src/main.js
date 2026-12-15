@@ -1,0 +1,1305 @@
+import * as THREE from 'three';
+import { getDistrictAt, getSurfaceElevation } from './worldData.js';
+import { buildAnnArborWorld } from './worldBuilder.js';
+import { buildPbrEnvironment, AtmosphereController } from './environment.js';
+import { WeatherController } from './weather.js';
+import { MinimapRenderer } from './minimap.js';
+import { VehicleManager } from './vehicles.js';
+import { PlayerController, PLAYER_OUTFITS } from './player.js';
+import { PedestrianManager } from './pedestrians.js';
+import { PoliceManager } from './police.js';
+import { MissionManager, MISSION_DEFS } from './missions.js';
+import { CollectiblesManager } from './collectibles.js';
+import { ShopsAndSafehousesManager, CUSTOM_PAINTS } from './shopsAndSafehouses.js';
+import { SoundEngine } from './audio.js';
+
+// --- DOM Elements ---
+const container = document.getElementById('game-container');
+const titleScreen = document.getElementById('title-screen');
+const startBtn = document.getElementById('start-btn');
+const newGameBtn = document.getElementById('new-game-btn');
+const hud = document.getElementById('hud');
+const mapModal = document.getElementById('map-modal');
+const closeMapBtn = document.getElementById('close-map-btn');
+const shopModal = document.getElementById('shop-modal');
+const shopBadgeEl = document.getElementById('shop-badge');
+const shopTitleEl = document.getElementById('shop-title');
+const shopSubtitleEl = document.getElementById('shop-subtitle');
+const shopCashPillEl = document.getElementById('shop-cash-pill');
+const shopItemsListEl = document.getElementById('shop-items-list');
+const closeShopBtn = document.getElementById('close-shop-btn');
+
+const missionPanel = document.getElementById('mission-panel');
+const missionTitleEl = document.getElementById('mission-title');
+const missionObjEl = document.getElementById('mission-objective');
+const missionTimerEl = document.getElementById('mission-timer');
+const missionProgWrap = document.getElementById('mission-progress-wrap');
+const missionProgBar = document.getElementById('mission-progress-bar');
+const freeRoamHint = document.getElementById('free-roam-hint');
+
+const radioBanner = document.getElementById('radio-banner');
+const actionPrompt = document.getElementById('action-prompt');
+const starEls = Array.from(document.querySelectorAll('#wanted-row .star'));
+const cashDisplay = document.getElementById('cash-display');
+const armorBar = document.getElementById('armor-bar');
+const healthBar = document.getElementById('health-bar');
+const weaponNameEl = document.getElementById('weapon-name');
+const weaponAmmoEl = document.getElementById('weapon-ammo');
+const campaignTracker = document.getElementById('campaign-tracker');
+const packagesTracker = document.getElementById('packages-tracker');
+const stuntsTracker = document.getElementById('stunts-tracker');
+
+const centerBanner = document.getElementById('center-banner');
+const bannerMain = document.getElementById('banner-main');
+const bannerSub = document.getElementById('banner-sub');
+const crosshair = document.getElementById('crosshair');
+
+const radarCanvas = document.getElementById('radar-canvas');
+const fullMapCanvas = document.getElementById('full-map-canvas');
+const mapFilterGroup = document.getElementById('map-filter-group');
+const mapZoomInBtn = document.getElementById('map-zoom-in');
+const mapZoomOutBtn = document.getElementById('map-zoom-out');
+const mapZoomResetBtn = document.getElementById('map-zoom-reset');
+const mapHoverBadgeEl = document.getElementById('map-hover-badge');
+const mapHoverTitleEl = document.getElementById('map-hover-title');
+const mapHoverDetailEl = document.getElementById('map-hover-detail');
+const gpsDistEl = document.getElementById('gps-distance');
+
+const districtPopup = document.getElementById('district-popup');
+const vehicleHud = document.getElementById('vehicle-hud');
+const vehicleNameEl = document.getElementById('vehicle-name');
+const speedValEl = document.getElementById('speed-value');
+const vehHpBar = document.getElementById('veh-hp-bar');
+const vehNosBar = document.getElementById('veh-nos-bar');
+const toastFeed = document.getElementById('toast-feed');
+
+// --- UI Helpers ---
+function showToast(msg, type = 'normal') {
+  const el = document.createElement('div');
+  el.className = `toast ${type}`;
+  el.textContent = msg;
+  toastFeed.appendChild(el);
+  while (toastFeed.children.length > 4) {
+    toastFeed.removeChild(toastFeed.firstChild);
+  }
+  setTimeout(() => {
+    if (el.parentNode) el.parentNode.removeChild(el);
+  }, 3600);
+}
+
+let bannerTimeout = null;
+function showBanner(mainText, subText, style = 'gold', durationSec = 3.2) {
+  bannerMain.textContent = mainText;
+  bannerSub.textContent = subText;
+  bannerMain.className = style === 'danger' ? 'danger' : style === 'busted' ? 'busted' : '';
+  centerBanner.classList.remove('hidden');
+  if (bannerTimeout) clearTimeout(bannerTimeout);
+  bannerTimeout = setTimeout(() => {
+    centerBanner.classList.add('hidden');
+  }, durationSec * 1000);
+}
+
+let radioTimeout = null;
+function flashTopPill(text) {
+  radioBanner.textContent = text;
+  radioBanner.classList.remove('hidden');
+  if (radioTimeout) clearTimeout(radioTimeout);
+  radioTimeout = setTimeout(() => radioBanner.classList.add('hidden'), 2400);
+}
+
+// --- Three.js Modern PBR Scene Setup ---
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.12;
+container.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x74b3e8);
+scene.fog = new THREE.FogExp2(0x9ec5e6, 0.00115);
+
+// Bake PBR reflection environment so automotive clearcoat paint, alloy rims, and glass facades gleam!
+const envTexture = buildPbrEnvironment(renderer);
+if (envTexture) {
+  scene.environment = envTexture;
+}
+
+const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.35, 680);
+
+const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x4b5544, 0.95);
+scene.add(hemiLight);
+
+const sunLight = new THREE.DirectionalLight(0xffe4b5, 2.1);
+sunLight.position.set(140, 115, 95);
+sunLight.castShadow = true;
+sunLight.shadow.mapSize.width = 2048;
+sunLight.shadow.mapSize.height = 2048;
+sunLight.shadow.camera.near = 20;
+sunLight.shadow.camera.far = 520;
+const dShadow = 170;
+sunLight.shadow.camera.left = -dShadow;
+sunLight.shadow.camera.right = dShadow;
+sunLight.shadow.camera.top = dShadow;
+sunLight.shadow.camera.bottom = -dShadow;
+scene.add(sunLight);
+
+const atmosphere = new AtmosphereController(scene, renderer, hemiLight, sunLight);
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// --- Build Ann Arbor World & Game Systems ---
+const audio = new SoundEngine();
+const world = buildAnnArborWorld(scene);
+const minimap = new MinimapRenderer(radarCanvas, fullMapCanvas, world.mapBuildings);
+const vehicleMgr = new VehicleManager(scene, world, audio, showToast);
+vehicleMgr.spawnInitialVehicles();
+
+const player = new PlayerController(scene, world, vehicleMgr, audio, showToast);
+const pedMgr = new PedestrianManager(scene, world, audio, showToast);
+pedMgr.spawnAmbientCrowd();
+
+const policeMgr = new PoliceManager(scene, vehicleMgr, pedMgr, audio, showToast);
+const missionMgr = new MissionManager(scene, vehicleMgr, pedMgr, policeMgr, audio, {
+  onToast: showToast,
+  onBanner: showBanner,
+});
+const collectiblesMgr = new CollectiblesManager(scene, audio, {
+  onToast: showToast,
+  onBanner: showBanner,
+});
+const weather = new WeatherController(scene, world, vehicleMgr, atmosphere);
+const shopsMgr = new ShopsAndSafehousesManager(
+  scene, world, vehicleMgr, policeMgr, missionMgr, collectiblesMgr, audio,
+  { onToast: showToast, onBanner: showBanner }
+);
+
+// Update title screen buttons if a saved game exists in localStorage!
+if (shopsMgr.hasSavedGame()) {
+  startBtn.textContent = 'CONTINUE SAVED GAME';
+  newGameBtn.classList.remove('hidden');
+}
+
+const onCrime = (heat, reason, opts) => policeMgr.reportCrime(player, heat, reason, opts);
+
+// --- Input & Camera Modes ---
+const input = {
+  forward: false,
+  backward: false,
+  left: false,
+  right: false,
+  sprint: false,
+  jump: false,
+  attack: false,
+  lookLeft: false,
+  lookRight: false,
+  lookBack: false,
+};
+
+const CAMERA_MODES = ['DYNAMIC CHASE CAM', 'LOW ACTION CAM', 'HOOD DRIVER CAM'];
+let cameraModeIdx = 0;
+let vehLookOffset = 0;
+let mouseOrbitHoldTimer = 0;
+
+let gameStarted = false;
+let mapOpen = false;
+let shopOpen = false;
+let activeShopVenue = null;
+let activeStuntCam = null;
+let lastMissionCount = 0;
+let lastPackageCount = 0;
+let respawnLockTimer = 0;
+let cameraYaw = player.heading;
+let cameraPitch = 0.32;
+let lastDistrict = '';
+let districtFadeTimer = 4;
+
+function closeShopModal() {
+  shopOpen = false;
+  activeShopVenue = null;
+  shopModal.classList.add('hidden');
+}
+
+function renderShopModal() {
+  const venue = activeShopVenue;
+  if (!venue) return;
+
+  shopTitleEl.textContent = venue.name.toUpperCase();
+  shopSubtitleEl.textContent = venue.subtitle;
+  shopCashPillEl.textContent = `$${Math.floor(player.cash).toLocaleString()}`;
+  shopItemsListEl.innerHTML = '';
+
+  const addRow = (title, desc, btnLabel, onClick, { disabled = false, styleClass = '', swatchHex = null } = {}) => {
+    const row = document.createElement('div');
+    row.className = 'shop-item-row';
+
+    const info = document.createElement('div');
+    info.className = 'shop-item-info';
+
+    const titleEl = document.createElement('div');
+    titleEl.className = 'shop-item-title';
+    if (swatchHex !== null) {
+      const sw = document.createElement('span');
+      sw.className = 'shop-color-swatch';
+      sw.style.background = `#${swatchHex.toString(16).padStart(6, '0')}`;
+      titleEl.appendChild(sw);
+    }
+    const textSpan = document.createElement('span');
+    textSpan.textContent = title;
+    titleEl.appendChild(textSpan);
+
+    const descEl = document.createElement('div');
+    descEl.className = 'shop-item-desc';
+    descEl.textContent = desc;
+
+    info.append(titleEl, descEl);
+
+    const btn = document.createElement('button');
+    btn.className = `shop-action-btn ${styleClass}`.trim();
+    btn.textContent = btnLabel;
+    btn.disabled = disabled;
+    btn.addEventListener('click', () => {
+      onClick();
+      shopsMgr.saveGame(player, true);
+      renderShopModal();
+    });
+
+    row.append(info, btn);
+    shopItemsListEl.appendChild(row);
+  };
+
+  if (venue.kind === 'food') {
+    shopBadgeEl.textContent = 'ANN ARBOR DINING & HEALTH';
+    for (const item of venue.items) {
+      const alreadyMaxed =
+        (item.action === 'max_hp_125' && player.maxHealth >= 125 && player.health >= player.maxHealth) ||
+        (item.action === 'sprint_buff' && player.sprintMult >= 1.14 && player.health >= player.maxHealth);
+      const canAfford = player.cash >= item.cost;
+
+      addRow(
+        item.name,
+        item.desc,
+        alreadyMaxed ? 'ACTIVE' : `BUY $${item.cost}`,
+        () => {
+          player.cash -= item.cost;
+          if (item.action === 'max_hp_125') player.maxHealth = 125;
+          if (item.action === 'sprint_buff') player.sprintMult = 1.15;
+          if (item.action === 'heal_and_armor') player.armor = Math.min(100, player.armor + 60);
+          player.health = player.maxHealth;
+          audio.playCash();
+          showToast(`Ordered ${item.name}! Health restored.`, 'cash');
+        },
+        { disabled: !canAfford || alreadyMaxed, styleClass: alreadyMaxed ? 'owned' : '' }
+      );
+    }
+  } else if (venue.kind === 'outfits') {
+    shopBadgeEl.textContent = 'WOLVERINE WARDROBE & TACTICAL';
+    for (const out of PLAYER_OUTFITS) {
+      const owned = player.unlockedOutfits.has(out.id);
+      const equipped = player.equippedOutfit === out.id;
+      const canAfford = player.cash >= out.cost;
+      const label = equipped ? 'EQUIPPED' : owned ? 'WEAR' : `BUY $${out.cost}`;
+
+      addRow(
+        out.name,
+        out.desc,
+        label,
+        () => {
+          if (!owned) player.cash -= out.cost;
+          player.applyOutfit(out.id);
+          audio.playCash();
+          showToast(`Wearing ${out.name}!`, 'cash');
+        },
+        { disabled: equipped || (!owned && !canAfford), styleClass: owned ? 'owned' : '' }
+      );
+    }
+
+    // Body Armor & Universal Ammo Refill at M-Den Backroom Counter!
+    addRow(
+      'Campus Kevlar Body Armor',
+      'Fills your Armor bar to 100%',
+      player.armor >= 100 ? 'FULL' : 'BUY $250',
+      () => {
+        player.cash -= 250;
+        player.armor = 100;
+        audio.playCash();
+        showToast('Body Armor restored to 100%!', 'cash');
+      },
+      { disabled: player.armor >= 100 || player.cash < 250 }
+    );
+
+    const anyGunUnlocked = player.weapons.some((w) => w.unlocked && !w.infinite);
+    addRow(
+      'Smuggler Ammo Resupply Crate',
+      anyGunUnlocked ? 'Adds a full ammo pack to every firearm you have discovered' : 'Discover a firearm in Ann Arbor first!',
+      'BUY $400',
+      () => {
+        player.cash -= 400;
+        for (const w of player.weapons) {
+          if (w.unlocked && !w.infinite) w.ammo += w.pickupAmmo;
+        }
+        audio.playCash();
+        showToast('Restocked ammo for all unlocked firearms!', 'cash');
+      },
+      { disabled: !anyGunUnlocked || player.cash < 400 }
+    );
+  } else if (venue.kind === 'garage') {
+    shopBadgeEl.textContent = 'CUSTOM PERFORMANCE & PAINT SHOP';
+    const v = player.inVehicle;
+    if (!v || v.isPolice) {
+      addRow(
+        'Bring a Civilian or Custom Ride',
+        v?.isPolice ? "Maize 'n' Spray won't customize stolen AAPD police units!" : 'Drive a vehicle onto the blue Maize n Spray pad to customize it.',
+        'UNAVAILABLE',
+        () => {},
+        { disabled: true }
+      );
+      return;
+    }
+
+    const needsFix = v.hp < v.maxHp || player.wantedLevel > 0;
+    addRow(
+      'Full Repair & Clear Wanted Stars',
+      `Restores ${v.spec.name} integrity to 100% and drops AAPD pursuit`,
+      needsFix ? 'REPAIR $200' : 'PRISTINE',
+      () => {
+        player.cash -= 200;
+        v.hp = v.maxHp;
+        policeMgr.clearWanted(player, true);
+        audio.playCash();
+        showToast('Ride repaired & Wanted Stars cleared!', 'cash');
+      },
+      { disabled: !needsFix || player.cash < 200 }
+    );
+
+    addRow(
+      'Michigan Winged-Helmet Racing Livery',
+      'Adds 3D Maize & Blue winged hood flares and roof racing spine',
+      v.hasWingedLivery ? 'INSTALLED' : 'INSTALL $600',
+      () => {
+        player.cash -= 600;
+        vehicleMgr.applyWingedLivery(v);
+        audio.playCash();
+        showToast('Installed Winged-Helmet Racing Livery!', 'cash');
+      },
+      { disabled: v.hasWingedLivery || player.cash < 600, styleClass: v.hasWingedLivery ? 'owned' : '' }
+    );
+
+    addRow(
+      'Stage-2 Twin-Turbo & Super-NOS',
+      '+18% Top Speed, +25% Acceleration & 2x faster Nitro recharge',
+      v.turboLevel ? 'INSTALLED' : 'INSTALL $1,500',
+      () => {
+        player.cash -= 1500;
+        vehicleMgr.applyTurboUpgrade(v);
+        audio.playCash();
+        showToast('Installed Stage-2 Twin-Turbo & Super-NOS!', 'cash');
+      },
+      { disabled: Boolean(v.turboLevel) || player.cash < 1500, styleClass: v.turboLevel ? 'owned' : '' }
+    );
+
+    addRow(
+      'Heavy Reinforced Chassis Armor',
+      'Doubles vehicle durability (2.0x Max HP) and repairs body',
+      v.armorLevel ? 'INSTALLED' : 'INSTALL $1,200',
+      () => {
+        player.cash -= 1200;
+        vehicleMgr.applyHeavyArmorUpgrade(v);
+        audio.playCash();
+        showToast('Installed Reinforced Chassis Armor!', 'cash');
+      },
+      { disabled: Boolean(v.armorLevel) || player.cash < 1200, styleClass: v.armorLevel ? 'owned' : '' }
+    );
+
+    for (const paint of CUSTOM_PAINTS) {
+      const sameColor = v.customColor === paint.hex;
+      addRow(
+        `Metallic Clearcoat: ${paint.name}`,
+        'Factory-baked high-gloss clearcoat respray (also clears Wanted Level)',
+        sameColor ? 'APPLIED' : `SPRAY $${paint.cost}`,
+        () => {
+          player.cash -= paint.cost;
+          vehicleMgr.resprayVehicle(v, paint.hex);
+          policeMgr.clearWanted(player, true);
+          audio.playCash();
+          showToast(`Resprayed in ${paint.name}!`, 'cash');
+        },
+        { disabled: sameColor || player.cash < paint.cost, swatchHex: paint.hex, styleClass: sameColor ? 'owned' : '' }
+      );
+    }
+  } else if (venue.kind === 'safehouse') {
+    const owned = shopsMgr.ownedSafehouses.has(venue.id);
+    shopBadgeEl.textContent = owned ? 'OWNED SAFEHOUSE & GARAGE' : 'ANN ARBOR REAL ESTATE FOR SALE';
+
+    if (!owned) {
+      addRow(
+        `Purchase ${venue.name}`,
+        'Unlocks permanent safehouse suite, free health/armor rest, wardrobe & personal persistent car garage!',
+        `BUY $${venue.cost.toLocaleString()}`,
+        () => {
+          player.cash -= venue.cost;
+          shopsMgr.ownedSafehouses.add(venue.id);
+          shopsMgr.refreshSafehouseMarkerColors();
+          audio.playMissionPassed();
+          showBanner('PROPERTY ACQUIRED!', venue.name.toUpperCase(), 'gold', 3.0);
+        },
+        { disabled: player.cash < venue.cost }
+      );
+      return;
+    }
+
+    addRow(
+      'Rest & Recover in Suite',
+      'Restores Full Health & 100% Body Armor',
+      'REST (FREE)',
+      () => {
+        player.health = player.maxHealth;
+        player.armor = 100;
+        audio.playCash();
+        showToast('Rested at Safehouse — Health & Armor full!', 'cash');
+      },
+      { styleClass: 'owned' }
+    );
+
+    if (venue.garageSpot) {
+      const candidateCar = player.inVehicle || vehicleMgr.findNearestJackableVehicle(player.x, player.z, 18);
+      const savedInfo = shopsMgr.savedGarageCars[venue.id];
+      addRow(
+        'Store Current / Nearby Vehicle in Personal Garage',
+        candidateCar
+          ? `Park & permanently save ${candidateCar.spec.name} (including custom paint, livery & turbo) in this garage`
+          : 'Park any vehicle near your safehouse or carport to store it!',
+        candidateCar ? 'STORE RIDE' : 'NO CAR NEARBY',
+        () => {
+          if (shopsMgr.storeVehicleInGarage(venue, candidateCar)) {
+            audio.playCash();
+            showToast(`Saved ${candidateCar.spec.name} in ${venue.name} Garage!`, 'cash');
+          }
+        },
+        { disabled: !candidateCar || candidateCar.isPolice }
+      );
+
+      if (savedInfo) {
+        addRow(
+          `Summon Saved Garage Ride: ${savedInfo.name}`,
+          'Delivers a fresh copy of your saved custom vehicle to the carport outside',
+          'SPAWN CAR',
+          () => {
+            shopsMgr.respawnSavedGarageVehicles();
+            audio.playDoor();
+            showToast(`${savedInfo.name} waiting in your carport!`, 'cash');
+          },
+          { styleClass: 'owned' }
+        );
+      }
+    }
+
+    addRow(
+      'Save Progress to Browser (localStorage)',
+      'Saves cash, weapons, outfits, missions, hidden packages, stunts & garage vehicles',
+      'SAVE GAME',
+      () => {
+        shopsMgr.saveGame(player, false);
+      },
+      { styleClass: 'owned' }
+    );
+
+    addRow(
+      'Erase Saved Browser Data',
+      'Clears localStorage save slot if you want to start fresh next reload',
+      'CLEAR SAVE',
+      () => {
+        shopsMgr.resetSavedGame();
+      },
+      { styleClass: 'danger-btn' }
+    );
+  }
+}
+
+function tryOpenNearbyVenue() {
+  if (!gameStarted || mapOpen) return;
+  if (shopOpen) {
+    closeShopModal();
+    return;
+  }
+  const venue = shopsMgr.getNearbyVenue(player);
+  if (!venue) {
+    showToast('Stand or park in a glowing Shop, Safehouse, or Maize n Spray ring to enter [G].');
+    return;
+  }
+  activeShopVenue = venue;
+  shopOpen = true;
+  if (document.pointerLockElement) document.exitPointerLock();
+  renderShopModal();
+  shopModal.classList.remove('hidden');
+  audio.playClick();
+}
+
+function refreshFullMap() {
+  if (!mapOpen) return;
+  mapZoomResetBtn.textContent = `${Math.round(minimap.zoom * 100)}%`;
+  minimap.renderFullMap(collectMapState());
+}
+
+function toggleFullMap() {
+  if (!gameStarted) return;
+  if (shopOpen) closeShopModal();
+  mapOpen = !mapOpen;
+  mapModal.classList.toggle('hidden', !mapOpen);
+  if (mapOpen) {
+    if (document.pointerLockElement) document.exitPointerLock();
+    refreshFullMap();
+  }
+}
+
+function getCanvasLogicalPos(e) {
+  const rect = fullMapCanvas.getBoundingClientRect();
+  const w = rect.width || minimap.viewW;
+  const h = rect.height || minimap.viewH;
+  return {
+    x: (e.clientX - rect.left) * (minimap.viewW / w),
+    y: (e.clientY - rect.top) * (minimap.viewH / h),
+    scaleX: minimap.viewW / w,
+    scaleY: minimap.viewH / h,
+  };
+}
+
+let mapDragging = false;
+let mapDragLastX = 0;
+let mapDragLastY = 0;
+
+fullMapCanvas.addEventListener('wheel', (e) => {
+  if (!mapOpen) return;
+  e.preventDefault();
+  const pos = getCanvasLogicalPos(e);
+  minimap.zoomAt(e.deltaY < 0 ? 1.22 : 1 / 1.22, pos.x, pos.y);
+  refreshFullMap();
+}, { passive: false });
+
+fullMapCanvas.addEventListener('mousedown', (e) => {
+  if (!mapOpen || e.button !== 0) return;
+  mapDragging = true;
+  mapDragLastX = e.clientX;
+  mapDragLastY = e.clientY;
+});
+
+window.addEventListener('mouseup', () => {
+  mapDragging = false;
+});
+
+fullMapCanvas.addEventListener('mousemove', (e) => {
+  if (!mapOpen) return;
+  const pos = getCanvasLogicalPos(e);
+  if (mapDragging) {
+    const dx = (e.clientX - mapDragLastX) * pos.scaleX;
+    const dy = (e.clientY - mapDragLastY) * pos.scaleY;
+    mapDragLastX = e.clientX;
+    mapDragLastY = e.clientY;
+    minimap.panByPixels(dx, dy);
+    refreshFullMap();
+    return;
+  }
+  const hit = minimap.hitTestFullMap(pos.x, pos.y);
+  if (hit) {
+    mapHoverBadgeEl.textContent = hit.badge;
+    mapHoverBadgeEl.style.background = hit.color || '#ffcb05';
+    mapHoverBadgeEl.style.color = '#020617';
+    mapHoverTitleEl.textContent = hit.title;
+    mapHoverDetailEl.textContent = hit.detail ? `— ${hit.detail}` : '';
+  }
+  const prevBldg = minimap.hoveredItem?.bldg || null;
+  const nextBldg = hit?.bldg || null;
+  minimap.hoveredItem = hit;
+  if (prevBldg !== nextBldg) {
+    refreshFullMap();
+  }
+});
+
+mapFilterGroup.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-filter]');
+  if (!btn) return;
+  minimap.setFilterMode(btn.dataset.filter);
+  for (const ch of mapFilterGroup.querySelectorAll('.map-pill')) {
+    ch.classList.toggle('active', ch === btn);
+  }
+  audio.playClick();
+  refreshFullMap();
+});
+
+mapZoomInBtn.addEventListener('click', () => {
+  minimap.zoomAt(1.32);
+  audio.playClick();
+  refreshFullMap();
+});
+
+mapZoomOutBtn.addEventListener('click', () => {
+  minimap.zoomAt(1 / 1.32);
+  audio.playClick();
+  refreshFullMap();
+});
+
+mapZoomResetBtn.addEventListener('click', () => {
+  minimap.resetView();
+  audio.playClick();
+  refreshFullMap();
+});
+
+window.addEventListener('keydown', (e) => {
+  if (shopOpen) {
+    if (e.code === 'Escape' || e.code === 'KeyG') closeShopModal();
+    return;
+  }
+  if (e.repeat && ['KeyF', 'Enter', 'KeyR', 'KeyQ', 'KeyE', 'KeyM', 'KeyH', 'KeyC', 'KeyT', 'KeyY', 'KeyG'].includes(e.code)) return;
+
+  switch (e.code) {
+    case 'KeyW':
+    case 'ArrowUp':
+      input.forward = true;
+      break;
+    case 'KeyS':
+    case 'ArrowDown':
+      input.backward = true;
+      break;
+    case 'KeyA':
+    case 'ArrowLeft':
+      input.left = true;
+      break;
+    case 'KeyD':
+    case 'ArrowRight':
+      input.right = true;
+      break;
+    case 'ShiftLeft':
+    case 'ShiftRight':
+      input.sprint = true;
+      break;
+    case 'Space':
+      input.jump = true;
+      break;
+    case 'KeyJ':
+      input.attack = true;
+      break;
+    case 'KeyF':
+    case 'Enter':
+      if (gameStarted && !mapOpen && respawnLockTimer <= 0) {
+        input.lookLeft = false;
+        input.lookRight = false;
+        input.lookBack = false;
+        player.tryEnterOrExitVehicle(pedMgr, onCrime);
+        if (player.inVehicle) {
+          flashTopPill(`📻 ${audio.currentStationName}`);
+        }
+      }
+      break;
+    case 'KeyQ':
+      if (gameStarted && !mapOpen) {
+        if (player.inVehicle) {
+          input.lookLeft = true;
+        } else {
+          player.cycleWeapon(-1);
+        }
+      }
+      break;
+    case 'KeyE':
+      if (gameStarted && !mapOpen) {
+        if (player.inVehicle) {
+          input.lookRight = true;
+        } else {
+          player.cycleWeapon(1);
+        }
+      }
+      break;
+    case 'KeyB':
+      if (gameStarted && !mapOpen && player.inVehicle) {
+        input.lookBack = true;
+      }
+      break;
+    case 'Digit1':
+    case 'Digit2':
+    case 'Digit3':
+    case 'Digit4':
+    case 'Digit5':
+    case 'Digit6':
+    case 'Digit7':
+      if (gameStarted && !mapOpen) {
+        player.selectWeaponSlot(Number(e.code.replace('Digit', '')) - 1);
+      }
+      break;
+    case 'KeyR':
+      if (gameStarted && player.inVehicle) {
+        const name = audio.cycleRadioStation();
+        flashTopPill(`📻 ${name}`);
+      }
+      break;
+    case 'KeyC':
+      if (gameStarted && !mapOpen) {
+        cameraModeIdx = (cameraModeIdx + 1) % CAMERA_MODES.length;
+        audio.playClick();
+        flashTopPill(`🎥 ${CAMERA_MODES[cameraModeIdx]}`);
+      }
+      break;
+    case 'KeyT':
+      if (gameStarted && !mapOpen) {
+        const modeName = atmosphere.cyclePreset();
+        weather.applyWeather();
+        audio.playClick();
+        flashTopPill(`☀️ LIGHTING: ${modeName}`);
+      }
+      break;
+    case 'KeyY':
+      if (gameStarted && !mapOpen) {
+        const wName = weather.cycleWeather();
+        audio.playClick();
+        flashTopPill(`🌦️ WEATHER: ${wName}`);
+      }
+      break;
+    case 'KeyG':
+      if (gameStarted && !mapOpen) {
+        tryOpenNearbyVenue();
+      }
+      break;
+    case 'Escape':
+      if (mapOpen) toggleFullMap();
+      break;
+    case 'KeyH':
+      if (gameStarted && player.inVehicle) {
+        audio.playHorn(player.inVehicle.isPolice);
+      }
+      break;
+    case 'KeyM':
+      toggleFullMap();
+      break;
+  }
+});
+
+window.addEventListener('keyup', (e) => {
+  switch (e.code) {
+    case 'KeyW':
+    case 'ArrowUp':
+      input.forward = false;
+      break;
+    case 'KeyS':
+    case 'ArrowDown':
+      input.backward = false;
+      break;
+    case 'KeyA':
+    case 'ArrowLeft':
+      input.left = false;
+      break;
+    case 'KeyD':
+    case 'ArrowRight':
+      input.right = false;
+      break;
+    case 'ShiftLeft':
+    case 'ShiftRight':
+      input.sprint = false;
+      break;
+    case 'Space':
+      input.jump = false;
+      break;
+    case 'KeyJ':
+      input.attack = false;
+      break;
+    case 'KeyQ':
+      input.lookLeft = false;
+      break;
+    case 'KeyE':
+      input.lookRight = false;
+      break;
+    case 'KeyB':
+      input.lookBack = false;
+      break;
+  }
+});
+
+window.addEventListener('blur', () => {
+  input.forward = input.backward = input.left = input.right = false;
+  input.sprint = input.jump = input.attack = false;
+  input.lookLeft = input.lookRight = input.lookBack = false;
+});
+
+renderer.domElement.addEventListener('mousedown', (e) => {
+  if (!gameStarted || mapOpen) return;
+  if (e.button === 0) {
+    if (!player.inVehicle && document.pointerLockElement !== renderer.domElement) {
+      renderer.domElement.requestPointerLock?.();
+    }
+    input.attack = true;
+  }
+});
+
+window.addEventListener('mouseup', (e) => {
+  if (e.button === 0) input.attack = false;
+});
+
+window.addEventListener('mousemove', (e) => {
+  if (!gameStarted || mapOpen) return;
+  if (document.pointerLockElement === renderer.domElement || e.buttons === 2) {
+    cameraYaw -= e.movementX * 0.0032;
+    cameraPitch = Math.max(0.14, Math.min(0.75, cameraPitch + e.movementY * 0.0022));
+    if (player.inVehicle) {
+      mouseOrbitHoldTimer = 1.35;
+    }
+  }
+});
+
+function launchGame(loadSaved = true) {
+  gameStarted = true;
+  titleScreen.classList.add('hidden');
+  hud.classList.remove('hidden');
+
+  try {
+    audio.init();
+  } catch (err) {
+    console.warn('WebAudio init warning:', err);
+  }
+
+  try {
+    if (loadSaved && shopsMgr.hasSavedGame()) {
+      shopsMgr.loadGame(player);
+      lastMissionCount = missionMgr.completed.size;
+      lastPackageCount = collectiblesMgr.collectedPackages.size;
+      showBanner('WELCOME BACK TO ANN ARBOR', 'SAVED PROGRESS, GARAGES & ARSENAL LOADED', 'gold', 3.0);
+    } else {
+      if (!loadSaved) shopsMgr.resetSavedGame();
+      showBanner('WELCOME TO ANN ARBOR', 'SHOPS & SAFEHOUSES [G] • WEATHER [Y] • LOOK [Q/E]', 'gold', 3.2);
+    }
+  } catch (err) {
+    console.warn('Save load warning:', err);
+    showBanner('WELCOME TO ANN ARBOR', 'SHOPS & SAFEHOUSES [G] • WEATHER [Y] • LOOK [Q/E]', 'gold', 3.2);
+  }
+}
+
+startBtn.addEventListener('click', () => launchGame(true));
+newGameBtn.addEventListener('click', () => launchGame(false));
+
+closeMapBtn.addEventListener('click', toggleFullMap);
+closeShopBtn.addEventListener('click', closeShopModal);
+
+// --- Wasted & Busted Respawn Flows ---
+function triggerRespawn(mode) {
+  if (respawnLockTimer > 0) return;
+  respawnLockTimer = 2.6;
+
+  if (missionMgr.active) {
+    missionMgr.failMission(mode === 'busted' ? 'Arrested by AAPD!' : 'Hospitalized!');
+  }
+
+  if (player.inVehicle) {
+    player.inVehicle.isPlayerControlled = false;
+    player.inVehicle = null;
+    player.mesh.visible = true;
+  }
+
+  policeMgr.clearWanted(player, true);
+  const fee = Math.min(player.cash, 150);
+  player.cash -= fee;
+
+  if (mode === 'busted') {
+    showBanner('BUSTED!', `RELEASED FROM DOWNTOWN AAPD HQ (-$${fee})`, 'busted', 2.8);
+    audio.playFail();
+    setTimeout(() => {
+      player.x = -99.5;
+      player.z = -109.5;
+      player.y = getSurfaceElevation(player.x, player.z);
+      player.health = 100;
+      player.mesh.position.set(player.x, player.y, player.z);
+    }, 1300);
+  } else {
+    showBanner('WASTED!', `PATCHED UP AT MICHIGAN MEDICINE (-$${fee})`, 'danger', 2.8);
+    audio.playFail();
+    setTimeout(() => {
+      player.x = 150;
+      player.z = -130.8;
+      player.y = getSurfaceElevation(player.x, player.z);
+      player.health = 100;
+      player.mesh.position.set(player.x, player.y, player.z);
+    }, 1300);
+  }
+}
+
+// --- Modern Multi-Mode 3D Camera (Dynamic Chase / Low Action / Hood Driver Cam) ---
+const camCurrentPos = new THREE.Vector3(player.x - 12, 8, player.z - 12);
+const camCurrentLook = new THREE.Vector3(player.x, 2, player.z);
+
+function updateCamera(dt) {
+  // GTA Slow-Motion Cinematic Stunt Jump Camera!
+  if (activeStuntCam && player.inVehicle && player.inVehicle.y > 0.08) {
+    const v = player.inVehicle;
+    camCurrentPos.set(activeStuntCam.camX, activeStuntCam.camY, activeStuntCam.camZ);
+    camCurrentLook.set(v.x, v.y + 1.0, v.z);
+    camera.fov += (50 - camera.fov) * Math.min(1, 8 * dt);
+    camera.updateProjectionMatrix();
+    camera.position.copy(camCurrentPos);
+    camera.lookAt(camCurrentLook);
+    atmosphere.update(player.x, player.z);
+    return;
+  } else if (activeStuntCam && (!player.inVehicle || player.inVehicle.y <= 0.05)) {
+    activeStuntCam = null;
+  }
+
+  if (mouseOrbitHoldTimer > 0) {
+    mouseOrbitHoldTimer = Math.max(0, mouseOrbitHoldTimer - dt);
+  }
+
+  // Real GTA Vehicle Side-Look & Rearview Angle:
+  // Hold [Q] = Look Left (+90°), Hold [E] = Look Right (-90°), Hold [Q+E] or [B] = Look Behind (180°)
+  let lookOffsetTarget = 0;
+  if (player.inVehicle) {
+    if ((input.lookLeft && input.lookRight) || input.lookBack) {
+      lookOffsetTarget = Math.PI;
+    } else if (input.lookLeft) {
+      lookOffsetTarget = Math.PI / 2;
+    } else if (input.lookRight) {
+      lookOffsetTarget = -Math.PI / 2;
+    }
+  }
+  let lookDelta = lookOffsetTarget - vehLookOffset;
+  while (lookDelta > Math.PI) lookDelta -= Math.PI * 2;
+  while (lookDelta < -Math.PI) lookDelta += Math.PI * 2;
+  vehLookOffset += lookDelta * Math.min(1, 16 * dt);
+  if (Math.abs(lookOffsetTarget) < 0.001 && Math.abs(vehLookOffset) < 0.004) {
+    vehLookOffset = 0;
+  }
+
+  if (player.inVehicle && cameraModeIdx === 2) {
+    // HOOD / DRIVER CAM — mounted above the sculpted hood, turning head smoothly Left [Q], Right [E], or Back [B]!
+    const v = player.inVehicle;
+    const fx = Math.sin(v.heading);
+    const fz = Math.cos(v.heading);
+    const hoodDist = v.typeId === 'blue_bus' ? v.spec.length * 0.44 : v.spec.length * 0.14;
+    const hoodHeight = v.typeId === 'blue_bus' ? 2.45 : v.spec.height + 0.24;
+
+    const viewYaw = v.heading + vehLookOffset;
+    const vx = Math.sin(viewYaw);
+    const vz = Math.cos(viewYaw);
+
+    cameraYaw = v.heading;
+    camCurrentPos.set(v.x + fx * hoodDist, v.y + hoodHeight, v.z + fz * hoodDist);
+    camCurrentLook.set(
+      camCurrentPos.x + vx * 42,
+      v.y + hoodHeight - 0.42 + v.bodyPitch * 9 * Math.cos(vehLookOffset),
+      camCurrentPos.z + vz * 42
+    );
+
+    const targetFov = 66 + Math.min(14, (Math.abs(v.speed) / 78) * 14);
+    camera.fov += (targetFov - camera.fov) * Math.min(1, 8 * dt);
+    camera.updateProjectionMatrix();
+    camera.position.copy(camCurrentPos);
+    camera.lookAt(camCurrentLook);
+    atmosphere.update(player.x, player.z);
+    return;
+  }
+
+  let targetDist = 11.2;
+  let targetHeight = 5.4;
+  let lookY = 1.75;
+  const activeSideLook = player.inVehicle && (Math.abs(lookOffsetTarget) > 0.01 || Math.abs(vehLookOffset) > 0.02);
+
+  if (player.inVehicle) {
+    const v = player.inVehicle;
+    const isLarge = v.typeId === 'blue_bus' || v.typeId === 'vip_limo' || v.typeId === 'swat';
+    const isLowCam = cameraModeIdx === 1;
+
+    targetDist = isLarge ? (isLowCam ? 15.5 : 19.2) : (isLowCam ? 9.6 : 13.0);
+    targetHeight = isLarge ? (isLowCam ? 6.2 : 8.4) : (isLowCam ? 3.5 : 5.2);
+    lookY = isLarge ? 2.5 : (isLowCam ? 1.35 : 1.65);
+
+    if (activeSideLook) {
+      // Keep base chase yaw synced to forward heading while orbiting +/-90° or 180° around the vehicle!
+      cameraYaw = v.heading;
+      const sideFactor = Math.abs(Math.sin(vehLookOffset));
+      targetDist *= (1 - 0.22 * sideFactor);
+      targetHeight *= (1 - 0.24 * sideFactor);
+    } else if (Math.abs(v.speed) > 1.5 && mouseOrbitHoldTimer <= 0) {
+      // Subtle cornering lag so you see the sculpted side fenders & steering wheels during drifts!
+      const desiredYaw = v.speed >= 0 ? v.heading : v.heading + Math.PI;
+      let diff = desiredYaw - cameraYaw;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      cameraYaw += diff * Math.min(1, 4.6 * dt);
+    }
+
+    const targetFov = (isLowCam ? 64 : 59) + Math.min(15, (Math.abs(v.speed) / 78) * 14);
+    camera.fov += (targetFov - camera.fov) * Math.min(1, 6 * dt);
+    camera.updateProjectionMatrix();
+  } else {
+    if (document.pointerLockElement !== renderer.domElement) {
+      const turn = (input.left ? 1 : 0) - (input.right ? 1 : 0);
+      if (turn !== 0 && (input.forward || input.backward)) {
+        cameraYaw += turn * 1.65 * dt;
+      }
+    }
+    const isClose = cameraModeIdx === 1;
+    targetDist = isClose ? 7.6 : 10.8;
+    targetHeight = (isClose ? 1.8 : 2.3) + cameraPitch * (isClose ? 7.5 : 10.5);
+    camera.fov += (58 - camera.fov) * Math.min(1, 6 * dt);
+    camera.updateProjectionMatrix();
+  }
+
+  const effectiveYaw = player.inVehicle ? cameraYaw + vehLookOffset : cameraYaw;
+  const desiredX = player.x - Math.sin(effectiveYaw) * targetDist;
+  const desiredY = Math.max(1.5, player.y + targetHeight);
+  const desiredZ = player.z - Math.cos(effectiveYaw) * targetDist;
+
+  const posRate = activeSideLook ? 20 : (player.inVehicle ? 11 : 14);
+  const lerpRate = Math.min(1, posRate * dt);
+  camCurrentPos.x += (desiredX - camCurrentPos.x) * lerpRate;
+  camCurrentPos.y += (desiredY - camCurrentPos.y) * lerpRate;
+  camCurrentPos.z += (desiredZ - camCurrentPos.z) * lerpRate;
+
+  const ahead = activeSideLook ? 16.0 : (player.inVehicle ? 4.2 : 1.6);
+  const lookX = player.x + Math.sin(effectiveYaw) * ahead;
+  const lookZ = player.z + Math.cos(effectiveYaw) * ahead;
+  const lookRate = Math.min(1, (activeSideLook ? 22 : 16) * dt);
+  camCurrentLook.x += (lookX - camCurrentLook.x) * lookRate;
+  camCurrentLook.y += (player.y + lookY - camCurrentLook.y) * Math.min(1, 14 * dt);
+  camCurrentLook.z += (lookZ - camCurrentLook.z) * lookRate;
+
+  camera.position.copy(camCurrentPos);
+  camera.lookAt(camCurrentLook);
+
+  atmosphere.update(player.x, player.z);
+}
+
+function collectMapState() {
+  const markers = missionMgr.getMapMarkers();
+  const primaryTarget = missionMgr.active?.targetPos || null;
+  return {
+    px: player.x,
+    pz: player.z,
+    heading: player.heading,
+    vehicles: vehicleMgr.vehicles,
+    playerVehicle: player.inVehicle,
+    markers,
+    primaryTarget,
+    gpsPath: missionMgr.gpsPath,
+    venueIcons: shopsMgr.getMapIcons(),
+  };
+}
+
+// --- HUD Refresh ---
+let starFlashClock = 0;
+function updateHud(dt, policeStatus) {
+  starFlashClock += dt * 10;
+
+  cashDisplay.textContent = `$${String(Math.max(0, Math.floor(player.cash))).padStart(8, '0')}`;
+  const hpPct = (player.health / (player.maxHealth || 100)) * 100;
+  healthBar.style.width = `${Math.max(0, Math.min(100, hpPct))}%`;
+  armorBar.style.width = `${Math.max(0, player.armor)}%`;
+
+  const w = player.currentWeapon;
+  weaponNameEl.textContent = w.name;
+  weaponAmmoEl.innerHTML = w.infinite ? '&infin;' : String(w.ammo);
+  crosshair.classList.toggle('hidden', Boolean(player.inVehicle) || w.id === 'fists' || w.id === 'stick');
+
+  campaignTracker.textContent = `MISSIONS: ${missionMgr.completed.size} / ${MISSION_DEFS.length}`;
+  packagesTracker.textContent = `PACKAGES: ${collectiblesMgr.collectedPackages.size} / ${collectiblesMgr.totalPackages}`;
+  stuntsTracker.textContent = `STUNTS: ${shopsMgr.completedStunts.size} / ${world.ramps.length}`;
+
+  starEls.forEach((el, idx) => {
+    const active = idx < player.wantedLevel;
+    el.className = 'star';
+    if (active) {
+      el.classList.add('active');
+      if (policeStatus.flashingEvade) {
+        if (Math.sin(starFlashClock) > 0) el.classList.add('flash-blue');
+      } else if (player.wantedLevel >= 3) {
+        el.classList.add(Math.sin(starFlashClock + idx) > 0 ? 'flash-red' : 'flash-blue');
+      }
+    }
+  });
+
+  const nearVenue = shopsMgr.getNearbyVenue(player);
+  if (nearVenue) {
+    const verb = nearVenue.kind === 'garage'
+      ? 'customize ride at'
+      : nearVenue.kind === 'safehouse'
+        ? (shopsMgr.ownedSafehouses.has(nearVenue.id) ? 'enter safehouse' : `buy ($${nearVenue.cost.toLocaleString()})`)
+        : 'shop at';
+    actionPrompt.innerHTML = `Press <kbd>G</kbd> to ${verb} <strong>${nearVenue.name}</strong>`;
+    actionPrompt.classList.remove('hidden');
+  } else if (!player.inVehicle) {
+    const nearVeh = vehicleMgr.findNearestJackableVehicle(player.x, player.z, 6.5);
+    if (nearVeh) {
+      const verb = nearVeh.hasDriver ? 'carjack' : 'drive';
+      actionPrompt.innerHTML = `Press <kbd>F</kbd> to ${verb} <strong>${nearVeh.spec.name}</strong>`;
+      actionPrompt.classList.remove('hidden');
+    } else {
+      actionPrompt.classList.add('hidden');
+    }
+  } else {
+    actionPrompt.classList.add('hidden');
+  }
+
+  const distName = getDistrictAt(player.x, player.z);
+  if (distName !== lastDistrict) {
+    lastDistrict = distName;
+    districtPopup.textContent = distName;
+    districtPopup.style.opacity = '1';
+    districtFadeTimer = 4.2;
+  } else {
+    districtFadeTimer -= dt;
+    if (districtFadeTimer <= 0) {
+      districtPopup.style.opacity = '0.45';
+    }
+  }
+
+  if (player.inVehicle) {
+    const v = player.inVehicle;
+    vehicleHud.classList.remove('hidden');
+    vehicleNameEl.textContent = v.spec.name;
+    const mph = Math.round(Math.abs(v.speed) * 1.45);
+    speedValEl.textContent = String(mph);
+    const hpPct = Math.max(0, (v.hp / v.maxHp) * 100);
+    vehHpBar.style.width = `${hpPct}%`;
+    vehHpBar.style.background = hpPct > 50 ? '#22c55e' : hpPct > 25 ? '#eab308' : '#ef4444';
+    vehNosBar.style.width = `${v.nos}%`;
+  } else {
+    vehicleHud.classList.add('hidden');
+  }
+
+  if (missionMgr.active) {
+    const m = missionMgr.active;
+    missionPanel.classList.remove('hidden');
+    freeRoamHint.classList.add('hidden');
+    missionTitleEl.textContent = m.def.title;
+    missionObjEl.textContent = m.objective;
+
+    if (m.timer !== null) {
+      missionTimerEl.classList.remove('hidden');
+      const secs = Math.max(0, Math.ceil(m.timer));
+      const mm = String(Math.floor(secs / 60)).padStart(2, '0');
+      const ss = String(secs % 60).padStart(2, '0');
+      missionTimerEl.textContent = `⏱ ${mm}:${ss}`;
+    } else {
+      missionTimerEl.classList.add('hidden');
+    }
+
+    if (m.progress !== null) {
+      missionProgWrap.classList.remove('hidden');
+      missionProgBar.style.width = `${Math.min(100, m.progress)}%`;
+    } else {
+      missionProgWrap.classList.add('hidden');
+    }
+
+    if (m.targetPos) {
+      const d = Math.round(Math.hypot(m.targetPos.x - player.x, m.targetPos.z - player.z));
+      gpsDistEl.textContent = `${d}m`;
+      gpsDistEl.classList.remove('hidden');
+    } else {
+      gpsDistEl.classList.add('hidden');
+    }
+  } else {
+    missionPanel.classList.add('hidden');
+    freeRoamHint.classList.remove('hidden');
+    gpsDistEl.classList.add('hidden');
+  }
+
+  minimap.renderRadar(collectMapState(), dt);
+}
+
+// --- Main Game Loop ---
+let prevTime = performance.now();
+
+function animate(now) {
+  requestAnimationFrame(animate);
+  const dt = Math.min(0.05, (now - prevTime) / 1000);
+  prevTime = now;
+
+  const tSec = now * 0.001;
+  world.update(tSec, dt);
+
+  if (!gameStarted) {
+    const orbit = tSec * 0.22;
+    const cx = 35 + Math.cos(orbit) * 92;
+    const cz = 25 + Math.sin(orbit) * 92;
+    camera.position.set(cx, 52, cz);
+    camera.lookAt(35, 16, 25);
+    atmosphere.update(35, 25);
+    renderer.render(scene, camera);
+    return;
+  }
+
+  if (mapOpen || shopOpen) {
+    renderer.render(scene, camera);
+    return;
+  }
+
+  // Slow-motion bullet-time factor (0.38x) during airborne Unique Stunt Jumps!
+  const inStuntSlowMo = Boolean(activeStuntCam && player.inVehicle && player.inVehicle.y > 0.08);
+  const simDt = inStuntSlowMo ? dt * 0.38 : dt;
+
+  if (respawnLockTimer > 0) {
+    respawnLockTimer -= dt;
+  }
+
+  const playerState = {
+    x: player.x,
+    z: player.z,
+    wantedLevel: player.wantedLevel,
+    inVehicle: Boolean(player.inVehicle),
+    cash: player.cash,
+    onRiverSplash: (v) => player.handleRiverSplash(v),
+    onStuntLaunch: (v, ramp) => {
+      const perpX = -ramp.dirZ;
+      const perpZ = ramp.dirX;
+      activeStuntCam = {
+        ramp,
+        camX: ramp.x + ramp.dirX * 18 + perpX * 12.5,
+        camY: 2.35,
+        camZ: ramp.z + ramp.dirZ * 18 + perpZ * 12.5,
+      };
+      flashTopPill(`🎬 STUNT CAM: ${ramp.label.toUpperCase()}`);
+    },
+    onStuntLand: (v, ramp, airTime) => {
+      activeStuntCam = null;
+      shopsMgr.recordStuntJump(ramp, airTime, player);
+    },
+  };
+
+  vehicleMgr.update(simDt, input, playerState, onCrime);
+  if (playerState.cash !== player.cash) {
+    player.cash = playerState.cash;
+  }
+
+  player.update(simDt, input, cameraYaw, pedMgr, onCrime);
+  pedMgr.update(simDt, player, vehicleMgr.vehicles, onCrime);
+
+  const policeStatus = policeMgr.update(simDt, player, () => triggerRespawn('busted'));
+  if (player.health <= 0 && respawnLockTimer <= 0) {
+    triggerRespawn('wasted');
+  }
+
+  missionMgr.update(simDt, player);
+  collectiblesMgr.update(simDt, player);
+  shopsMgr.update(dt);
+  weather.update(dt, player.x, player.z);
+
+  // Auto-save on mission completion or hidden package discovery!
+  if (missionMgr.completed.size !== lastMissionCount || collectiblesMgr.collectedPackages.size !== lastPackageCount) {
+    lastMissionCount = missionMgr.completed.size;
+    lastPackageCount = collectiblesMgr.collectedPackages.size;
+    shopsMgr.saveGame(player, true);
+  }
+
+  updateCamera(dt);
+  updateHud(dt, policeStatus);
+
+  if (player.inVehicle) {
+    const v = player.inVehicle;
+    const ratio = Math.min(1.2, Math.abs(v.speed) / v.spec.maxSpeed);
+    audio.update(dt, true, ratio, v.spec.enginePitch || 1);
+  } else {
+    audio.update(dt, false, 0, 1);
+  }
+
+  renderer.render(scene, camera);
+}
+
+requestAnimationFrame(animate);

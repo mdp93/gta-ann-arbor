@@ -1,0 +1,546 @@
+import * as THREE from 'three';
+import { getSurfaceElevation, MAIZE_N_SPRAY } from './worldData.js';
+import { ARCH_MATS } from './architecture3D.js';
+import { PLAYER_OUTFITS } from './player.js';
+
+export const SAVE_STORAGE_KEY = 'gta_ann_arbor_save_v1';
+
+export const CUSTOM_PAINTS = [
+  { id: 'maize',   name: 'MICHIGAN MAIZE GOLD',    hex: 0xffcb05, cost: 350 },
+  { id: 'um_blue', name: 'WOLVERINE MIDNIGHT BLUE',hex: 0x00274c, cost: 350 },
+  { id: 'emerald', name: 'KERRYTOWN EMERALD',      hex: 0x059669, cost: 350 },
+  { id: 'crimson', name: 'STATE THEATRE CRIMSON',  hex: 0xdc2626, cost: 350 },
+  { id: 'cyber',   name: 'HURON NEON VIOLET',      hex: 0x7c3aed, cost: 350 },
+  { id: 'stealth', name: 'MATTE OBSIDIAN BLACK',   hex: 0x111827, cost: 350 },
+  { id: 'ice',     name: 'ARCTIC PEARL WHITE',     hex: 0xf8fafc, cost: 350 },
+];
+
+export const VENUES = [
+  // 1. FOOD & BUFF SPOTS
+  {
+    id: 'zingermans_shop',
+    kind: 'food',
+    name: "Zingerman's Delicatessen",
+    subtitle: '422 DETROIT ST • HAND-SLICED REUBENS & BAKEHOUSE',
+    x: -159.5,
+    z: -188.5,
+    color: 0x22c55e,
+    mapLabel: 'Z',
+    items: [
+      { id: 'reuben_28', name: "#28 Reuben's Reuben", desc: 'Corned beef, Swiss & Russian dressing — Restores Full HP', cost: 35, action: 'heal_full' },
+      { id: 'georgia_reuben', name: 'Georgia Reuben Feast', desc: 'Restores Full HP + permanently boosts Max Health to 125 HP!', cost: 95, action: 'max_hp_125' },
+      { id: 'magic_brownie', name: 'Bakehouse Espresso & Brownie', desc: 'Full HP + permanently boosts On-Foot Sprint Speed +15%!', cost: 140, action: 'sprint_buff' },
+    ],
+  },
+  {
+    id: 'fleetwood_shop',
+    kind: 'food',
+    name: 'The Fleetwood Diner',
+    subtitle: '300 S ASHLEY ST • OPEN 24 HOURS SINCE 1949',
+    x: -287.5,
+    z: -3.5,
+    color: 0x38bdf8,
+    mapLabel: 'F',
+    items: [
+      { id: 'hippie_hash', name: 'Legendary Hippie Hash', desc: 'Hash browns, grilled veggies & feta — Restores Full HP', cost: 25, action: 'heal_full' },
+      { id: 'diner_combo', name: 'Late-Night Double Stack & Vest', desc: 'Restores Full HP + +60 Body Armor', cost: 145, action: 'heal_and_armor' },
+    ],
+  },
+  {
+    id: 'pizzahouse_shop',
+    kind: 'food',
+    name: 'Pizza House South U',
+    subtitle: '618 CHURCH / SOUTH U • CHIPATIS & DEEP DISH',
+    x: 168.0,
+    z: 163.5,
+    color: 0xf97316,
+    mapLabel: 'P',
+    items: [
+      { id: 'chipati', name: 'Famous Chicken Chipati', desc: 'Warm pita pocket & house dressing — Restores Full HP', cost: 30, action: 'heal_full' },
+      { id: 'sicilian_feast', name: 'Sicilian Deep-Dish Tailgate', desc: 'Full HP + boosts Max Health Cap to 125 HP!', cost: 95, action: 'max_hp_125' },
+    ],
+  },
+
+  // 2. M-DEN OUTFITS & CAMPUS GEAR FLAGSHIP
+  {
+    id: 'mden_shop',
+    kind: 'outfits',
+    name: 'The M-Den Flagship Store',
+    subtitle: 'S STATE ST • OFFICIAL WOLVERINE APPAREL & TACTICAL GEAR',
+    x: -13.8,
+    z: -98.5,
+    color: 0xffcb05,
+    mapLabel: 'M',
+  },
+
+  // 3. MAIZE 'N' SPRAY CUSTOM AUTO SHOP
+  {
+    id: 'maize_customs',
+    kind: 'garage',
+    name: "Maize 'n' Spray Customs",
+    subtitle: 'S MAIN & HOOVER • CLEARCOAT RESPRAY, LIVERY, TURBO & ARMOR',
+    x: MAIZE_N_SPRAY.x,
+    z: MAIZE_N_SPRAY.z,
+    color: 0x38bdf8,
+    vehicleAccess: true,
+  },
+
+  // 4. SAFEHOUSES & PERSONAL GARAGES (Persistent localStorage Save!)
+  {
+    id: 'west_quad_dorm',
+    kind: 'safehouse',
+    name: 'West Quad Starter Suite',
+    subtitle: 'CENTRAL CAMPUS SAFEHOUSE • REST, WARDROBE & SAVE GAME',
+    x: -76.0,
+    z: 122.0,
+    cost: 0,
+    ownedByDefault: true,
+    color: 0x10b981,
+    garageSpot: null,
+  },
+  {
+    id: 'huron_towers_penthouse',
+    kind: 'safehouse',
+    name: 'Huron Towers River Penthouse',
+    subtitle: '2200 FULLER CT • 14TH-FLOOR SUITE + PERSONAL RIVERFRONT GARAGE',
+    x: 296.5,
+    z: -362.5,
+    cost: 6000,
+    ownedByDefault: false,
+    color: 0x10b981,
+    garageSpot: { x: 259.5, z: -353.0, heading: 0 },
+  },
+  {
+    id: 'tower_plaza_penthouse',
+    kind: 'safehouse',
+    name: 'Tower Plaza 26F Sky Penthouse',
+    subtitle: '555 E WILLIAM ST • SKYLINE PENTHOUSE + PERSONAL DOWNTOWN GARAGE',
+    x: -60.0,
+    z: 24.0,
+    cost: 12000,
+    ownedByDefault: false,
+    color: 0x10b981,
+    garageSpot: { x: -74.0, z: 37.5, heading: Math.PI },
+  },
+];
+
+function getStorage() {
+  try {
+    if (typeof localStorage !== 'undefined' && localStorage) return localStorage;
+  } catch {
+    // Fallback for sandboxed/headless environments
+  }
+  if (!globalThis.__gtaMemStore) {
+    const map = new Map();
+    globalThis.__gtaMemStore = {
+      getItem: (k) => (map.has(k) ? map.get(k) : null),
+      setItem: (k, v) => map.set(k, String(v)),
+      removeItem: (k) => map.delete(k),
+    };
+  }
+  return globalThis.__gtaMemStore;
+}
+
+export class ShopsAndSafehousesManager {
+  constructor(scene, world, vehicleMgr, policeMgr, missionMgr, collectiblesMgr, audio, callbacks) {
+    this.scene = scene;
+    this.world = world;
+    this.vehicleMgr = vehicleMgr;
+    this.policeMgr = policeMgr;
+    this.missionMgr = missionMgr;
+    this.collectiblesMgr = collectiblesMgr;
+    this.audio = audio;
+    this.cb = callbacks; // { onToast, onBanner }
+
+    this.group = new THREE.Group();
+    scene.add(this.group);
+
+    this.ownedSafehouses = new Set(
+      VENUES.filter((v) => v.ownedByDefault).map((v) => v.id)
+    );
+    // Saved custom vehicles keyed by safehouse id: { typeId, customColor, hasWingedLivery, turboLevel, armorLevel }
+    this.savedGarageCars = {};
+    this.spawnedGarageInstances = {};
+    this.completedStunts = new Set();
+
+    this.markerNodes = [];
+    this.clock = 0;
+
+    this.modalOpen = false;
+    this.activeVenue = null;
+
+    this.buildWorldMarkersAndGarages();
+  }
+
+  buildWorldMarkersAndGarages() {
+    const carportRoofMat = new THREE.MeshStandardMaterial({ color: 0x00274c, roughness: 0.4, metalness: 0.5 });
+
+    for (const v of VENUES) {
+      if (v.id === 'maize_customs') {
+        // Maize 'n' Spray already has its 3D blue ring pad in worldBuilder.js
+        this.markerNodes.push({ venue: v, ring: null, icon: null });
+        continue;
+      }
+
+      const baseY = getSurfaceElevation(v.x, v.z);
+      const root = new THREE.Group();
+      root.position.set(v.x, baseY, v.z);
+
+      const isUnownedHome = v.kind === 'safehouse' && !this.ownedSafehouses.has(v.id);
+      const ringColor = isUnownedHome ? 0xf59e0b : v.color;
+
+      const ringMat = new THREE.MeshBasicMaterial({ color: ringColor, side: THREE.DoubleSide });
+      const ring = new THREE.Mesh(new THREE.RingGeometry(1.35, 1.75, 26), ringMat);
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.08;
+      root.add(ring);
+
+      const aura = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.55, 1.55, 2.5, 18, 1, true),
+        new THREE.MeshBasicMaterial({
+          color: ringColor,
+          transparent: true,
+          opacity: 0.18,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        })
+      );
+      aura.position.y = 1.25;
+      root.add(aura);
+
+      // Floating 3D Shop / Safehouse Emblem
+      const icon = new THREE.Group();
+      icon.position.y = 1.35;
+      if (v.kind === 'safehouse') {
+        // 3D House / Penthouse Prism Icon
+        const houseBase = new THREE.Mesh(
+          new THREE.BoxGeometry(0.68, 0.52, 0.68),
+          new THREE.MeshStandardMaterial({ color: ringColor, roughness: 0.3, metalness: 0.4 })
+        );
+        const houseRoof = new THREE.Mesh(
+          new THREE.ConeGeometry(0.62, 0.46, 4),
+          new THREE.MeshStandardMaterial({ color: 0xffcb05, roughness: 0.3, metalness: 0.5 })
+        );
+        houseRoof.rotation.y = Math.PI / 4;
+        houseRoof.position.y = 0.48;
+        icon.add(houseBase, houseRoof);
+      } else if (v.kind === 'outfits') {
+        // 3D Golden Block-M Jersey Torso Crest
+        const shirt = new THREE.Mesh(
+          new THREE.BoxGeometry(0.66, 0.72, 0.28),
+          new THREE.MeshStandardMaterial({ color: 0x00274c, roughness: 0.35 })
+        );
+        const trim = new THREE.Mesh(
+          new THREE.BoxGeometry(0.7, 0.2, 0.31),
+          new THREE.MeshStandardMaterial({ color: 0xffcb05, roughness: 0.3 })
+        );
+        icon.add(shirt, trim);
+      } else {
+        // 3D Warm Deli / Diner Platter Token
+        const token = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.46, 0.46, 0.22, 16),
+          new THREE.MeshStandardMaterial({ color: v.color, roughness: 0.3, metalness: 0.4 })
+        );
+        token.rotation.x = Math.PI / 2;
+        icon.add(token);
+      }
+      root.add(icon);
+      this.group.add(root);
+
+      this.markerNodes.push({ venue: v, root, ringMat, auraMat: aura.material, icon });
+
+      // Build 3D Covered Personal Safehouse Garage Carport if this safehouse has a garageSpot!
+      if (v.garageSpot) {
+        const gs = v.garageSpot;
+        const gy = getSurfaceElevation(gs.x, gs.z);
+        const carport = new THREE.Group();
+        carport.position.set(gs.x, gy, gs.z);
+        carport.rotation.y = gs.heading;
+
+        const pad = new THREE.Mesh(
+          new THREE.BoxGeometry(4.4, 0.08, 6.8),
+          new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.75 })
+        );
+        pad.position.y = 0.04;
+        carport.add(pad);
+
+        const border = new THREE.Mesh(
+          new THREE.RingGeometry(2.1, 2.35, 4),
+          new THREE.MeshBasicMaterial({ color: 0x10b981, side: THREE.DoubleSide })
+        );
+        border.rotation.x = -Math.PI / 2;
+        border.rotation.z = Math.PI / 4;
+        border.position.y = 0.09;
+        carport.add(border);
+
+        for (const px of [-2.0, 2.0]) {
+          for (const pz of [-2.9, 2.9]) {
+            const post = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 3.2, 8), ARCH_MATS.steelMullion);
+            post.position.set(px, 1.6, pz);
+            carport.add(post);
+          }
+        }
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.22, 7.2), carportRoofMat);
+        roof.position.y = 3.25;
+        roof.castShadow = true;
+        carport.add(roof);
+
+        this.group.add(carport);
+      }
+    }
+  }
+
+  refreshSafehouseMarkerColors() {
+    for (const mn of this.markerNodes) {
+      if (mn.venue.kind !== 'safehouse' || !mn.ringMat) continue;
+      const owned = this.ownedSafehouses.has(mn.venue.id);
+      const hex = owned ? 0x10b981 : 0xf59e0b;
+      mn.ringMat.color.setHex(hex);
+      mn.auraMat.color.setHex(hex);
+    }
+  }
+
+  getNearbyVenue(player) {
+    for (const v of VENUES) {
+      const dist = Math.hypot(player.x - v.x, player.z - v.z);
+      if (v.vehicleAccess) {
+        if (player.inVehicle && dist < 7.2 && Math.abs(player.inVehicle.speed) < 18) {
+          return v;
+        }
+      } else {
+        if (!player.inVehicle && dist < 4.2) {
+          return v;
+        }
+      }
+      // Also allow opening an owned Safehouse menu when parked right on its Personal Garage pad!
+      if (v.garageSpot && this.ownedSafehouses.has(v.id)) {
+        const gDist = Math.hypot(player.x - v.garageSpot.x, player.z - v.garageSpot.z);
+        if (gDist < 4.8 && (!player.inVehicle || Math.abs(player.inVehicle.speed) < 12)) {
+          return v;
+        }
+      }
+    }
+    return null;
+  }
+
+  update(dt) {
+    this.clock += dt;
+    for (const mn of this.markerNodes) {
+      if (!mn.icon) continue;
+      mn.icon.rotation.y = this.clock * 2.1;
+      mn.icon.position.y = 1.32 + Math.sin(this.clock * 3.2) * 0.14;
+    }
+  }
+
+  // --- PERSISTENT LOCALSTORAGE SAVE & LOAD ---
+  hasSavedGame() {
+    const raw = getStorage().getItem(SAVE_STORAGE_KEY);
+    return Boolean(raw);
+  }
+
+  saveGame(player, silent = false) {
+    const payload = {
+      version: 1,
+      savedAt: Date.now(),
+      cash: Math.floor(player.cash),
+      health: Math.round(player.health),
+      maxHealth: player.maxHealth || 100,
+      armor: Math.round(player.armor),
+      sprintMult: player.sprintMult || 1.0,
+      equippedOutfit: player.equippedOutfit || 'varsity',
+      unlockedOutfits: Array.from(player.unlockedOutfits || ['varsity']),
+      weaponIndex: player.weaponIndex,
+      weapons: player.weapons.map((w) => ({
+        id: w.id,
+        unlocked: Boolean(w.unlocked),
+        ammo: w.ammo || 0,
+      })),
+      completedMissions: Array.from(this.missionMgr.completed),
+      collectedPackages: Array.from(this.collectiblesMgr.collectedPackages),
+      completedStunts: Array.from(this.completedStunts),
+      ownedSafehouses: Array.from(this.ownedSafehouses),
+      savedGarageCars: this.savedGarageCars,
+    };
+
+    getStorage().setItem(SAVE_STORAGE_KEY, JSON.stringify(payload));
+    if (!silent) {
+      this.audio.playCash();
+      this.cb.onToast('GAME SAVED TO SAFEHOUSE!', 'cash');
+    }
+    return payload;
+  }
+
+  loadGame(player) {
+    const raw = getStorage().getItem(SAVE_STORAGE_KEY);
+    if (!raw) return false;
+    try {
+      const data = JSON.parse(raw);
+      if (!data || typeof data !== 'object') return false;
+
+      if (typeof data.cash === 'number') player.cash = data.cash;
+      if (typeof data.maxHealth === 'number') player.maxHealth = data.maxHealth;
+      if (typeof data.health === 'number') player.health = Math.min(player.maxHealth, Math.max(25, data.health));
+      if (typeof data.armor === 'number') player.armor = data.armor;
+      if (typeof data.sprintMult === 'number') player.sprintMult = data.sprintMult;
+
+      if (Array.isArray(data.unlockedOutfits)) {
+        player.unlockedOutfits = new Set(['varsity', ...data.unlockedOutfits]);
+      }
+      if (data.equippedOutfit) {
+        player.applyOutfit(data.equippedOutfit);
+      }
+
+      if (Array.isArray(data.weapons)) {
+        for (const sw of data.weapons) {
+          const target = player.weapons.find((w) => w.id === sw.id);
+          if (target) {
+            target.unlocked = sw.id === 'fists' ? true : Boolean(sw.unlocked);
+            if (!target.infinite && typeof sw.ammo === 'number') {
+              target.ammo = sw.ammo;
+            }
+          }
+        }
+        if (typeof data.weaponIndex === 'number' && player.weapons[data.weaponIndex]?.unlocked) {
+          player.weaponIndex = data.weaponIndex;
+        } else {
+          player.weaponIndex = 0;
+        }
+        player.syncWeaponVisual();
+      }
+
+      if (Array.isArray(data.completedMissions)) {
+        this.missionMgr.completed = new Set(data.completedMissions);
+        this.missionMgr.rebuildStartBeacons();
+      }
+
+      if (Array.isArray(data.collectedPackages)) {
+        this.collectiblesMgr.collectedPackages = new Set(data.collectedPackages);
+        for (const pk of this.collectiblesMgr.packageNodes) {
+          if (this.collectiblesMgr.collectedPackages.has(pk.id) && !pk.collected) {
+            pk.collected = true;
+            this.collectiblesMgr.group.remove(pk.root);
+          }
+        }
+      }
+
+      if (Array.isArray(data.completedStunts)) {
+        this.completedStunts = new Set(data.completedStunts);
+      }
+
+      if (Array.isArray(data.ownedSafehouses)) {
+        this.ownedSafehouses = new Set(['west_quad_dorm', ...data.ownedSafehouses]);
+        this.refreshSafehouseMarkerColors();
+      }
+
+      if (data.savedGarageCars && typeof data.savedGarageCars === 'object') {
+        this.savedGarageCars = data.savedGarageCars;
+        this.respawnSavedGarageVehicles();
+      }
+
+      return true;
+    } catch (err) {
+      console.warn('Failed to load save:', err);
+      return false;
+    }
+  }
+
+  resetSavedGame() {
+    getStorage().removeItem(SAVE_STORAGE_KEY);
+    this.cb.onToast('Saved progress cleared — refresh for a fresh start.');
+  }
+
+  storeVehicleInGarage(safehouseVenue, vehicle) {
+    if (!safehouseVenue?.garageSpot || !vehicle) return false;
+    if (vehicle.isPolice) {
+      this.cb.onToast('Cannot register stolen AAPD police cruisers in your condo garage!', 'police');
+      return false;
+    }
+    const specData = {
+      typeId: vehicle.typeId,
+      name: vehicle.spec.name,
+      customColor: vehicle.customColor ?? vehicle.spec.color,
+      hasWingedLivery: Boolean(vehicle.hasWingedLivery),
+      turboLevel: vehicle.turboLevel || 0,
+      armorLevel: vehicle.armorLevel || 0,
+    };
+    this.savedGarageCars[safehouseVenue.id] = specData;
+
+    // Snap parked vehicle neatly onto the carport pad & mark persistent
+    vehicle.persistent = true;
+    this.spawnedGarageInstances[safehouseVenue.id] = vehicle;
+    return true;
+  }
+
+  respawnSavedGarageVehicles() {
+    for (const v of VENUES) {
+      if (!v.garageSpot || !this.ownedSafehouses.has(v.id)) continue;
+      const saved = this.savedGarageCars[v.id];
+      if (!saved) continue;
+
+      const old = this.spawnedGarageInstances[v.id];
+      if (old && !old.isPlayerControlled) {
+        this.vehicleMgr.removeVehicle(old);
+      }
+
+      const gs = v.garageSpot;
+      const car = this.vehicleMgr.spawnVehicle(saved.typeId, gs.x, gs.z, gs.heading, {
+        isParked: true,
+        persistent: true,
+        color: saved.customColor,
+      });
+      if (saved.customColor !== undefined) {
+        this.vehicleMgr.resprayVehicle(car, saved.customColor);
+      }
+      if (saved.hasWingedLivery) {
+        this.vehicleMgr.applyWingedLivery(car);
+      }
+      if (saved.turboLevel) {
+        this.vehicleMgr.applyTurboUpgrade(car);
+      }
+      if (saved.armorLevel) {
+        this.vehicleMgr.applyHeavyArmorUpgrade(car);
+      }
+      this.spawnedGarageInstances[v.id] = car;
+    }
+  }
+
+  // Record a landed Unique Stunt Jump!
+  recordStuntJump(ramp, airTime, player) {
+    if (!ramp || airTime < 0.68) return;
+    const isNew = ramp.id && !this.completedStunts.has(ramp.id);
+    if (isNew) {
+      this.completedStunts.add(ramp.id);
+      const count = this.completedStunts.size;
+      const total = this.world.ramps.length;
+      const bonus = count === total ? 15000 : 1500;
+      player.cash += bonus;
+      this.audio.playMissionPassed();
+      this.cb.onBanner(
+        count === total ? 'ALL 10 UNIQUE STUNTS!' : `UNIQUE STUNT ${count} OF ${total}!`,
+        `+$${bonus.toLocaleString()} • ${ramp.label.toUpperCase()}`,
+        'gold',
+        3.4
+      );
+      this.saveGame(player, true);
+    } else {
+      const bonus = Math.round(airTime * 240);
+      player.cash += bonus;
+      this.audio.playCash();
+      this.cb.onToast(`STUNT LANDED (${ramp.label}) +$${bonus}`, 'cash');
+    }
+  }
+
+  // Map icons for Full-Screen GPS Map [M]
+  getMapIcons() {
+    return VENUES.filter((v) => v.id !== 'maize_customs').map((v) => ({
+      x: v.x,
+      z: v.z,
+      kind: v.kind,
+      owned: v.kind === 'safehouse' ? this.ownedSafehouses.has(v.id) : true,
+      color: v.kind === 'safehouse'
+        ? (this.ownedSafehouses.has(v.id) ? '#10b981' : '#f59e0b')
+        : v.kind === 'outfits' ? '#ffcb05' : '#38bdf8',
+      label: v.name,
+    }));
+  }
+}

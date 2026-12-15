@@ -1,0 +1,787 @@
+import * as THREE from 'three';
+import { buildRealisticCharacter, animateCharacterRig } from './characterModel.js';
+import {
+  NODES,
+  ROADS,
+  ADJACENCY,
+  RIVER_Z,
+  RIVER_HALF_WIDTH,
+  isInHuronRiver,
+  getSurfaceElevation,
+  findNearestNode,
+} from './worldData.js';
+
+const SIDEWALK_TRACK_OFFSET = 10.6;
+
+// District-aware realistic UM & Ann Arbor NPC outfit presets!
+function makePresetForArchetype(kind) {
+  switch (kind) {
+    case 'varsity':
+      return {
+        archetype: 'varsity',
+        shirtColor: 0x00274c,
+        sleeveColor: 0xfef08a,
+        trimColor: 0xffcb05,
+        pantsColor: 0x1e293b,
+        shoeColor: 0xf8fafc,
+        hairStyle: Math.random() < 0.5 ? 'cap' : 'short',
+        hasBackpack: Math.random() < 0.4,
+        backpackColor: 0x0f172a,
+        propType: Math.random() < 0.3 ? 'phone' : 'none',
+        heightScale: 1.02 + Math.random() * 0.06,
+        buildScale: 1.04,
+        baseSpeed: 3.3,
+      };
+    case 'professor':
+      return {
+        archetype: 'professor',
+        shirtColor: [0x57534e, 0x44403c, 0x78350f, 0x1e293b][Math.floor(Math.random() * 4)],
+        trimColor: 0xd6d3d1,
+        pantsColor: 0x292524,
+        shoeColor: 0x451a03,
+        hairStyle: Math.random() < 0.5 ? 'short' : 'bun',
+        hasGlasses: true,
+        propType: Math.random() < 0.7 ? 'briefcase' : 'coffee',
+        heightScale: 0.97 + Math.random() * 0.07,
+        baseSpeed: 2.7,
+      };
+    case 'medic':
+      return {
+        archetype: 'medic',
+        shirtColor: Math.random() < 0.45 ? 0xf8fafc : 0x0284c7, // White doctor lab coat or Michigan Medicine blue scrubs!
+        trimColor: 0x38bdf8,
+        pantsColor: 0x0369a1,
+        shoeColor: 0xf1f5f9,
+        hairStyle: Math.random() < 0.5 ? 'short' : 'bun',
+        hasGlasses: Math.random() < 0.45,
+        propType: Math.random() < 0.4 ? 'coffee' : 'none',
+        heightScale: 0.96 + Math.random() * 0.08,
+        baseSpeed: 3.4,
+      };
+    case 'marching_band':
+      return {
+        archetype: 'marching_band',
+        shirtColor: 0x00274c,
+        sleeveColor: 0x00274c,
+        trimColor: 0xffcb05,
+        pantsColor: 0x001d3d,
+        shoeColor: 0xf8fafc,
+        hairStyle: 'shako',
+        propType: 'horn',
+        heightScale: 0.99 + Math.random() * 0.05,
+        baseSpeed: 3.2,
+      };
+    case 'jogger':
+      return {
+        archetype: 'jogger',
+        shirtColor: [0xffcb05, 0xef4444, 0x06b6d4, 0x22c55e, 0x3b82f6][Math.floor(Math.random() * 5)],
+        trimColor: 0xffffff,
+        pantsColor: 0x111827,
+        shoeColor: 0xfacc15,
+        hairStyle: Math.random() < 0.4 ? 'cap' : Math.random() < 0.5 ? 'bun' : 'short',
+        hasHeadphones: true,
+        heightScale: 0.97 + Math.random() * 0.08,
+        baseSpeed: 6.4,
+      };
+    case 'skater':
+      return {
+        archetype: 'skater',
+        shirtColor: [0x00274c, 0x7c2d12, 0x1e293b, 0x065f46][Math.floor(Math.random() * 4)],
+        trimColor: 0xffcb05,
+        pantsColor: 0x334155,
+        shoeColor: 0x111827,
+        hairStyle: Math.random() < 0.6 ? 'beanie' : 'cap',
+        hasBackpack: true,
+        backpackColor: 0x374151,
+        hasHeadphones: true,
+        propType: 'skateboard',
+        heightScale: 0.98 + Math.random() * 0.06,
+        baseSpeed: 7.4,
+      };
+    case 'townie':
+      return {
+        archetype: 'townie',
+        shirtColor: [0x374151, 0x7f1d1d, 0x14532d, 0x9a3412, 0x312e81][Math.floor(Math.random() * 5)],
+        trimColor: 0xe5e7eb,
+        pantsColor: [0x1e293b, 0x3f3f46, 0x422006][Math.floor(Math.random() * 3)],
+        shoeColor: 0x27272a,
+        hairStyle: 'auto',
+        propType: Math.random() < 0.45 ? 'tote' : Math.random() < 0.5 ? 'coffee' : 'none',
+        heightScale: 0.95 + Math.random() * 0.1,
+        baseSpeed: 2.9,
+      };
+    case 'um_student':
+    default: {
+      const studentTops = [
+        { shirt: 0x00274c, sleeve: 0x00274c, trim: 0xffcb05 }, // Classic Navy UM Block M Hoodie
+        { shirt: 0xffcb05, sleeve: 0xffcb05, trim: 0x00274c }, // Maize UM Hoodie
+        { shirt: 0x9ca3af, sleeve: 0x9ca3af, trim: 0x00274c }, // Heather Gray Michigan Crewneck
+        { shirt: 0x1d4ed8, sleeve: 0x1d4ed8, trim: 0xffcb05 }, // Royal Blue Wolverine Puffer
+        { shirt: 0x1e293b, sleeve: 0x1e293b, trim: 0xffcb05 }, // Slate North Campus Jacket
+      ];
+      const pick = studentTops[Math.floor(Math.random() * studentTops.length)];
+      const bpColors = [0x111827, 0x1e3a8a, 0x7f1d1d, 0x374151, 0x064e3b];
+      const propRoll = Math.random();
+      return {
+        archetype: 'um_student',
+        shirtColor: pick.shirt,
+        sleeveColor: pick.sleeve,
+        trimColor: pick.trim,
+        pantsColor: [0x1e293b, 0x334155, 0x1e3a5f, 0x27272a][Math.floor(Math.random() * 4)],
+        shoeColor: Math.random() < 0.7 ? 0xf8fafc : 0x00274c,
+        hairStyle: 'auto',
+        hasBackpack: Math.random() < 0.82,
+        backpackColor: bpColors[Math.floor(Math.random() * bpColors.length)],
+        hasGlasses: Math.random() < 0.28,
+        hasHeadphones: Math.random() < 0.35,
+        propType: propRoll < 0.28 ? 'coffee' : propRoll < 0.52 ? 'phone' : 'none',
+        heightScale: 0.94 + Math.random() * 0.12,
+        baseSpeed: 3.15 + (Math.random() - 0.5) * 0.5,
+      };
+    }
+  }
+}
+
+// Pick district-authentic UM/A2 NPC archetype based on world (x, z)
+function chooseDistrictArchetype(x, z) {
+  const r = Math.random();
+  // North Campus (Lurie / EECS / Duderstadt)
+  if (z < -335) {
+    if (r < 0.62) return 'um_student';
+    if (r < 0.76) return 'professor';
+    if (r < 0.88) return 'jogger';
+    return 'skater';
+  }
+  // Medical Campus (Huron & East U / Glen)
+  if (x > 40 && z < -45 && z > -265) {
+    if (r < 0.55) return 'medic';
+    if (r < 0.85) return 'um_student';
+    return 'jogger';
+  }
+  // Kerrytown & Downtown Main Street
+  if (x < -120 && z < 170) {
+    if (r < 0.52) return 'townie';
+    if (r < 0.82) return 'um_student';
+    if (r < 0.92) return 'jogger';
+    return 'varsity';
+  }
+  // Stadium District (Big House & Crisler)
+  if (z > 230) {
+    if (r < 0.42) return 'varsity';
+    if (r < 0.76) return 'um_student';
+    if (r < 0.90) return 'marching_band';
+    return 'jogger';
+  }
+  // Central Campus (The Diag, State St, South U, Law Quad)
+  if (r < 0.54) return 'um_student';
+  if (r < 0.68) return 'varsity';
+  if (r < 0.80) return 'professor';
+  if (r < 0.90) return 'jogger';
+  return 'skater';
+}
+
+export class PedestrianManager {
+  constructor(scene, world, audio, onToast) {
+    this.scene = scene;
+    this.world = world;
+    this.audio = audio;
+    this.onToast = onToast;
+    this.peds = [];
+    this.pickups = [];
+    this.squirrels = [];
+    this.group = new THREE.Group();
+    scene.add(this.group);
+    this.clock = 0;
+  }
+
+  spawnAmbientCrowd() {
+    // 1. 52 Sidewalk Walkers, Joggers, Skateboarders, Professors, Medics & UM Students across all Ann Arbor streets!
+    const nonBridgeRoads = ROADS.filter((r) => !r.isBridge);
+    for (let i = 0; i < 52; i++) {
+      const road = nonBridgeRoads[(i * 7 + 3) % nonBridgeRoads.length];
+      const forward = i % 2 === 0;
+      const fromId = forward ? road.a : road.b;
+      const toId = forward ? road.b : road.a;
+      const sideSign = i % 4 < 2 ? 1 : -1;
+
+      const pt = this.computeSidewalkPoint(fromId, toId, 0.14 + (i % 6) * 0.14, sideSign);
+      const kind = chooseDistrictArchetype(pt.x, pt.z);
+      const ped = this.spawnPed(pt.x, pt.z, { role: 'civilian', archetypeKind: kind });
+      ped.swFrom = fromId;
+      ped.swTo = toId;
+      ped.swSide = sideSign;
+      ped.heading = pt.heading;
+    }
+
+    // 2. 10 Central Campus Diag Walkers & Skateboarders + 4 North Campus Grove Students
+    for (let i = 0; i < 10; i++) {
+      const ang = (i / 10) * Math.PI * 2;
+      const dist = 10 + (i % 3) * 8.0;
+      const px = 62.5 + Math.cos(ang) * dist;
+      const pz = 58 + Math.sin(ang) * dist;
+      const kind = i % 5 === 0 ? 'skater' : i % 4 === 0 ? 'varsity' : 'um_student';
+      const ped = this.spawnPed(px, pz, { role: 'civilian', archetypeKind: kind });
+      ped.isPlazaWalker = true;
+      ped.plazaCenter = { x: 62.5, z: 58, r: 26.5 };
+    }
+
+    for (let i = 0; i < 4; i++) {
+      const ang = (i / 4) * Math.PI * 2 + 0.4;
+      const px = 62 + Math.cos(ang) * 14;
+      const pz = -410 + Math.sin(ang) * 9;
+      const ped = this.spawnPed(px, pz, { role: 'civilian', archetypeKind: i === 0 ? 'professor' : 'um_student' });
+      ped.isPlazaWalker = true;
+      ped.plazaCenter = { x: 62, z: -410, r: 16 };
+    }
+
+    // 3. Social Campus Hangout Groups, Bus-Stop Riders, Zingerman's Deli Queue & Michigan Marching Band!
+    const spawnSocialPed = (x, z, heading, kind) => {
+      const p = this.spawnPed(x, z, { role: 'civilian', archetypeKind: kind });
+      p.heading = heading;
+      p.isSocialIdle = true;
+      return p;
+    };
+
+    // (A) Diag Block 'M' Conversing Student Circles
+    spawnSocialPed(51.0, 51.0, Math.PI * 0.35, 'um_student');
+    spawnSocialPed(53.0, 52.0, -Math.PI * 0.65, 'varsity');
+    spawnSocialPed(68.0, 64.0, -Math.PI * 0.75, 'um_student');
+    spawnSocialPed(66.2, 62.5, Math.PI * 0.25, 'um_student');
+    spawnSocialPed(68.2, 62.0, -Math.PI * 0.35, 'professor');
+
+    // (B) State St & North Campus EECS UM Blue Bus Shelter Riders
+    spawnSocialPed(11.3, 45.8, -Math.PI / 2, 'um_student');
+    spawnSocialPed(11.4, 47.6, -Math.PI / 2, 'um_student');
+    spawnSocialPed(11.3, 49.4, -Math.PI / 2, 'varsity');
+
+    spawnSocialPed(155.5, -390.8, 0, 'um_student');
+    spawnSocialPed(157.8, -390.8, 0, 'um_student');
+    spawnSocialPed(122.0, -412.0, Math.PI * 0.4, 'um_student');
+    spawnSocialPed(124.0, -411.2, -Math.PI * 0.6, 'professor');
+
+    // (C) Famous Zingerman's Delicatessen Sidewalk Queue in Kerrytown!
+    spawnSocialPed(-175.0, -190.5, Math.PI / 2, 'townie');
+    spawnSocialPed(-172.6, -190.5, Math.PI / 2, 'um_student');
+    spawnSocialPed(-170.2, -190.5, Math.PI / 2, 'townie');
+    spawnSocialPed(-167.8, -190.5, Math.PI / 2, 'varsity');
+
+    // (D) Michigan Marching Band Brass Quartet & Tailgaters at Stadium / Crisler Forecourt!
+    spawnSocialPed(-45.0, 280.0, Math.PI, 'marching_band');
+    spawnSocialPed(-42.5, 280.0, Math.PI, 'marching_band');
+    spawnSocialPed(-45.0, 282.5, Math.PI, 'marching_band');
+    spawnSocialPed(-42.5, 282.5, Math.PI, 'marching_band');
+    spawnSocialPed(-37.5, 278.5, -Math.PI * 0.6, 'varsity');
+    spawnSocialPed(-35.6, 279.5, Math.PI * 0.4, 'um_student');
+
+    // (E) Michigan Union, Regents' Plaza Spinning Cube & Law Quad Conversations
+    spawnSocialPed(-11.8, 96.0, 0, 'um_student');
+    spawnSocialPed(-11.8, 98.0, Math.PI, 'varsity');
+    spawnSocialPed(-21.2, 82.8, -Math.PI * 0.75, 'um_student');
+    spawnSocialPed(-26.8, 82.5, Math.PI * 0.65, 'um_student');
+    spawnSocialPed(42.0, 155.8, Math.PI / 2, 'professor');
+    spawnSocialPed(44.2, 155.8, -Math.PI / 2, 'professor');
+
+    // (F) Expanded Kerrytown Farmers Market Shoppers, Braun Court & Gandy Dancer Depot Visitors!
+    spawnSocialPed(-84.5, -187.2, -Math.PI / 2, 'townie');
+    spawnSocialPed(-82.5, -179.5, Math.PI / 2, 'townie');
+    spawnSocialPed(-84.2, -171.8, -Math.PI / 2, 'um_student');
+    spawnSocialPed(-56.0, -155.8, 0, 'townie');
+    spawnSocialPed(-53.8, -155.8, -Math.PI / 2, 'um_student');
+    spawnSocialPed(-21.5, -237.5, Math.PI, 'professor');
+    spawnSocialPed(-19.2, -237.5, -Math.PI / 2, 'townie');
+
+    // (G) State Street Theatergoers, Literati Typewriter Poet, Nickels Arcade Strollers & UMMA Visitors!
+    spawnSocialPed(-14.6, -50.8, 0, 'um_student');
+    spawnSocialPed(-14.6, -48.6, Math.PI, 'townie');
+    spawnSocialPed(-14.9, -12.0, -Math.PI / 2, 'professor');
+    spawnSocialPed(-26.0, 14.2, 0, 'townie');
+    spawnSocialPed(-26.0, 16.0, Math.PI, 'um_student');
+    spawnSocialPed(15.2, 102.5, Math.PI * 0.35, 'um_student');
+    spawnSocialPed(16.8, 104.2, -Math.PI * 0.65, 'professor');
+
+    // (H) Ingalls Mall Fountain, North Quad, Expanded Michigan Medicine, The Arb Peony Garden & Huron Towers / North Campus!
+    spawnSocialPed(37.8, -77.5, Math.PI * 0.25, 'um_student');
+    spawnSocialPed(39.4, -79.0, -Math.PI * 0.75, 'professor');
+    spawnSocialPed(104.5, -162.0, Math.PI / 2, 'medic');
+    spawnSocialPed(104.5, -159.8, -Math.PI / 2, 'medic');
+    spawnSocialPed(196.0, -152.0, 0, 'medic');
+    spawnSocialPed(196.0, -149.8, Math.PI, 'townie');
+    spawnSocialPed(281.5, -72.0, Math.PI / 2, 'jogger');
+    spawnSocialPed(284.0, -72.0, -Math.PI / 2, 'townie');
+    spawnSocialPed(341.0, 118.0, Math.PI * 0.4, 'jogger');
+    spawnSocialPed(289.0, -363.5, 0, 'um_student');
+    spawnSocialPed(291.5, -363.5, -Math.PI / 2, 'professor');
+    spawnSocialPed(191.5, -504.0, 0, 'um_student');
+    spawnSocialPed(194.0, -504.0, -Math.PI / 2, 'professor');
+    spawnSocialPed(-65.0, -551.8, Math.PI, 'um_student');
+    spawnSocialPed(-67.2, -551.8, Math.PI, 'um_student');
+
+    // (I) Ann Arbor Amtrak Station Travelers, Main St First National & Ashley St Fleetwood / Beer Garden Crowd!
+    spawnSocialPed(-149.5, -236.8, 0, 'townie');
+    spawnSocialPed(-146.8, -236.8, -Math.PI / 2, 'um_student');
+    spawnSocialPed(-201.5, -48.5, -Math.PI / 2, 'professor');
+    spawnSocialPed(-287.2, -9.5, -Math.PI / 2, 'townie');
+    spawnSocialPed(-287.2, -7.2, Math.PI, 'um_student');
+    spawnSocialPed(-141.0, -11.5, Math.PI, 'townie');
+
+    // 4. 12 Plump Campus Fox Squirrels (8 on The Diag + 4 on North Campus Grove!)
+    const furMat = new THREE.MeshStandardMaterial({ color: 0xa05a26, roughness: 0.82 });
+    const bellyMat = new THREE.MeshStandardMaterial({ color: 0xe6b88a, roughness: 0.85 });
+    const squirrelCenters = [
+      ...Array(8).fill({ cx: 60, cz: 58, span: 34 }),
+      ...Array(4).fill({ cx: 65, cz: -415, span: 22 }),
+      ...Array(4).fill({ cx: 282, cz: -72, span: 26 }),
+    ];
+    for (const sc of squirrelCenters) {
+      const sq = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 8), furMat);
+      body.scale.set(0.85, 0.85, 1.35);
+      body.position.y = 0.18;
+      sq.add(body);
+
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 8), furMat);
+      head.position.set(0, 0.27, 0.22);
+      sq.add(head);
+
+      const belly = new THREE.Mesh(new THREE.SphereGeometry(0.14, 6, 6), bellyMat);
+      belly.position.set(0, 0.16, 0.08);
+      sq.add(belly);
+
+      const tail = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), furMat);
+      tail.scale.set(0.75, 1.55, 0.9);
+      tail.position.set(0, 0.36, -0.24);
+      tail.rotation.x = -0.4;
+      sq.add(tail);
+
+      const sx = sc.cx + (Math.random() - 0.5) * sc.span;
+      const sz = sc.cz + (Math.random() - 0.5) * sc.span;
+      sq.position.set(sx, 0.05, sz);
+      this.group.add(sq);
+      this.squirrels.push({
+        mesh: sq,
+        x: sx,
+        z: sz,
+        homeX: sc.cx,
+        homeZ: sc.cz,
+        heading: Math.random() * Math.PI * 2,
+        hopPhase: Math.random() * 6,
+      });
+    }
+  }
+
+  computeSidewalkPoint(fromId, toId, t, sideSign = 1) {
+    const na = NODES[fromId];
+    const nb = NODES[toId];
+    const dx = nb.x - na.x;
+    const dz = nb.z - na.z;
+    const len = Math.hypot(dx, dz) || 1;
+    const rx = (-dz / len) * sideSign;
+    const rz = (dx / len) * sideSign;
+    const startX = na.x + (dx / len) * 10.6 + rx * SIDEWALK_TRACK_OFFSET;
+    const startZ = na.z + (dz / len) * 10.6 + rz * SIDEWALK_TRACK_OFFSET;
+    const endX = nb.x - (dx / len) * 10.6 + rx * SIDEWALK_TRACK_OFFSET;
+    const endZ = nb.z - (dz / len) * 10.6 + rz * SIDEWALK_TRACK_OFFSET;
+    return {
+      x: startX + (endX - startX) * t,
+      z: startZ + (endZ - startZ) * t,
+      endX,
+      endZ,
+      heading: Math.atan2(dx, dz),
+    };
+  }
+
+  spawnPed(x, z, { role = 'civilian', archetypeKind = null, missionTag = null } = {}) {
+    let charOpts;
+    let baseSpeed = 3.1;
+
+    if (role === 'rival') {
+      charOpts = {
+        archetype: 'rival',
+        shirtColor: 0xb91c1c,
+        sleeveColor: 0x9ca3af,
+        trimColor: 0xe5e7eb,
+        pantsColor: 0x111827,
+        shoeColor: 0x991b1b,
+        hairStyle: Math.random() < 0.5 ? 'cap' : 'beanie',
+        heightScale: 1.03,
+        buildScale: 1.05,
+      };
+      baseSpeed = 3.6;
+    } else if (role === 'cop') {
+      charOpts = {
+        archetype: 'cop',
+        shirtColor: 0x0f172a,
+        sleeveColor: 0x0f172a,
+        trimColor: 0x38bdf8,
+        pantsColor: 0x090d16,
+        shoeColor: 0x111827,
+        hairStyle: 'cop_cap',
+        heightScale: 1.03,
+        buildScale: 1.05,
+      };
+      baseSpeed = 3.8;
+    } else if (role === 'hacker') {
+      charOpts = {
+        archetype: 'hacker',
+        shirtColor: 0xffcb05,
+        sleeveColor: 0x00274c,
+        trimColor: 0x00274c,
+        pantsColor: 0x1e293b,
+        shoeColor: 0xf8fafc,
+        hairStyle: 'beanie',
+        hasBackpack: true,
+        backpackColor: 0x00274c,
+        hasGlasses: true,
+      };
+      baseSpeed = 0;
+    } else {
+      const resolvedKind = archetypeKind || chooseDistrictArchetype(x, z);
+      const preset = makePresetForArchetype(resolvedKind);
+      baseSpeed = preset.baseSpeed;
+      charOpts = preset;
+    }
+
+    const rig = buildRealisticCharacter(charOpts);
+    const y = getSurfaceElevation(x, z);
+    rig.group.position.set(x, y, z);
+    if (role === 'rival' || role === 'cop') {
+      rig.weaponProp.visible = true;
+    }
+    this.group.add(rig.group);
+
+    const ped = {
+      rig,
+      mesh: rig.group,
+      x,
+      y,
+      z,
+      vx: 0,
+      vz: 0,
+      heading: Math.random() * Math.PI * 2,
+      role,
+      baseSpeed,
+      missionTag,
+      hp: role === 'rival' ? 85 : role === 'cop' ? 95 : 48,
+      fleeTimer: 0,
+      shootTimer: 0.6 + Math.random() * 0.8,
+      walkCycle: Math.random() * 6.28,
+      idleOffset: Math.random() * 10,
+      turnTimer: 1.8 + Math.random() * 3,
+      swFrom: null,
+      swTo: null,
+      swSide: 1,
+      isPlazaWalker: false,
+      isSocialIdle: false,
+      plazaCenter: null,
+      dead: false,
+      deadTimer: 0,
+    };
+    this.peds.push(ped);
+    return ped;
+  }
+
+  spawnEjectedDriver(x, z, isCop = false) {
+    const p = this.spawnPed(x, z, { role: isCop ? 'cop' : 'civilian' });
+    p.fleeTimer = isCop ? 0 : 7;
+    return p;
+  }
+
+  spawnPickup(x, z, kind = 'cash', value = 75) {
+    const color = kind === 'cash' ? 0x22c55e : kind === 'health' ? 0xff3b4e : 0x38bdf8;
+    const mesh = new THREE.Mesh(
+      new THREE.BoxGeometry(0.75, 0.42, 0.48),
+      new THREE.MeshBasicMaterial({ color })
+    );
+    const baseY = getSurfaceElevation(x, z);
+    mesh.position.set(x, baseY + 0.5, z);
+    this.group.add(mesh);
+    this.pickups.push({ mesh, x, z, baseY, kind, value, age: 0 });
+  }
+
+  damagePed(ped, dmg, knockX, knockZ, onCrime) {
+    if (ped.dead) return;
+    ped.hp -= dmg;
+    ped.vx = knockX;
+    ped.vz = knockZ;
+    ped.isSocialIdle = false;
+    if (ped.role === 'civilian') {
+      ped.fleeTimer = 8;
+      this.alertNearbyPeds(ped.x, ped.z, 28);
+    }
+
+    if (ped.hp <= 0) {
+      ped.dead = true;
+      ped.mesh.rotation.x = -Math.PI / 2;
+      ped.mesh.position.y = getSurfaceElevation(ped.x, ped.z) + 0.22;
+      this.spawnPickup(ped.x + 0.5, ped.z + 0.4, 'cash', ped.role === 'rival' ? 180 : 65);
+      if (Math.random() < 0.28) {
+        this.spawnPickup(ped.x - 0.5, ped.z, 'health', 30);
+      }
+
+      if (onCrime && ped.role !== 'rival') {
+        if (ped.role === 'cop') {
+          onCrime(1.9, 'OFFICER DOWN!', { isAgainstPolice: true, maxStars: 5 });
+        } else {
+          onCrime(0.52, 'ASSAULT ON CAMPUS!', { maxStars: 3 });
+        }
+      }
+    }
+  }
+
+  alertNearbyPeds(x, z, radius = 26) {
+    for (const p of this.peds) {
+      if (!p.dead && p.role === 'civilian' && Math.hypot(p.x - x, p.z - z) < radius) {
+        p.isSocialIdle = false;
+        p.fleeTimer = 7.5;
+        p.heading = Math.atan2(p.x - x, p.z - z);
+      }
+    }
+  }
+
+  checkMeleeHit(px, pz, fx, fz, range, damage, onCrime) {
+    let hitAny = false;
+    for (const p of this.peds) {
+      if (p.dead || p.role === 'hacker') continue;
+      const dx = p.x - px;
+      const dz = p.z - pz;
+      const d = Math.hypot(dx, dz);
+      if (d < range && (dx * fx + dz * fz) > -0.2) {
+        this.damagePed(p, damage, fx * 12, fz * 12, onCrime);
+        hitAny = true;
+      }
+    }
+    return hitAny;
+  }
+
+  checkProjectileHit(x, z, radius, damage, onCrime) {
+    let hitAny = false;
+    for (const p of this.peds) {
+      if (p.dead || p.role === 'hacker') continue;
+      const d = Math.hypot(p.x - x, p.z - z);
+      if (d < radius) {
+        const nx = (p.x - x) / (d || 1);
+        const nz = (p.z - z) / (d || 1);
+        this.damagePed(p, damage, nx * 10, nz * 10, onCrime);
+        hitAny = true;
+      }
+    }
+    return hitAny;
+  }
+
+  update(dt, player, vehicles, onCrime) {
+    this.clock += dt;
+
+    // Animate Campus Fox Squirrels
+    for (const sq of this.squirrels) {
+      sq.hopPhase += dt * 8;
+      const dPlayer = Math.hypot(sq.x - player.x, sq.z - player.z);
+      if (dPlayer < 9) {
+        sq.heading = Math.atan2(sq.x - player.x, sq.z - player.z);
+      } else if (Math.hypot(sq.x - sq.homeX, sq.z - sq.homeZ) > 28) {
+        sq.heading = Math.atan2(sq.homeX - sq.x, sq.homeZ - sq.z);
+      } else if (Math.random() < 0.025) {
+        sq.heading += (Math.random() - 0.5) * 2;
+      }
+      const spd = dPlayer < 9 ? 9.5 : 2.2;
+      sq.x += Math.sin(sq.heading) * spd * dt;
+      sq.z += Math.cos(sq.heading) * spd * dt;
+      sq.mesh.position.set(sq.x, 0.05 + Math.abs(Math.sin(sq.hopPhase)) * 0.24, sq.z);
+      sq.mesh.rotation.y = sq.heading;
+    }
+
+    // Update Pickups
+    for (let i = this.pickups.length - 1; i >= 0; i--) {
+      const pk = this.pickups[i];
+      pk.age += dt;
+      pk.mesh.rotation.y += dt * 3;
+      pk.mesh.position.y = pk.baseY + 0.5 + Math.sin(pk.age * 4) * 0.14;
+
+      if (Math.hypot(pk.x - player.x, pk.z - player.z) < 2.6) {
+        if (pk.kind === 'cash') {
+          player.cash += pk.value;
+          this.audio.playCash();
+          this.onToast(`+$${pk.value}`, 'cash');
+        } else if (pk.kind === 'health') {
+          player.health = Math.min(100, player.health + pk.value);
+          this.audio.playCash();
+          this.onToast(`+${pk.value} Health`);
+        }
+        this.group.remove(pk.mesh);
+        this.pickups.splice(i, 1);
+        continue;
+      }
+      if (pk.age > 26) {
+        this.group.remove(pk.mesh);
+        this.pickups.splice(i, 1);
+      }
+    }
+
+    // Update All NPCs
+    const nonBridgeRoads = ROADS.filter((r) => !r.isBridge);
+
+    for (let i = this.peds.length - 1; i >= 0; i--) {
+      const p = this.peds[i];
+      if (p.dead) {
+        p.deadTimer += dt;
+        if (p.deadTimer > 10 && !p.missionTag) {
+          this.group.remove(p.mesh);
+          this.peds.splice(i, 1);
+          if (p.role === 'civilian') {
+            const road = nonBridgeRoads[Math.floor(Math.random() * nonBridgeRoads.length)];
+            const side = Math.random() < 0.5 ? 1 : -1;
+            const pt = this.computeSidewalkPoint(road.a, road.b, 0.5, side);
+            const np = this.spawnPed(pt.x, pt.z, { role: 'civilian' });
+            np.swFrom = road.a;
+            np.swTo = road.b;
+            np.swSide = side;
+          }
+        }
+        continue;
+      }
+
+      if (Math.abs(p.vx) > 0.1 || Math.abs(p.vz) > 0.1) {
+        p.x += p.vx * dt;
+        p.z += p.vz * dt;
+        p.vx *= Math.max(0, 1 - 6 * dt);
+        p.vz *= Math.max(0, 1 - 6 * dt);
+      }
+
+      // Vehicle collision impacts
+      for (const v of vehicles) {
+        if (Math.abs(v.speed) < 9 || v.destroyed) continue;
+        if (Math.hypot(v.x - p.x, v.z - p.z) < v.spec.width * 0.62 + 0.65) {
+          if (p.role === 'hacker') continue;
+          const fx = Math.sin(v.heading);
+          const fz = Math.cos(v.heading);
+          this.damagePed(
+            p,
+            Math.abs(v.speed) * 1.6,
+            fx * Math.abs(v.speed) * 0.6,
+            fz * Math.abs(v.speed) * 0.6,
+            v.isPlayerControlled ? onCrime : null
+          );
+          if (v.isPlayerControlled) this.audio.playCrash(0.28);
+          break;
+        }
+      }
+      if (p.dead) continue;
+
+      let speed = p.baseSpeed;
+      let isArmed = false;
+      let isWaving = false;
+      let isTalking = false;
+
+      const dxP = player.x - p.x;
+      const dzP = player.z - p.z;
+      const distP = Math.hypot(dxP, dzP);
+
+      if (p.role === 'hacker') {
+        speed = 0;
+        isWaving = true;
+        p.heading = Math.atan2(dxP, dzP);
+      } else if (p.role === 'rival' || (p.role === 'cop' && player.wantedLevel > 0)) {
+        isArmed = true;
+        p.heading = Math.atan2(dxP, dzP);
+        speed = distP > 14 ? 7.4 : 1.5;
+        if (distP < 34) {
+          p.shootTimer -= dt;
+          if (p.shootTimer <= 0) {
+            p.shootTimer = p.role === 'cop' ? 0.95 : 0.85;
+            this.audio.playShot(false);
+            if (player.inVehicle) {
+              player.inVehicle.hp = Math.max(8, player.inVehicle.hp - 6);
+            } else if (Math.random() < 0.55) {
+              player.takeDamage(7);
+            }
+          }
+        }
+      } else if (p.fleeTimer > 0) {
+        p.fleeTimer -= dt;
+        speed = 9.5;
+        if (p.fleeTimer <= 0) {
+          const nearId = findNearestNode(p.x, p.z);
+          const edges = ADJACENCY[nearId] || [];
+          if (edges.length) {
+            p.swFrom = nearId;
+            p.swTo = edges[0].to;
+          }
+        }
+      } else if (p.isSocialIdle) {
+        speed = 0;
+        isTalking = true;
+      } else if (p.swFrom && p.swTo && NODES[p.swFrom] && NODES[p.swTo]) {
+        const target = this.computeSidewalkPoint(p.swFrom, p.swTo, 1.0, p.swSide);
+        const dx = target.endX - p.x;
+        const dz = target.endZ - p.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist < 2.3) {
+          const prev = p.swFrom;
+          p.swFrom = p.swTo;
+          const neighbors = (ADJACENCY[p.swFrom] || []).filter((e) => !e.road.isBridge);
+          const nonBack = neighbors.filter((e) => e.to !== prev);
+          const pool = nonBack.length ? nonBack : neighbors;
+          if (pool.length) {
+            p.swTo = pool[Math.floor(Math.random() * pool.length)].to;
+          }
+        } else {
+          p.heading = Math.atan2(dx, dz);
+        }
+      } else if (p.isPlazaWalker && p.plazaCenter) {
+        p.turnTimer -= dt;
+        const distFromPlaza = Math.hypot(p.x - p.plazaCenter.x, p.z - p.plazaCenter.z);
+        if (distFromPlaza > p.plazaCenter.r) {
+          p.heading = Math.atan2(p.plazaCenter.x - p.x, p.plazaCenter.z - p.z);
+          p.turnTimer = 2.5;
+        } else if (p.turnTimer <= 0) {
+          p.turnTimer = 2.2 + Math.random() * 3.5;
+          p.heading += (Math.random() - 0.5) * 1.4;
+        }
+      } else {
+        p.turnTimer -= dt;
+        if (p.turnTimer <= 0) {
+          p.turnTimer = 2 + Math.random() * 4;
+          p.heading += (Math.random() - 0.5) * 1.6;
+        }
+      }
+
+      if (speed > 0) {
+        p.x += Math.sin(p.heading) * speed * dt;
+        p.z += Math.cos(p.heading) * speed * dt;
+      }
+
+      if (isInHuronRiver(p.x, p.z)) {
+        p.heading += Math.PI;
+        p.z = p.z < RIVER_Z ? RIVER_Z - RIVER_HALF_WIDTH - 3 : RIVER_Z + RIVER_HALF_WIDTH + 3;
+      }
+
+      for (const c of this.world.colliders) {
+        if (p.x > c.minX - 0.5 && p.x < c.maxX + 0.5 && p.z > c.minZ - 0.5 && p.z < c.maxZ + 0.5) {
+          p.heading += Math.PI * 0.75;
+          p.x += Math.sin(p.heading) * 1.2;
+          p.z += Math.cos(p.heading) * 1.2;
+          break;
+        }
+      }
+
+      // Distance-culled full biomechanical joint animation for 60 FPS smoothness!
+      if (distP < 155) {
+        if (speed > 0.15) {
+          p.walkCycle += dt * speed * 2.05;
+        }
+        animateCharacterRig(p.rig, {
+          walkCycle: p.walkCycle,
+          speed,
+          isSprinting: speed > 5.8,
+          isArmed,
+          idleTime: this.clock + p.idleOffset,
+          isTalking,
+          isWaving,
+        });
+      }
+
+      p.y = getSurfaceElevation(p.x, p.z);
+      p.mesh.position.set(p.x, p.y, p.z);
+      p.mesh.rotation.y = p.heading;
+    }
+  }
+}
