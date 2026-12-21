@@ -6,6 +6,72 @@ import {
   build3DArchitecturalWing,
 } from './architecture3D.js';
 
+let _gltfLoaderPromise = null;
+
+function getGltfLoader() {
+  if (!_gltfLoaderPromise) {
+    _gltfLoaderPromise = import('three/addons/loaders/GLTFLoader.js').then(
+      ({ GLTFLoader }) => new GLTFLoader()
+    );
+  }
+  return _gltfLoaderPromise;
+}
+
+/**
+ * Loads a custom .glb landmark model, enables castShadow and receiveShadow on
+ * all meshes, auto-scales and centers its base at y = 0 to fit within
+ * (targetW, targetD, targetH). Returns null on error so callers can fall back
+ * gracefully to procedural geometry.
+ */
+export const loadLandmarkGltf = async function loadLandmarkGltf(url, targetW, targetD, targetH) {
+  try {
+    const loader = await getGltfLoader();
+    const gltf = await loader.loadAsync(url);
+    const root = gltf.scene;
+
+    root.traverse((child) => {
+      if (child.isMesh) {
+        child.castShadow = true;
+        child.receiveShadow = true;
+      }
+    });
+
+    const box = new THREE.Box3().setFromObject(root);
+    const size = new THREE.Vector3();
+    const center = new THREE.Vector3();
+    box.getSize(size);
+    box.getCenter(center);
+
+    const sx = size.x > 0 ? targetW / size.x : 1;
+    const sy = size.y > 0 ? targetH / size.y : 1;
+    const sz = size.z > 0 ? targetD / size.z : 1;
+    const scale = Math.min(sx, sy, sz);
+
+    root.scale.setScalar(scale);
+    root.position.set(
+      -center.x * scale,
+      -box.min.y * scale,
+      -center.z * scale
+    );
+
+    const wrapper = new THREE.Group();
+    wrapper.add(root);
+    return wrapper;
+  } catch (err) {
+    console.warn(`[loadLandmarkGltf] Failed to load ${url}; using procedural fallback.`, err);
+    return null;
+  }
+}
+
+function swapWithLandmarkGltf(group, url, targetW, targetD, targetH) {
+  loadLandmarkGltf(url, targetW, targetD, targetH).then((model) => {
+    if (!model) return;
+    group.clear();
+    group.add(model);
+  });
+  return group;
+}
+
 const UM_RED_BRICK = getMasonryMaterial('#7d2f24', '#521c15', { style: 'brick', repeatX: 3, repeatY: 3 });
 const BUFF_BRICK = getMasonryMaterial('#b59b7c', '#8a7358', { style: 'brick', repeatX: 3, repeatY: 3 });
 const SALMON_BRICK = getMasonryMaterial('#a85d48', '#7a3f2e', { style: 'brick', repeatX: 3, repeatY: 3 });
@@ -118,7 +184,7 @@ export function buildBurtonTower3D() {
   copperSpire.position.y = 59.3;
   g.add(upperDeck, setbackAttic, copperSpire);
 
-  return g;
+  return swapWithLandmarkGltf(g, './assets/models/burton_tower.glb', 14.5, 14.5, 61);
 }
 
 // 2. ANGELL HALL — Classical Greek Revival 8-Column Doric Portico, Flanking 3D Limestone Wings & Twin Observatory Domes!
@@ -920,7 +986,7 @@ export function buildLurieTower3D() {
   pyramid.position.y = 54.8;
   g.add(crownGlass, pyramid);
 
-  return g;
+  return swapWithLandmarkGltf(g, './assets/models/lurie_tower.glb', 10.5, 12.0, 56);
 }
 
 // 13. BOB & BETTY BEYSTER BUILDING (CSE / EECS) — Piloti Colonnade, 3D White Precast Eggcrate Brise-Soleil & Twin-Heart Sculpture!
@@ -1024,7 +1090,7 @@ export function buildBeysterEecs3D(makeSign) {
     x: 11.5, y: 5.2, z: 18.0, rotY: 0, w: 12.5, h: 1.9,
   });
 
-  return g;
+  return swapWithLandmarkGltf(g, './assets/models/beyster_eecs.glb', 44, 26, 24);
 }
 
 // 14. DUDERSTADT CENTER ("THE DUDE") — Double-Height Brick Colonnade Walkway, Precast Bands & Recessed Ribbon Windows!
