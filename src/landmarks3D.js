@@ -5,6 +5,7 @@ import {
   createPitchedRoofMesh,
   build3DArchitecturalWing,
 } from './architecture3D.js';
+import { getPhotoFacadeMaterial } from './photoTextures.js';
 
 let _gltfLoaderPromise = null;
 
@@ -194,7 +195,7 @@ export function buildAngellHall3D(makeSign) {
   // Central Classical Temple Block
   const centerHall = build3DArchitecturalWing({
     w: 14, d: 34, h: 17.5,
-    wallMat: ARCH_MATS.limestone,
+    wallMat: getPhotoFacadeMaterial('angell_hall', ARCH_MATS.limestone),
     trimMat: ARCH_MATS.limestoneLight,
     baysX: 3, baysZ: 7, stories: 3,
     groundHeight: 2.2,
@@ -366,7 +367,7 @@ export function buildLawQuadReadingRoom3D(makeSign) {
 
   const hall = build3DArchitecturalWing({
     w: 58, d: 15.5, h: 19.5,
-    wallMat: ARCH_MATS.limestone,
+    wallMat: getPhotoFacadeMaterial('law_quad', ARCH_MATS.limestone),
     trimMat: ARCH_MATS.limestoneLight,
     glassMat: ARCH_MATS.warmWindowGlass,
     baysX: 9, baysZ: 3, stories: 1,
@@ -458,7 +459,7 @@ export function buildHatcherLibrary3D(makeSign) {
 
   const kahnNorth = build3DArchitecturalWing({
     w: 38, d: 13, h: 19.5,
-    wallMat: UM_RED_BRICK,
+    wallMat: getPhotoFacadeMaterial('hatcher_library', UM_RED_BRICK),
     trimMat: ARCH_MATS.limestoneLight,
     baysX: 7, baysZ: 3, stories: 2,
     groundHeight: 5.2,

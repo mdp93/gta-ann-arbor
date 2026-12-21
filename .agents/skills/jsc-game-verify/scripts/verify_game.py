@@ -70,6 +70,7 @@ print(f'HTML, ImportMap ({ver_tag}) & ES Link Audit OK: {len(imap)} mapped impor
 MODULES = [
     'audio.js',
     'worldData.js',
+    'photoTextures.js',
     'architecture3D.js',
     'landmarks3D.js',
     'kerrytown3D.js',

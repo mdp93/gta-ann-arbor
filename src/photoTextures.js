@@ -207,6 +207,9 @@ export function getPhotoFacadeMaterial(photoKey, fallbackMat) {
     mat.metalness = 0.14;
     mat.needsUpdate = true;
   };
+  img.onerror = (err) => {
+    console.warn(`[photoTextures] Failed to load ${spec.url} (${photoKey}); keeping procedural fallback.`, err);
+  };
   img.src = spec.url;
 
   return mat;
