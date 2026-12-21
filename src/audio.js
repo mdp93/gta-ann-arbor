@@ -58,11 +58,19 @@ const VARSITY_BASS = [
 
 const RADIO_STATIONS = [
   {
-    name: '8-BIT MAIZE & BLUE FM — VICTORS & VARSITY',
+    name: '8-BIT MAIZE & BLUE FM — THE VICTORS',
     tempo: 138,
     chiptune: true,
-    lead: [...VICTORS_LEAD, ...VARSITY_LEAD],
-    bass: [...VICTORS_BASS, ...VARSITY_BASS],
+    lead: VICTORS_LEAD,
+    bass: VICTORS_BASS,
+    wave: 'square',
+  },
+  {
+    name: 'VARSITY 8-BIT FM — MICHIGAN CLASSICS',
+    tempo: 136,
+    chiptune: true,
+    lead: VARSITY_LEAD,
+    bass: VARSITY_BASS,
     wave: 'square',
   },
   {
