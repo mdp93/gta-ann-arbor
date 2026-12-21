@@ -16,15 +16,21 @@ export function getMasonryMaterial(baseHex, mortarHex, {
   const S = 256;
   const canvas = document.createElement('canvas');
   const bump = document.createElement('canvas');
-  canvas.width = bump.width = S;
-  canvas.height = bump.height = S;
+  const rough = document.createElement('canvas');
+  canvas.width = bump.width = rough.width = S;
+  canvas.height = bump.height = rough.height = S;
   const ctx = canvas.getContext('2d');
   const bCtx = bump.getContext('2d');
+  const rCtx = rough.getContext('2d');
 
   ctx.fillStyle = baseHex;
   ctx.fillRect(0, 0, S, S);
   bCtx.fillStyle = '#d0d0d0';
   bCtx.fillRect(0, 0, S, S);
+  // Base surface roughness (slightly smoother than mortar joints so faces catch glancing sun/PMREM light)
+  const faceRough = style === 'limestone' ? '#c8c8c8' : style === 'clapboard' ? '#bdbdbd' : '#cfcfcf';
+  rCtx.fillStyle = faceRough;
+  rCtx.fillRect(0, 0, S, S);
 
   if (style === 'brick' || style === 'terracotta') {
     const rows = 16;
@@ -39,16 +45,22 @@ export function getMasonryMaterial(baseHex, mortarHex, {
         if (shade !== 0) {
           ctx.fillStyle = shade > 0 ? 'rgba(255,235,215,0.06)' : 'rgba(20,10,5,0.08)';
           ctx.fillRect(x + off + 1, y + 1, bw - 2, rh - 2);
+          rCtx.fillStyle = shade > 0 ? '#bfbfbf' : '#dcdcdc';
+          rCtx.fillRect(x + off + 1, y + 1, bw - 2, rh - 2);
         }
         ctx.fillStyle = mortarHex;
         ctx.fillRect(x + off, y, 2, rh);
         bCtx.fillStyle = '#555555';
         bCtx.fillRect(x + off, y, 2, rh);
+        rCtx.fillStyle = '#f5f5f5';
+        rCtx.fillRect(x + off, y, 2, rh);
       }
       ctx.fillStyle = mortarHex;
       ctx.fillRect(0, y, S, 2);
       bCtx.fillStyle = '#555555';
       bCtx.fillRect(0, y, S, 2);
+      rCtx.fillStyle = '#f5f5f5';
+      rCtx.fillRect(0, y, S, 2);
     }
   } else if (style === 'limestone') {
     const rows = 8;
@@ -59,11 +71,14 @@ export function getMasonryMaterial(baseHex, mortarHex, {
       ctx.fillRect(0, y, S, 2);
       bCtx.fillStyle = '#7a7a7a';
       bCtx.fillRect(0, y, S, 2);
+      rCtx.fillStyle = '#f2f2f2';
+      rCtx.fillRect(0, y, S, 2);
       const bw = 64;
       const off = (r % 2) * 32;
       for (let x = off; x < S; x += bw) {
         ctx.fillRect(x, y, 2, rh);
         bCtx.fillRect(x, y, 2, rh);
+        rCtx.fillRect(x, y, 2, rh);
       }
     }
   } else if (style === 'clapboard') {
@@ -72,6 +87,8 @@ export function getMasonryMaterial(baseHex, mortarHex, {
       ctx.fillRect(0, y, S, 2);
       bCtx.fillStyle = '#606060';
       bCtx.fillRect(0, y, S, 3);
+      rCtx.fillStyle = '#ececec';
+      rCtx.fillRect(0, y, S, 3);
     }
   }
 
@@ -90,11 +107,16 @@ export function getMasonryMaterial(baseHex, mortarHex, {
   bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
   if (bumpMap.repeat) bumpMap.repeat.set(Math.max(1, repeatX), Math.max(1, repeatY));
 
+  const roughnessMap = new THREE.CanvasTexture(rough);
+  roughnessMap.wrapS = roughnessMap.wrapT = THREE.RepeatWrapping;
+  if (roughnessMap.repeat) roughnessMap.repeat.set(Math.max(1, repeatX), Math.max(1, repeatY));
+
   const mat = new THREE.MeshStandardMaterial({
     map,
     bumpMap,
-    bumpScale: 0.45,
-    roughness,
+    bumpScale: 0.58,
+    roughnessMap,
+    roughness: Math.max(roughness, 0.92),
     metalness,
   });
   grainCache.set(key, mat);
@@ -110,8 +132,9 @@ export const ARCH_MATS = {
         metalness: 0.25,
         clearcoat: 1.0,
         clearcoatRoughness: 0.05,
+        envMapIntensity: 1.45,
       })
-    : new THREE.MeshStandardMaterial({ color: 0x10283e, roughness: 0.1, metalness: 0.78 }),
+    : new THREE.MeshStandardMaterial({ color: 0x10283e, roughness: 0.1, metalness: 0.78, envMapIntensity: 1.45 }),
 
   blueCurtainGlass: THREE.MeshPhysicalMaterial
     ? new THREE.MeshPhysicalMaterial({
@@ -120,8 +143,9 @@ export const ARCH_MATS = {
         metalness: 0.3,
         clearcoat: 1.0,
         clearcoatRoughness: 0.04,
+        envMapIntensity: 1.55,
       })
-    : new THREE.MeshStandardMaterial({ color: 0x1e567c, roughness: 0.1, metalness: 0.8 }),
+    : new THREE.MeshStandardMaterial({ color: 0x1e567c, roughness: 0.1, metalness: 0.8, envMapIntensity: 1.55 }),
 
   warmWindowGlass: new THREE.MeshStandardMaterial({
     color: 0xffdfa8,
@@ -433,14 +457,20 @@ export function build3DArchitecturalWing({
     hip.castShadow = true;
     group.add(hip);
   } else if (roofType === 'flat_cornice') {
-    // Raised 3D perimeter parapet walls
+    // Raised 3D perimeter parapet walls + stone coping caps
     for (const side of [-1, 1]) {
       const pNS = new THREE.Mesh(new THREE.BoxGeometry(w + 0.4, 0.95, 0.55), wallMat);
       pNS.position.set(0, h + 1.05, side * (d / 2 - 0.1));
       group.add(pNS);
+      const capNS = new THREE.Mesh(new THREE.BoxGeometry(w + 0.56, 0.18, 0.72), trimMat);
+      capNS.position.set(0, h + 1.6, side * (d / 2 - 0.1));
+      group.add(capNS);
       const pEW = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.95, d + 0.4), wallMat);
       pEW.position.set(side * (w / 2 - 0.1), h + 1.05, 0);
       group.add(pEW);
+      const capEW = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.18, d + 0.56), trimMat);
+      capEW.position.set(side * (w / 2 - 0.1), h + 1.6, 0);
+      group.add(capEW);
     }
 
     if (rooftopUnits && w >= 12 && d >= 12) {
@@ -452,6 +482,10 @@ export function build3DArchitecturalWing({
       const hvac = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.5, 2.3), ARCH_MATS.steelMullion);
       hvac.position.set(w * 0.2, h + 1.35, d * 0.16);
       group.add(hvac);
+
+      const fan = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.75, 0.35, 10), ARCH_MATS.darkIron);
+      fan.position.set(w * 0.2, h + 2.25, d * 0.16);
+      group.add(fan);
     }
   }
 
