@@ -73,6 +73,27 @@ const vehHpBar = document.getElementById('veh-hp-bar');
 const vehNosBar = document.getElementById('veh-nos-bar');
 const toastFeed = document.getElementById('toast-feed');
 
+// Sync subtle version badge with ?v= query parameter on main.js script tag
+(function syncVersionBadge() {
+  const mainScript = typeof document.querySelector === 'function'
+    ? document.querySelector('script[src*="./src/main.js"]')
+    : null;
+  let ver = '15';
+  if (mainScript) {
+    try {
+      const url = new URL(mainScript.src, window.location.href);
+      ver = url.searchParams.get('v') || ver;
+    } catch {
+      // keep fallback version
+    }
+  }
+  const label = `v${ver}`;
+  for (const id of ['title-version', 'hud-version']) {
+    const el = document.getElementById(id);
+    if (el) el.textContent = label;
+  }
+})();
+
 // --- UI Helpers ---
 function showToast(msg, type = 'normal') {
   const el = document.createElement('div');

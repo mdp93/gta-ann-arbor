@@ -519,9 +519,9 @@ export class MinimapRenderer {
         fg = '#f8fafc',
         bg = 'rgba(8, 14, 26, 0.86)',
         border = 'rgba(255, 255, 255, 0.22)',
-        padX = 6,
-        padY = 3,
-        margin = 5,
+        padX = 4,
+        padY = 2,
+        margin = 2,
         offsets = [{ dx: 0, dy: 0, align: 'center' }],
       } = {}
     ) => {

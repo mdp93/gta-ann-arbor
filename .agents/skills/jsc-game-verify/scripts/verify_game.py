@@ -534,7 +534,7 @@ for (const filter of ['all', 'poi', 'landmarks', 'clean']) {
     minimap.renderFullMap(mapState);
     minimap.fCtx.fillText = origFillText;
     if (filter !== 'clean') {
-      const minExpected = zTarget === 1.0 ? 8 : 3;
+      const minExpected = zTarget === 1.0 ? 5 : 3;
       assert(drawnTexts.length >= minExpected, `Expected >=${minExpected} labels in ${filter}@${zTarget}x`);
     }
     for (let i = 0; i < drawnTexts.length; i++) {

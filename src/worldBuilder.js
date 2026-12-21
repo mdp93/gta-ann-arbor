@@ -1516,9 +1516,10 @@ export function buildAnnArborWorld(scene) {
         p.mesh.position.y += p.vy * dt;
         p.mesh.position.z += p.vz * dt;
         p.vy -= 26 * dt;
-        p.mesh.rotation.x += 5 * dt;
-        p.mesh.rotation.z += 4 * dt;
-        if (p.mesh.position.y < 0.25) {
+        if (p.mesh.position.y > 0.25) {
+          p.mesh.rotation.x += 5 * dt;
+          p.mesh.rotation.z += 4 * dt;
+        } else {
           p.mesh.position.y = 0.25;
           p.vx *= 0.85;
           p.vz *= 0.85;
