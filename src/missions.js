@@ -42,6 +42,30 @@ export const MISSION_DEFS = [
     startZ: -40,
     reward: 7500,
   },
+  {
+    id: 'north_campus_delivery',
+    shortLabel: 'N',
+    title: 'North Campus Midnight Drop',
+    startX: 65,
+    startZ: -565,
+    reward: 3500,
+  },
+  {
+    id: 'state_street_getaway',
+    shortLabel: 'G',
+    title: 'State Street Getaway',
+    startX: 0,
+    startZ: -30,
+    reward: 4200,
+  },
+  {
+    id: 'arboretum_street_race',
+    shortLabel: 'R',
+    title: 'Arboretum Street Race',
+    startX: 240,
+    startZ: -30,
+    reward: 5000,
+  },
 ];
 
 function createBeaconMesh(color = 0xffcb05, radius = 4.2) {
@@ -291,6 +315,66 @@ export class MissionManager {
       }
       this.active.objective = 'Storm The Big House 50-yard line via Hoover Tunnel & hijack the VIP Limo!';
       this.active.targetPos = { x: BIG_HOUSE.x, z: BIG_HOUSE.z };
+    } else if (def.id === 'north_campus_delivery') {
+      const van = this.vehicleMgr.spawnVehicle('deli_van', 52, -565, Math.PI / 2, {
+        isParked: true,
+        isMissionVehicle: true,
+        maxHp: 260,
+      });
+      this.active.van = van;
+      this.active.spawnedVehicles.push(van);
+      this.active.stops = [
+        { x: 240, z: -565, label: 'Plymouth & Nixon' },
+        { x: 345, z: -480, label: 'Hubbard & Huron Pkwy' },
+        { x: 65,  z: -380, label: 'Bonisteel & Beal' },
+      ];
+      this.active.stopIdx = 0;
+      this.active.timer = 115;
+      this.active.progress = 0;
+      this.active.objective = 'Hop into the Midnight Delivery Van on Plymouth Rd!';
+      this.active.targetPos = { x: van.x, z: van.z };
+    } else if (def.id === 'state_street_getaway') {
+      const gt = this.vehicleMgr.spawnVehicle('wolverine_gt', 0, -14, 0, {
+        isParked: true,
+        isMissionVehicle: true,
+        maxHp: 280,
+      });
+      this.active.gt = gt;
+      this.active.spawnedVehicles.push(gt);
+      for (const [ox, oz] of [[-5, -14], [5, -14]]) {
+        const g = this.pedMgr.spawnPed(ox, oz, { role: 'rival', missionTag: def.id });
+        this.active.spawnedPeds.push(g);
+      }
+      this.active.timer = 140;
+      this.active.objective = 'Hijack the getaway Wolverine GT on State Street!';
+      this.active.targetPos = { x: gt.x, z: gt.z };
+    } else if (def.id === 'arboretum_street_race') {
+      const racer = this.vehicleMgr.spawnVehicle('wolverine_gt', 240, -18, Math.PI, {
+        isParked: true,
+        isMissionVehicle: true,
+        maxHp: 260,
+      });
+      this.active.spawnedVehicles.push(racer);
+      const rival = this.vehicleMgr.spawnVehicle('buckeye_car', 240, -45, Math.PI, {
+        isMissionTarget: false,
+        maxHp: 180,
+        speed: 32,
+      });
+      rival.aiFlee = true;
+      this.active.spawnedVehicles.push(rival);
+      this.active.checkpoints = [
+        { x: 240, z: -120, label: 'Observatory & E Huron' },
+        { x: 240, z: -220, label: 'Glen & Fuller Rd' },
+        { x: 120, z: -220, label: 'Fuller & E Medical Center' },
+        { x: 120, z: -30,  label: 'North Univ & East Univ' },
+        { x: 240, z: 145,  label: 'Observatory & Washtenaw' },
+        { x: 240, z: 240,  label: 'Arb Hill St Finish' },
+      ];
+      this.active.cpIdx = 0;
+      this.active.timer = 120;
+      this.active.progress = 0;
+      this.active.objective = 'Get in a car and hit Checkpoint 1: Observatory & E Huron!';
+      this.active.targetPos = this.active.checkpoints[0];
     }
   }
 
@@ -481,6 +565,94 @@ export class MissionManager {
             this.completeMission(player);
             return;
           }
+        }
+      }
+    }
+
+    // Mission 6: North Campus Midnight Drop
+    else if (m.def.id === 'north_campus_delivery') {
+      if (m.van.destroyed) {
+        this.failMission('The Midnight Delivery Van was destroyed!');
+        return;
+      }
+      if (player.inVehicle !== m.van) {
+        m.objective = 'Get inside the Midnight Delivery Van!';
+        m.targetPos = { x: m.van.x, z: m.van.z };
+        this.objectiveBeacon.visible = false;
+      } else {
+        const curStop = m.stops[m.stopIdx];
+        m.objective = `Deliver late-night order to ${curStop.label} (${m.stopIdx + 1}/${m.stops.length})!`;
+        m.targetPos = curStop;
+        m.progress = (m.stopIdx / m.stops.length) * 100;
+        this.objectiveBeacon.visible = true;
+        this.objectiveBeacon.position.set(curStop.x, 0, curStop.z);
+
+        if (Math.hypot(player.x - curStop.x, player.z - curStop.z) < 8.5) {
+          this.audio.playCash();
+          this.cb.onToast(`Delivered at ${curStop.label}!`);
+          m.stopIdx++;
+          if (m.stopIdx >= m.stops.length) {
+            this.completeMission(player);
+            return;
+          }
+        }
+      }
+    }
+
+    // Mission 7: State Street Getaway
+    else if (m.def.id === 'state_street_getaway') {
+      if (m.gt.destroyed) {
+        this.failMission('The getaway Wolverine GT was destroyed!');
+        return;
+      }
+      if (m.stage === 0) {
+        m.targetPos = { x: m.gt.x, z: m.gt.z };
+        this.objectiveBeacon.visible = true;
+        this.objectiveBeacon.position.set(m.gt.x, 0, m.gt.z);
+        if (player.inVehicle === m.gt) {
+          m.stage = 1;
+          this.policeMgr.setWantedLevel(player, 3, 'STATE STREET GETAWAY — 3 STARS');
+          this.cb.onToast('Lose the heat or respray at Maize \'n\' Spray!');
+        }
+      } else if (m.stage === 1) {
+        if (player.inVehicle !== m.gt) {
+          m.objective = 'Get back inside the getaway Wolverine GT!';
+          m.targetPos = { x: m.gt.x, z: m.gt.z };
+        } else if (player.wantedLevel > 0) {
+          m.objective = "Shake AAPD pursuit or visit Maize 'n' Spray (Main & Hoover)!";
+          m.targetPos = { x: MAIZE_N_SPRAY.x, z: MAIZE_N_SPRAY.z };
+        } else {
+          m.stage = 2;
+        }
+      } else if (m.stage === 2) {
+        const drop = { x: 0, z: 410 };
+        m.objective = 'Deliver the clean GT to State St & Stadium Blvd!';
+        m.targetPos = drop;
+        this.objectiveBeacon.visible = true;
+        this.objectiveBeacon.position.set(drop.x, 0, drop.z);
+        if (player.inVehicle === m.gt && Math.hypot(player.x - drop.x, player.z - drop.z) < 8.5) {
+          this.completeMission(player);
+          return;
+        }
+      }
+    }
+
+    // Mission 8: Arboretum Street Race
+    else if (m.def.id === 'arboretum_street_race') {
+      const cp = m.checkpoints[m.cpIdx];
+      m.targetPos = cp;
+      m.progress = (m.cpIdx / m.checkpoints.length) * 100;
+      m.objective = `Checkpoint ${m.cpIdx + 1}/${m.checkpoints.length}: ${cp.label}`;
+      this.objectiveBeacon.visible = true;
+      this.objectiveBeacon.position.set(cp.x, 0, cp.z);
+
+      if (Math.hypot(player.x - cp.x, player.z - cp.z) < 10.0) {
+        this.audio.playCash();
+        this.cb.onToast(`Checkpoint ${m.cpIdx + 1}/${m.checkpoints.length}: ${cp.label}`);
+        m.cpIdx++;
+        if (m.cpIdx >= m.checkpoints.length) {
+          this.completeMission(player);
+          return;
         }
       }
     }
