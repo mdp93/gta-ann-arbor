@@ -2,46 +2,74 @@
 
 const hz = (midi) => 440 * Math.pow(2, (midi - 69) / 12);
 
-// Classic public-domain University of Michigan fight songs (8th-note grid, 0 = rest).
-// "The Victors" chorus (Louis Elbel, 1898) in F major
-const VICTORS_LEAD = [
-  // Hail! to the vic-tors va-liant,
-  72, 0, 72, 0, 69, 70, 72, 74,
-  72, 0, 65, 0, 65, 0, 0, 0,
-  // Hail! to the con-quering he-roes,
-  70, 0, 70, 0, 67, 69, 70, 72,
-  70, 0, 64, 0, 64, 0, 0, 0,
-  // Hail! Hail! to Mi-chi-gan,
-  74, 0, 0, 74, 72, 0, 70, 69,
-  67, 0, 65, 0, 69, 0, 72, 0,
-  // the lea-ders and best!
-  77, 0, 76, 0, 74, 0, 72, 0,
-  77, 0, 0, 0, 0, 0, 0, 0,
+// Classic public-domain University of Michigan fight songs.
+// "The Victors" TRIO chorus (Louis Elbel, 1898) transcribed from the Bentley PDF (page 3) in Ab major.
+// Format: [midiNote, durationInBeats] (0 = rest).
+const VICTORS_MELODY = [
+  // First half: Hail to the victors valiant! Hail to the conq'ring heroes!
+  [72, 4],                    // Hail! (C5)
+  [68, 2], [70, 2],           // to the (Ab4, Bb4)
+  [72, 2], [75, 2],           // vic-tors (C5, Eb5)
+  [73, 2], [72, 2],           // val-iant! (Db5, C5)
+  [77, 4],                    // Hail! (F5)
+  [75, 2], [73, 2],           // to the (Eb5, Db5)
+  [72, 2], [70, 2],           // con-q'ring (C5, Bb4)
+  [68, 2], [70, 2],           // he-roes! (Ab4, Bb4)
+  // Hail! Hail! to Michigan, the leaders and best!
+  [75, 4],                    // Hail! (Eb5)
+  [77, 3], [75, 1],           // Hail! (F5 -> Eb5)
+  [73, 2], [72, 2],           // to Mich- (Db5, C5)
+  [70, 2], [68, 2],           // i-gan, (Bb4, Ab4)
+  [65, 2], [70, 2],           // the lead- (F4, Bb4)
+  [73, 2], [72, 2],           // ers and (Db5, C5)
+  [75, 6], [0, 2],            // best! (Eb5)
+
+  // Second half: Hail to the victors valiant! ... champions of the West!
+  [72, 4],                    // Hail! (C5)
+  [68, 2], [70, 2],           // to the (Ab4, Bb4)
+  [72, 2], [75, 2],           // vic-tors (C5, Eb5)
+  [73, 2], [72, 2],           // val-iant! (Db5, C5)
+  [77, 4],                    // Hail! (F5)
+  [75, 2], [73, 2],           // to the (Eb5, Db5)
+  [72, 2], [70, 2],           // con-q'ring (C5, Bb4)
+  [68, 2], [70, 2],           // he-roes! (Ab4, Bb4)
+  [75, 4],                    // Hail! (Eb5)
+  [77, 3], [75, 1],           // Hail! (F5 -> Eb5)
+  [73, 2], [72, 2],           // to Mich- (Db5, C5)
+  [70, 2], [68, 2],           // i-gan, (Bb4, Ab4)
+  [65, 2], [70, 2],           // the cham- (F4, Bb4)
+  [72, 2], [70, 2],           // pions of the (C5, Bb4)
+  [68, 6], [0, 2],            // West! (Ab4)
 ];
-const VICTORS_BASS = [
-  // F - F - C - C - Bb - C - F - F
-  53, 0, 60, 0, 53, 0, 60, 0,
-  53, 0, 60, 0, 53, 0, 57, 0,
-  48, 0, 55, 0, 48, 0, 55, 0,
-  48, 0, 55, 0, 48, 0, 52, 0,
-  58, 0, 53, 0, 58, 0, 53, 0,
-  48, 0, 53, 0, 55, 0, 48, 0,
-  53, 0, 55, 0, 57, 0, 48, 0,
-  53, 0, 48, 0, 53, 0, 0, 0,
+const VICTORS_BASS_NOTES = [
+  // Walking march bass in Ab major (2 beats per note)
+  [56, 2], [51, 2], [56, 2], [51, 2],
+  [56, 2], [51, 2], [56, 2], [51, 2],
+  [56, 2], [51, 2], [56, 2], [51, 2],
+  [56, 2], [51, 2], [56, 2], [51, 2],
+  [58, 2], [53, 2], [58, 2], [53, 2],
+  [51, 2], [56, 2], [51, 2], [56, 2],
+  [53, 2], [58, 2], [51, 2], [56, 2],
+  [51, 2], [51, 2], [51, 2], [0, 2],
+
+  [56, 2], [51, 2], [56, 2], [51, 2],
+  [56, 2], [51, 2], [56, 2], [51, 2],
+  [56, 2], [51, 2], [56, 2], [51, 2],
+  [56, 2], [51, 2], [56, 2], [51, 2],
+  [58, 2], [53, 2], [58, 2], [53, 2],
+  [51, 2], [56, 2], [51, 2], [56, 2],
+  [53, 2], [51, 2], [56, 2], [51, 2],
+  [56, 2], [51, 2], [56, 2], [0, 2],
 ];
 
-// "Varsity" chorus (Earl V. Moore, 1911) in F major
+// "Varsity" chorus (Earl V. Moore, 1911) in F major (8th-note grid, 0 = rest).
 const VARSITY_LEAD = [
-  // Var-si-ty! Down the field!
   65, 69, 72, 0, 72, 0, 74, 0,
   72, 0, 69, 0, 65, 0, 0, 0,
-  // Ne-ver yield! Raise high our shield!
   67, 70, 74, 0, 74, 0, 76, 0,
   74, 0, 72, 0, 70, 0, 0, 0,
-  // March on to vic-to-ry for
   77, 0, 76, 0, 74, 0, 72, 0,
   70, 0, 69, 0, 67, 0, 65, 0,
-  // Mi-chi-gan, and the Maize and Blue!
   67, 0, 69, 0, 70, 0, 72, 0,
   77, 0, 0, 0, 0, 0, 0, 0,
 ];
@@ -56,11 +84,24 @@ const VARSITY_BASS = [
   53, 0, 48, 0, 53, 0, 0, 0,
 ];
 
+function expandNotesToSteps(noteList) {
+  const out = [];
+  for (const [midi, beats] of noteList) {
+    out.push({ midi, durBeats: beats });
+    for (let i = 1; i < beats; i++) out.push(null);
+  }
+  return out;
+}
+
+const VICTORS_LEAD = expandNotesToSteps(VICTORS_MELODY);
+const VICTORS_BASS = expandNotesToSteps(VICTORS_BASS_NOTES);
+
 const RADIO_STATIONS = [
   {
     name: '8-BIT MAIZE & BLUE FM — THE VICTORS',
-    tempo: 138,
+    tempo: 132,
     chiptune: true,
+    noteTuples: true,
     lead: VICTORS_LEAD,
     bass: VICTORS_BASS,
     wave: 'square',
@@ -207,6 +248,22 @@ export class SoundEngine {
 
   triggerRadioStep(station, step) {
     const now = this.ctx.currentTime;
+    if (station.noteTuples) {
+      const beatSec = 60 / station.tempo / 2;
+      const idx = step % station.lead.length;
+      const leadNote = station.lead[idx];
+      const bassNote = station.bass[idx];
+      if (leadNote && leadNote.midi > 0) {
+        this.tone(hz(leadNote.midi), Math.max(0.14, leadNote.durBeats * beatSec * 0.92), 'square', 0.06, now);
+      }
+      if (bassNote && bassNote.midi > 0) {
+        this.tone(hz(bassNote.midi), Math.max(0.14, bassNote.durBeats * beatSec * 0.85), 'triangle', 0.095, now);
+      }
+      if (step % 2 === 1) {
+        this.noise(0.03, 0.022, 3200);
+      }
+      return;
+    }
     if (station.chiptune) {
       const idx = step % station.lead.length;
       const leadMidi = station.lead[idx];
