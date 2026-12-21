@@ -1,6 +1,70 @@
-// Zero-dependency procedural WebAudio engine: vehicle RPM rumble, police sirens, crashes, and 3 A2 Radio stations!
+// Zero-dependency procedural WebAudio engine: vehicle RPM rumble, police sirens, crashes, and A2 Radio stations!
+
+const hz = (midi) => 440 * Math.pow(2, (midi - 69) / 12);
+
+// Classic public-domain University of Michigan fight songs (8th-note grid, 0 = rest).
+// "The Victors" chorus (Louis Elbel, 1898) in F major
+const VICTORS_LEAD = [
+  // Hail! to the vic-tors va-liant,
+  72, 0, 72, 0, 69, 70, 72, 74,
+  72, 0, 65, 0, 65, 0, 0, 0,
+  // Hail! to the con-quering he-roes,
+  70, 0, 70, 0, 67, 69, 70, 72,
+  70, 0, 64, 0, 64, 0, 0, 0,
+  // Hail! Hail! to Mi-chi-gan,
+  74, 0, 0, 74, 72, 0, 70, 69,
+  67, 0, 65, 0, 69, 0, 72, 0,
+  // the lea-ders and best!
+  77, 0, 76, 0, 74, 0, 72, 0,
+  77, 0, 0, 0, 0, 0, 0, 0,
+];
+const VICTORS_BASS = [
+  // F - F - C - C - Bb - C - F - F
+  53, 0, 60, 0, 53, 0, 60, 0,
+  53, 0, 60, 0, 53, 0, 57, 0,
+  48, 0, 55, 0, 48, 0, 55, 0,
+  48, 0, 55, 0, 48, 0, 52, 0,
+  58, 0, 53, 0, 58, 0, 53, 0,
+  48, 0, 53, 0, 55, 0, 48, 0,
+  53, 0, 55, 0, 57, 0, 48, 0,
+  53, 0, 48, 0, 53, 0, 0, 0,
+];
+
+// "Varsity" chorus (Earl V. Moore, 1911) in F major
+const VARSITY_LEAD = [
+  // Var-si-ty! Down the field!
+  65, 69, 72, 0, 72, 0, 74, 0,
+  72, 0, 69, 0, 65, 0, 0, 0,
+  // Ne-ver yield! Raise high our shield!
+  67, 70, 74, 0, 74, 0, 76, 0,
+  74, 0, 72, 0, 70, 0, 0, 0,
+  // March on to vic-to-ry for
+  77, 0, 76, 0, 74, 0, 72, 0,
+  70, 0, 69, 0, 67, 0, 65, 0,
+  // Mi-chi-gan, and the Maize and Blue!
+  67, 0, 69, 0, 70, 0, 72, 0,
+  77, 0, 0, 0, 0, 0, 0, 0,
+];
+const VARSITY_BASS = [
+  53, 0, 57, 0, 53, 0, 60, 0,
+  53, 0, 57, 0, 53, 0, 48, 0,
+  48, 0, 52, 0, 55, 0, 48, 0,
+  55, 0, 52, 0, 48, 0, 52, 0,
+  53, 0, 57, 0, 58, 0, 53, 0,
+  48, 0, 55, 0, 48, 0, 53, 0,
+  55, 0, 48, 0, 55, 0, 48, 0,
+  53, 0, 48, 0, 53, 0, 0, 0,
+];
 
 const RADIO_STATIONS = [
+  {
+    name: '8-BIT MAIZE & BLUE FM — VICTORS & VARSITY',
+    tempo: 138,
+    chiptune: true,
+    lead: [...VICTORS_LEAD, ...VARSITY_LEAD],
+    bass: [...VICTORS_BASS, ...VARSITY_BASS],
+    wave: 'square',
+  },
   {
     name: 'WCBN 88.3 FM — STUDENT UNDERGROUND SYNTH',
     tempo: 122,
@@ -135,6 +199,24 @@ export class SoundEngine {
 
   triggerRadioStep(station, step) {
     const now = this.ctx.currentTime;
+    if (station.chiptune) {
+      const idx = step % station.lead.length;
+      const leadMidi = station.lead[idx];
+      const bassMidi = station.bass[idx];
+      // Square wave 8-bit melody lead
+      if (leadMidi > 0) {
+        this.tone(hz(leadMidi), 0.16, 'square', 0.055, now);
+      }
+      // Triangle wave chiptune bassline
+      if (bassMidi > 0) {
+        this.tone(hz(bassMidi), 0.18, 'triangle', 0.095, now);
+      }
+      // Crisp 8-bit percussion tick on off-beats
+      if (step % 2 === 1) {
+        this.noise(0.03, 0.025, 3200);
+      }
+      return;
+    }
     // Bassline on even steps
     if (step % 2 === 0) {
       const bFreq = station.bass[Math.floor(step / 4) % station.bass.length];
