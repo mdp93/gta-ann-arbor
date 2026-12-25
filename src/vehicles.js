@@ -1005,6 +1005,8 @@ export class VehicleManager {
       persistent: Boolean(opts.persistent || opts.isMissionVehicle || opts.isMissionTarget),
       isAmbientTraffic: Boolean(opts.isAmbientTraffic),
       aiStuckTimer: 0,
+      aiYieldTimer: 0,
+      aiTurn: null,
       aiFromNode: opts.aiFromNode || null,
       aiToNode: opts.aiToNode || null,
       sirenPhase: Math.random() * 6.28,
@@ -1080,29 +1082,53 @@ export class VehicleManager {
     return 'student_car';
   }
 
-  computeRoadLaneSpawn(fromId, toId, t, type, laneChoice) {
+  // Shared single-source-of-truth right-hand lane offset matching src/streetscape.js markings
+  // (ROAD_WIDTH = 16m, canvas W = 512px -> 32px/m, center x = 256px):
+  // - '2lane'    : double yellow (±0.22m), fog line (±7.28m) -> center 3.50m (arrow 3.28m)
+  // - 'bike_ave' : car lane (0.22..5.44m) -> 2.85m; green bike lane (5.44..7.40m) -> 6.60m
+  // - '4lane'    : inner (0.22..3.67m) -> 2.15m; outer (3.67..7.28m) -> 5.45m
+  getTrafficLaneOffset(laneStyle, typeId, laneChoice) {
+    if (laneStyle === 'bike_ave') {
+      if (typeId === 'bicycle') return 6.6;
+      if (typeId === 'scooter') return 6.45;
+      return 2.85;
+    }
+    if (laneStyle === '4lane') {
+      if (typeId === 'bicycle') return 6.65;
+      if (typeId === 'blue_bus' || typeId === 'snowplow' || laneChoice === 'outer') return 5.45;
+      return 2.15;
+    }
+    if (typeId === 'bicycle') return 6.2;
+    return 3.5;
+  }
+
+  // Right-hand lane normal for directed segment (dx, dz) in Three.js (+X East, +Z South, +Y Up):
+  // forward × up = (fx, 0, fz) × (0, 1, 0) = (-fz, 0, fx).
+  // Verified: N(0,-1)->E(+1,0), S(0,+1)->W(-1,0), E(+1,0)->S(0,+1), W(-1,0)->N(0,-1).
+  getSegmentGeometry(fromId, toId) {
     const na = NODES[fromId];
     const nb = NODES[toId];
     if (!na || !nb) return null;
-    const edgeInfo = (ADJACENCY[fromId] || []).find((e) => e.to === toId);
-    const laneStyle = edgeInfo?.road?.laneStyle || '2lane';
-
-    let laneOffset = 3.4;
-    if (laneStyle === 'bike_ave') {
-      laneOffset = type === 'bicycle' ? 6.9 : type === 'scooter' ? 6.4 : 3.2;
-    } else if (laneStyle === '4lane') {
-      laneOffset = type === 'blue_bus' || laneChoice === 'outer' ? 5.4 : type === 'bicycle' ? 6.6 : 2.3;
-    }
-
     const dx = nb.x - na.x;
     const dz = nb.z - na.z;
     const len = Math.hypot(dx, dz) || 1;
-    const rx = -dz / len;
-    const rz = dx / len;
+    const fx = dx / len;
+    const fz = dz / len;
+    const rx = -fz;
+    const rz = fx;
+    const edgeInfo = (ADJACENCY[fromId] || []).find((e) => e.to === toId);
+    const laneStyle = edgeInfo?.road?.laneStyle || '2lane';
+    return { na, nb, dx, dz, len, fx, fz, rx, rz, laneStyle };
+  }
+
+  computeRoadLaneSpawn(fromId, toId, t, type, laneChoice) {
+    const seg = this.getSegmentGeometry(fromId, toId);
+    if (!seg) return null;
+    const laneOffset = this.getTrafficLaneOffset(seg.laneStyle, type, laneChoice);
     return {
-      x: na.x + dx * t + rx * laneOffset,
-      z: na.z + dz * t + rz * laneOffset,
-      heading: Math.atan2(dx, dz),
+      x: seg.na.x + seg.dx * t + seg.rx * laneOffset,
+      z: seg.na.z + seg.dz * t + seg.rz * laneOffset,
+      heading: Math.atan2(seg.dx, seg.dz),
     };
   }
 
@@ -1230,11 +1256,12 @@ export class VehicleManager {
         const rev = Math.random() < 0.5;
         const fromId = rev ? road.b : road.a;
         const toId = rev ? road.a : road.b;
-        const t = 0.2 + Math.random() * 0.6;
-        const na = NODES[fromId];
-        const nb = NODES[toId];
-        const sx = na.x + (nb.x - na.x) * t;
-        const sz = na.z + (nb.z - na.z) * t;
+        const seg = this.getSegmentGeometry(fromId, toId);
+        if (!seg || seg.len < 36) continue;
+        const minT = Math.min(0.45, Math.max(0.2, 16 / seg.len));
+        const t = minT + Math.random() * (1 - 2 * minT);
+        const sx = seg.na.x + seg.dx * t;
+        const sz = seg.na.z + seg.dz * t;
         if (Math.hypot(sx - playerState.x, sz - playerState.z) < 72) continue;
 
         if (this.spawnAmbientTrafficVehicle(fromId, toId, t, activeCount + k)) {
@@ -1436,44 +1463,97 @@ export class VehicleManager {
       }
     }
 
-    // Vehicle-to-vehicle collisions
+    // Vehicle-to-vehicle collisions using 2D Oriented Bounding Box (OBB / SAT)
+    // so wide vehicles (e.g., Blue Buses) pass cleanly in adjacent/opposite lanes
+    // without violent sideways bouncing, while real impacts resolve accurately!
     for (let i = 0; i < this.vehicles.length; i++) {
       const a = this.vehicles[i];
+      const aFx = Math.sin(a.heading);
+      const aFz = Math.cos(a.heading);
+      const aRx = -aFz;
+      const aRz = aFx;
+      const aHalfW = a.spec.width * 0.5 + 0.04;
+      const aHalfL = a.spec.length * 0.5 + 0.04;
+      const aBroad = Math.hypot(aHalfW, aHalfL);
+
       for (let j = i + 1; j < this.vehicles.length; j++) {
         const b = this.vehicles[j];
         if (Math.abs(a.y - b.y) > 2.4) continue;
         const dx = b.x - a.x;
         const dz = b.z - a.z;
-        const minDist = (a.spec.width + b.spec.width) * 0.46 + (a.spec.length + b.spec.length) * 0.22;
-        const dist = Math.hypot(dx, dz);
-        if (dist > 0.001 && dist < minDist) {
-          const nx = dx / dist;
-          const nz = dz / dist;
-          const overlap = minDist - dist;
+        const bHalfW = b.spec.width * 0.5 + 0.04;
+        const bHalfL = b.spec.length * 0.5 + 0.04;
+        const bBroad = Math.hypot(bHalfW, bHalfL);
+        if (dx * dx + dz * dz > (aBroad + bBroad) * (aBroad + bBroad)) continue;
+
+        const bFx = Math.sin(b.heading);
+        const bFz = Math.cos(b.heading);
+        const bRx = -bFz;
+        const bRz = bFx;
+
+        let minOverlap = Infinity;
+        let sepNx = 0;
+        let sepNz = 0;
+        let separated = false;
+
+        // Test 4 SAT axes: A forward, A right, B forward, B right
+        const axes = [
+          [aFx, aFz],
+          [aRx, aRz],
+          [bFx, bFz],
+          [bRx, bRz],
+        ];
+        for (let k = 0; k < 4; k++) {
+          const ax = axes[k][0];
+          const az = axes[k][1];
+          const distProj = dx * ax + dz * az;
+          const rA = Math.abs(ax * aFx + az * aFz) * aHalfL + Math.abs(ax * aRx + az * aRz) * aHalfW;
+          const rB = Math.abs(ax * bFx + az * bFz) * bHalfL + Math.abs(ax * bRx + az * bRz) * bHalfW;
+          const overlap = (rA + rB) - Math.abs(distProj);
+          if (overlap <= 0) {
+            separated = true;
+            break;
+          }
+          if (overlap < minOverlap) {
+            minOverlap = overlap;
+            const sign = distProj >= 0 ? 1 : -1;
+            sepNx = ax * sign;
+            sepNz = az * sign;
+          }
+        }
+
+        if (!separated && minOverlap > 0.001) {
           const totalMass = a.spec.mass + b.spec.mass;
-          const pushA = (b.spec.mass / totalMass) * overlap;
-          const pushB = (a.spec.mass / totalMass) * overlap;
+          const pushA = (b.spec.mass / totalMass) * minOverlap;
+          const pushB = (a.spec.mass / totalMass) * minOverlap;
 
-          a.x -= nx * pushA;
-          a.z -= nz * pushA;
-          b.x += nx * pushB;
-          b.z += nz * pushB;
+          a.x -= sepNx * pushA;
+          a.z -= sepNz * pushA;
+          b.x += sepNx * pushB;
+          b.z += sepNz * pushB;
 
-          const relSpeed = Math.abs(a.speed - b.speed);
-          if (relSpeed > 14) {
-            const impact = (relSpeed - 12) * 0.45;
+          // Compute closing velocity along collision normal
+          const vAx = aFx * a.speed;
+          const vAz = aFz * a.speed;
+          const vBx = bFx * b.speed;
+          const vBz = bFz * b.speed;
+          const closingSpeed = Math.max(0, (vAx - vBx) * sepNx + (vAz - vBz) * sepNz);
+          if (closingSpeed > 12) {
+            const impact = (closingSpeed - 10) * 0.45;
             this.damageVehicle(a, impact * (b.spec.mass / a.spec.mass) * 0.45, b.isPlayerControlled, onCrime);
             this.damageVehicle(b, impact * (a.spec.mass / b.spec.mass) * 0.45, a.isPlayerControlled, onCrime);
             if (a.isPlayerControlled || b.isPlayerControlled) {
-              this.audio.playCrash(Math.min(1, relSpeed / 55));
+              this.audio.playCrash(Math.min(1, closingSpeed / 55));
               this.emitSmoke((a.x + b.x) / 2, 0.9, (a.z + b.z) / 2, 0xfef08a, 0.7, 0.3);
-              if ((a.isPolice || b.isPolice) && relSpeed > 34 && onCrime) {
+              if ((a.isPolice || b.isPolice) && closingSpeed > 30 && onCrime) {
                 onCrime(1.0, 'RAMMED AAPD PATROL!', { isAgainstPolice: true, isRammingCop: true, maxStars: 2 });
               }
             }
           }
-          a.speed *= 0.84;
-          b.speed *= 0.84;
+          // Only damp speed meaningfully when the impact is head-on/rear-end, not a light mirror graze
+          const damp = closingSpeed > 4 ? 0.84 : 0.96;
+          a.speed *= damp;
+          b.speed *= damp;
           a.mesh.position.set(a.x, a.y, a.z);
           b.mesh.position.set(b.x, b.y, b.z);
         }
@@ -1699,144 +1779,368 @@ export class VehicleManager {
     v.mesh.rotation.y = v.heading;
   }
 
+  // Choose next outgoing node at an intersection, avoiding U-turns unless dead-ending
+  // and balancing load across outgoing blocks to prevent bunching.
+  pickNextTrafficNode(v, fromId, prevId) {
+    const allEdges = ADJACENCY[fromId] || [];
+    if (!allEdges.length) return null;
+    const options = allEdges.filter((e) => e.to !== prevId);
+    const pool = options.length ? options : allEdges;
+    let bestPool = pool;
+    if (pool.length > 1) {
+      let minLoad = Infinity;
+      const loads = pool.map((edge) => {
+        let count = 0;
+        for (const ov of this.vehicles) {
+          if (ov !== v && ov.aiFromNode === fromId && ov.aiToNode === edge.to) count++;
+        }
+        if (count < minLoad) minLoad = count;
+        return count;
+      });
+      const leastBusy = pool.filter((_, idx) => loads[idx] <= minLoad + 1);
+      if (leastBusy.length) bestPool = leastBusy;
+    }
+    return bestPool[Math.floor(Math.random() * bestPool.length)].to;
+  }
+
+  // Build a smooth quadratic Bezier turn arc from the incoming right-hand lane centerline
+  // to the outgoing right-hand lane centerline, staying cleanly inside the intersection box.
+  buildIntersectionTurnArc(v, prevId, nodeId, nextId) {
+    const inSeg = this.getSegmentGeometry(prevId, nodeId);
+    const outSeg = this.getSegmentGeometry(nodeId, nextId);
+    if (!inSeg || !outSeg) return null;
+
+    const node = NODES[nodeId];
+    const inOff = this.getTrafficLaneOffset(inSeg.laneStyle, v.typeId, v.laneChoice);
+    const outOff = this.getTrafficLaneOffset(outSeg.laneStyle, v.typeId, v.laneChoice);
+
+    const turnDot = Math.max(-1, Math.min(1, inSeg.fx * outSeg.fx + inSeg.fz * outSeg.fz));
+    const turnAngle = Math.acos(turnDot); // 0 = straight, PI/2 = 90 deg, PI = U-turn
+
+    // Stop/entry margin outside the intersection asphalt box (half road width = 8.0m)
+    const entryMargin = Math.min(inSeg.len * 0.35, turnAngle > 0.35 ? 10.5 : 8.5);
+    const exitMargin = Math.min(outSeg.len * 0.35, turnAngle > 0.35 ? 10.5 : 8.5);
+
+    const p0x = node.x - inSeg.fx * entryMargin + inSeg.rx * inOff;
+    const p0z = node.z - inSeg.fz * entryMargin + inSeg.rz * inOff;
+    const p2x = node.x + outSeg.fx * exitMargin + outSeg.rx * outOff;
+    const p2z = node.z + outSeg.fz * exitMargin + outSeg.rz * outOff;
+
+    let p1x = (p0x + p2x) * 0.5;
+    let p1z = (p0z + p2z) * 0.5;
+
+    // For turns (not straight or U-turn), intersect the two lane centerlines for the ideal
+    // tangent control point, then softly clamp toward the node so tight corners never clip curbs.
+    if (turnAngle > 0.2 && turnAngle < Math.PI - 0.35) {
+      const denom = inSeg.fx * outSeg.fz - inSeg.fz * outSeg.fx;
+      if (Math.abs(denom) > 0.08) {
+        const diffX = p2x - p0x;
+        const diffZ = p2z - p0z;
+        const s = (diffX * outSeg.fz - diffZ * outSeg.fx) / denom;
+        const ix = p0x + inSeg.fx * s;
+        const iz = p0z + inSeg.fz * s;
+        const dNode = Math.hypot(ix - node.x, iz - node.z);
+        if (dNode <= 7.8) {
+          p1x = ix;
+          p1z = iz;
+        } else {
+          // Pull control point slightly inside the asphalt box to avoid sidewalk/oncoming clipping
+          const scale = 7.8 / dNode;
+          p1x = node.x + (ix - node.x) * scale;
+          p1z = node.z + (iz - node.z) * scale;
+        }
+      }
+    }
+
+    // Approximate polyline arc length for uniform parameter progression
+    let arcLen = 0;
+    let prevX = p0x;
+    let prevZ = p0z;
+    for (let s = 1; s <= 8; s++) {
+      const u = s / 8;
+      const omt = 1 - u;
+      const px = omt * omt * p0x + 2 * omt * u * p1x + u * u * p2x;
+      const pz = omt * omt * p0z + 2 * omt * u * p1z + u * u * p2z;
+      arcLen += Math.hypot(px - prevX, pz - prevZ);
+      prevX = px;
+      prevZ = pz;
+    }
+
+    return {
+      fromNode: nodeId,
+      toNode: nextId,
+      p0x, p0z,
+      p1x, p1z,
+      p2x, p2z,
+      outFx: outSeg.fx,
+      outFz: outSeg.fz,
+      arcLen: Math.max(4, arcLen),
+      turnAngle,
+      u: 0,
+    };
+  }
+
+  evalQuadBezier(turn, u) {
+    const c = Math.max(0, Math.min(1, u));
+    const omt = 1 - c;
+    return {
+      x: omt * omt * turn.p0x + 2 * omt * c * turn.p1x + c * c * turn.p2x,
+      z: omt * omt * turn.p0z + 2 * omt * c * turn.p1z + c * c * turn.p2z,
+    };
+  }
+
   updateTrafficAi(v, dt, playerState) {
-    if (!v.aiToNode || !NODES[v.aiToNode]) {
+    if (!v.aiFromNode || !NODES[v.aiFromNode] || !v.aiToNode || !NODES[v.aiToNode]) {
       const near = findNearestNode(v.x, v.z);
       const edges = ADJACENCY[near] || [];
       if (!edges.length) return;
-      v.aiFromNode = near;
-      v.aiToNode = edges[0].to;
-    }
-
-    const from = NODES[v.aiFromNode] || { x: v.x, z: v.z };
-    const to = NODES[v.aiToNode];
-    const edgeInfo = (ADJACENCY[v.aiFromNode] || []).find((e) => e.to === v.aiToNode);
-    const laneStyle = edgeInfo?.road?.laneStyle || '2lane';
-
-    let laneOffset = 3.4;
-    if (laneStyle === 'bike_ave') {
-      // Keep cars cleanly inside travel lane; campus scooters ride inside the painted green bike lane!
-      laneOffset = v.typeId === 'scooter' ? 6.6 : 3.2;
-    } else if (laneStyle === '4lane') {
-      laneOffset = v.typeId === 'blue_bus' || v.laneChoice === 'outer' ? 5.5 : 2.3;
-    }
-
-    const rdx = to.x - from.x;
-    const rdz = to.z - from.z;
-    const rLen = Math.hypot(rdx, rdz) || 1;
-    const rx = -rdz / rLen;
-    const rz = rdx / rLen;
-
-    const tx = to.x + rx * laneOffset;
-    const tz = to.z + rz * laneOffset;
-    const dx = tx - v.x;
-    const dz = tz - v.z;
-    const dist = Math.hypot(dx, dz);
-
-    if (dist < 7.5) {
-      const prev = v.aiFromNode;
-      v.aiFromNode = v.aiToNode;
-      const options = ADJACENCY[v.aiFromNode].filter((e) => e.to !== prev);
-      const pool = options.length ? options : ADJACENCY[v.aiFromNode];
-      // Anti-bunching: prefer outgoing blocks that have fewer AI cars already queued on them!
-      let bestPool = pool;
-      if (pool.length > 1) {
-        let minLoad = Infinity;
-        const loads = pool.map((edge) => {
-          let count = 0;
-          for (const ov of this.vehicles) {
-            if (ov !== v && ov.aiFromNode === v.aiFromNode && ov.aiToNode === edge.to) count++;
-          }
-          if (count < minLoad) minLoad = count;
-          return count;
-        });
-        const leastBusy = pool.filter((_, idx) => loads[idx] <= minLoad + 1);
-        if (leastBusy.length) bestPool = leastBusy;
+      // Prefer an outgoing edge roughly aligned with current vehicle heading
+      const vfx = Math.sin(v.heading);
+      const vfz = Math.cos(v.heading);
+      let bestEdge = edges[0];
+      let bestDot = -Infinity;
+      for (const e of edges) {
+        const nb = NODES[e.to];
+        const na = NODES[near];
+        const ex = nb.x - na.x;
+        const ez = nb.z - na.z;
+        const el = Math.hypot(ex, ez) || 1;
+        const d = (ex * vfx + ez * vfz) / el;
+        if (d > bestDot) {
+          bestDot = d;
+          bestEdge = e;
+        }
       }
-      v.aiToNode = bestPool[Math.floor(Math.random() * bestPool.length)].to;
+      v.aiFromNode = near;
+      v.aiToNode = bestEdge.to;
+      v.aiTurn = null;
     }
 
+    const cruiseSpd = v.spec.maxSpeed * 0.44;
+    let targetSpd = cruiseSpd;
+    let aimX = v.x + Math.sin(v.heading) * 10;
+    let aimZ = v.z + Math.cos(v.heading) * 10;
+
+    if (v.aiTurn) {
+      const turn = v.aiTurn;
+      // Advance parameter u proportionally to actual speed along the arc
+      turn.u += (Math.max(0, v.speed) * dt) / turn.arcLen;
+
+      // Slow smoothly for sharp corners (90° turns ~ 11–14 m/s, gentle bends faster, straight full speed)
+      if (turn.turnAngle > 0.25) {
+        const cornerFactor = Math.max(0.42, 1 - (turn.turnAngle / Math.PI) * 0.95);
+        const cornerCap = Math.max(9.5, Math.min(cruiseSpd, cruiseSpd * cornerFactor));
+        if (turn.u < 0.85) targetSpd = Math.min(targetSpd, cornerCap);
+      }
+
+      if (turn.u >= 1.0) {
+        // Complete turn cleanly onto the outgoing right-hand lane segment
+        v.aiFromNode = turn.fromNode;
+        v.aiToNode = turn.toNode;
+        v.aiTurn = null;
+      } else {
+        const lookDu = Math.min(0.45, Math.max(0.18, 6.0 / turn.arcLen));
+        const uLook = turn.u + lookDu;
+        if (uLook <= 1.0) {
+          const pt = this.evalQuadBezier(turn, uLook);
+          aimX = pt.x;
+          aimZ = pt.z;
+        } else {
+          // Extend smoothly along the outgoing lane tangent past p2
+          const extra = (uLook - 1.0) * turn.arcLen;
+          aimX = turn.p2x + turn.outFx * extra;
+          aimZ = turn.p2z + turn.outFz * extra;
+        }
+      }
+    }
+
+    if (!v.aiTurn) {
+      const seg = this.getSegmentGeometry(v.aiFromNode, v.aiToNode);
+      if (!seg) return;
+      const laneOffset = this.getTrafficLaneOffset(seg.laneStyle, v.typeId, v.laneChoice);
+
+      // Longitudinal progress along current segment (meters from aiFromNode)
+      const relX = v.x - seg.na.x;
+      const relZ = v.z - seg.na.z;
+      const sAlong = relX * seg.fx + relZ * seg.fz;
+      const distToEnd = seg.len - sAlong;
+
+      // Enter smooth Bezier turn arc right at intersection approach margin
+      const turnEntryDist = Math.min(seg.len * 0.35, 10.5);
+      if (distToEnd <= turnEntryDist) {
+        const nextTo = this.pickNextTrafficNode(v, v.aiToNode, v.aiFromNode);
+        if (nextTo) {
+          const arc = this.buildIntersectionTurnArc(v, v.aiFromNode, v.aiToNode, nextTo);
+          if (arc) {
+            v.aiTurn = arc;
+            // Pre-slow if approaching a sharp turn
+            if (arc.turnAngle > 0.25) {
+              const cornerFactor = Math.max(0.42, 1 - (arc.turnAngle / Math.PI) * 0.95);
+              targetSpd = Math.min(targetSpd, Math.max(9.5, cruiseSpd * cornerFactor));
+            }
+            const pt = this.evalQuadBezier(arc, 0.25);
+            aimX = pt.x;
+            aimZ = pt.z;
+          } else {
+            v.aiFromNode = v.aiToNode;
+            v.aiToNode = nextTo;
+          }
+        }
+      } else {
+        // Pure-pursuit lookahead strictly along the right-hand lane centerline
+        const lookahead = Math.max(8.5, Math.min(18.0, 7.0 + Math.abs(v.speed) * 0.35));
+        const sTarget = Math.min(seg.len - 2.0, Math.max(0, sAlong + lookahead));
+        aimX = seg.na.x + seg.fx * sTarget + seg.rx * laneOffset;
+        aimZ = seg.na.z + seg.fz * sTarget + seg.rz * laneOffset;
+        // Gently ease speed in the final 16m before an intersection
+        if (distToEnd < turnEntryDist + 12) {
+          targetSpd = Math.min(targetSpd, Math.max(13.5, cruiseSpd * 0.78));
+        }
+      }
+    }
+
+    const dx = aimX - v.x;
+    const dz = aimZ - v.z;
     const desiredHeading = Math.atan2(dx, dz);
     let diff = desiredHeading - v.heading;
     while (diff > Math.PI) diff -= Math.PI * 2;
     while (diff < -Math.PI) diff += Math.PI * 2;
-    const turnDelta = Math.max(-v.spec.turnRate * dt, Math.min(v.spec.turnRate * dt, diff * 3.4 * dt));
-    v.heading += turnDelta;
-    v.steerSmooth = Math.max(-1, Math.min(1, diff * 1.4));
 
-    let targetSpd = v.spec.maxSpeed * 0.44;
+    // Rate-limit steering input so front wheels and chassis never snap or fishtail
+    const targetSteer = Math.max(-1, Math.min(1, diff * 1.45));
+    const maxSteerStep = 6.5 * dt;
+    v.steerSmooth += Math.max(-maxSteerStep, Math.min(maxSteerStep, targetSteer - v.steerSmooth));
+
+    // Speed-coupled angular velocity clamp: stationary cars cannot spin in place,
+    // turning cars track corners smoothly without spinning sideways.
+    const absSpd = Math.abs(v.speed);
+    const lowSpeedRamp = Math.min(1, absSpd / 5.5);
+    const maxAngVel = v.spec.turnRate * (0.2 + 0.8 * lowSpeedRamp);
+    const rawTurn = diff * 3.2 * (0.25 + 0.75 * lowSpeedRamp);
+    const turnDelta = Math.max(-maxAngVel * dt, Math.min(maxAngVel * dt, rawTurn * dt));
+    v.heading += turnDelta;
+
     const fx = Math.sin(v.heading);
     const fz = Math.cos(v.heading);
 
+    // Check player blocking directly ahead
     const pdx = playerState.x - v.x;
     const pdz = playerState.z - v.z;
     const pDist = Math.hypot(pdx, pdz);
-    const playerBlockingAhead = pDist < 12.5 && (pdx * fx + pdz * fz) > pDist * 0.72;
+    const pFwd = pdx * fx + pdz * fz;
+    const pLat = Math.abs(-pdx * fz + pdz * fx);
+    const playerBlockingAhead = pFwd > 0.5 && pFwd < (v.spec.length * 0.5 + 9.0) && pLat < (v.spec.width * 0.5 + 1.4) && pDist < 14.0;
     if (playerBlockingAhead) {
       targetSpd = 0;
     }
 
+    let yieldingToCross = false;
+    const yieldCapExceeded = (v.aiYieldTimer || 0) > 2.2;
+
     for (const other of this.vehicles) {
       if (other === v || other.destroyed) continue;
-      // Never permanently stop behind curb-parked vehicles unless directly in our 1.7m bumper path!
       const odx = other.x - v.x;
       const odz = other.z - v.z;
       const fwd = odx * fx + odz * fz;
-      if (fwd <= 1.2 || fwd >= 14.0) continue;
-      const lat = Math.abs(-odx * fz + odz * fx);
+      if (fwd <= 0.5 || fwd >= 22.0) continue;
 
+      const lat = Math.abs(-odx * fz + odz * fx);
+      const halfLengths = (v.spec.length + other.spec.length) * 0.5;
+      const gap = fwd - halfLengths;
+      const latClearance = (v.spec.width + other.spec.width) * 0.5 + 0.35;
+
+      // Parked vehicles: ignore unless truly blocking our lane width
       if (other.isParked || !other.hasDriver) {
-        if (lat < 1.65 && fwd < 6.8 && !other.isPlayerControlled) {
-          targetSpd = Math.min(targetSpd, 6);
-        } else if (other.isPlayerControlled && lat < 2.2 && fwd < 11.5) {
+        if (other.isPlayerControlled && lat < latClearance && gap < 9.0) {
           targetSpd = 0;
           break;
+        }
+        if (lat < Math.min(1.65, (v.spec.width + other.spec.width) * 0.42) && gap < 4.5 && !other.isPlayerControlled) {
+          targetSpd = Math.min(targetSpd, 5.5);
         }
         continue;
       }
 
-      if (lat > 2.35) continue; // adjacent or opposite lane — keep flowing smoothly!
-
       const headingAlign = Math.cos(v.heading - other.heading);
-      if (headingAlign > 0.25) {
-        // Same-lane car following: match lead vehicle speed smoothly, stop cleanly at close gap
-        if (fwd < 6.8) {
-          targetSpd = 0;
-          break;
+
+      // Ignore opposite-lane passing traffic completely when lateral gap is safe
+      if (headingAlign < -0.55) continue;
+
+      if (headingAlign > 0.45) {
+        // Same-lane car following: tight width check so bike-lane riders never trigger phantom braking
+        if (lat > latClearance) continue;
+        if (gap < 15.0) {
+          if (gap < 2.8) {
+            targetSpd = 0;
+            break;
+          }
+          // Smooth proportional speed matching + gap buffer
+          const followFactor = Math.max(0, Math.min(1, (gap - 2.8) / 12.2));
+          const safeSpd = other.speed * 0.92 + cruiseSpd * followFactor * 0.55;
+          targetSpd = Math.min(targetSpd, Math.max(0, safeSpd));
         }
-        targetSpd = Math.min(targetSpd, Math.max(4, other.speed * 0.9));
-      } else if (headingAlign > -0.45 && fwd < 9.5) {
-        // Cross-traffic at 4-way intersection: deterministic UID tie-breaker prevents mutual deadlock!
-        if (v.uid < other.uid) {
-          targetSpd = 0;
-          break;
+      } else if (!yieldCapExceeded && (!v.aiTurn || v.aiTurn.u < 0.25)) {
+        // Cross-traffic yield at intersection approach (never stop mid-turn!)
+        if (gap < 5.5 && lat < (v.spec.width + other.spec.width) * 0.5 + 1.6) {
+          // Deterministic UID tie-breaker prevents mutual deadlock
+          if (v.uid < other.uid && other.speed > 1.0) {
+            targetSpd = 0;
+            yieldingToCross = true;
+            break;
+          }
         }
       }
     }
 
-    // Stuck-traffic watchdog: if blocked > 3.8s (not by the player), route onto a clear outgoing lane
-    if (!playerBlockingAhead && Math.abs(v.speed) < 1.5) {
+    if (yieldingToCross) {
+      v.aiYieldTimer = (v.aiYieldTimer || 0) + dt;
+    } else {
+      v.aiYieldTimer = Math.max(0, (v.aiYieldTimer || 0) - dt * 1.5);
+    }
+
+    // Stuck-traffic watchdog: if blocked > 2.8s (not by the player), re-acquire best forward edge smoothly
+    if (!playerBlockingAhead && Math.abs(v.speed) < 1.2) {
       v.aiStuckTimer = (v.aiStuckTimer || 0) + dt;
-      if (v.aiStuckTimer > 3.8) {
+      if (v.aiStuckTimer > 2.8) {
         v.aiStuckTimer = 0;
+        v.aiYieldTimer = 0;
+        v.aiTurn = null;
         const near = findNearestNode(v.x, v.z);
         const edges = ADJACENCY[near] || [];
         if (edges.length) {
+          let bestEdge = edges[0];
+          let bestDot = -Infinity;
+          for (const e of edges) {
+            const nb = NODES[e.to];
+            const na = NODES[near];
+            const ex = nb.x - na.x;
+            const ez = nb.z - na.z;
+            const el = Math.hypot(ex, ez) || 1;
+            const d = (ex * fx + ez * fz) / el;
+            if (d > bestDot) {
+              bestDot = d;
+              bestEdge = e;
+            }
+          }
           v.aiFromNode = near;
-          v.aiToNode = edges[Math.floor(Math.random() * edges.length)].to;
-          v.heading = Math.atan2(NODES[v.aiToNode].x - v.x, NODES[v.aiToNode].z - v.z);
-          v.speed = 12;
+          v.aiToNode = bestEdge.to;
+          // Give gentle forward nudge without snapping heading sideways
+          v.speed = Math.max(v.speed, 6);
         }
       }
     } else {
       v.aiStuckTimer = 0;
     }
 
+    // Smooth acceleration & braking
     if (v.speed < targetSpd) {
-      v.speed = Math.min(targetSpd, v.speed + v.spec.accel * 0.55 * dt);
+      const accelRate = v.spec.accel * 0.52;
+      v.speed = Math.min(targetSpd, v.speed + accelRate * dt);
     } else {
-      if (v.speed - targetSpd > 2) v.isBraking = true;
-      v.speed = Math.max(targetSpd, v.speed - v.spec.brake * 0.8 * dt);
+      const speedErr = v.speed - targetSpd;
+      if (speedErr > 1.8) v.isBraking = true;
+      const brakeRate = targetSpd === 0 && speedErr > 6 ? v.spec.brake * 0.85 : v.spec.brake * 0.55;
+      v.speed = Math.max(targetSpd, v.speed - brakeRate * dt);
     }
 
     this.integrateVehicleMotion(v, dt, false, null);
