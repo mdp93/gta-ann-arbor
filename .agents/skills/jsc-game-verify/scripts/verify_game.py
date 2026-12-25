@@ -91,6 +91,7 @@ MODULES = [
     'collectibles.js',
     'shopsAndSafehouses.js',
     'sideHustles.js',
+    'touchControls.js',
     'minimap.js',
 ]
 

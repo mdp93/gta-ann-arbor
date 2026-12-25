@@ -12,6 +12,7 @@ import { MissionManager, MISSION_DEFS } from './missions.js';
 import { CollectiblesManager } from './collectibles.js';
 import { ShopsAndSafehousesManager, CUSTOM_PAINTS } from './shopsAndSafehouses.js';
 import { SideHustleManager } from './sideHustles.js';
+import { TouchControls } from './touchControls.js';
 import { SoundEngine } from './audio.js';
 
 // --- DOM Elements ---
@@ -861,6 +862,48 @@ window.addEventListener('blur', () => {
   input.lookLeft = input.lookRight = input.lookBack = false;
 });
 
+const touchControls = new TouchControls({
+  input,
+  actions: {
+    onMap: () => {
+      if (gameStarted) toggleFullMap();
+    },
+    onShop: () => {
+      if (gameStarted && !mapOpen) tryOpenNearbyVenue();
+    },
+    onRadio: () => {
+      if (gameStarted && !mapOpen && !shopOpen && player.inVehicle) {
+        const name = audio.cycleRadioStation();
+        flashTopPill(`📻 ${name}`);
+      }
+    },
+    onCancel: () => {
+      if (!gameStarted || mapOpen || shopOpen) return;
+      if (sideHustleMgr.active) {
+        sideHustleMgr.cancel('SIDE HUSTLE CANCELLED');
+      } else if (missionMgr.active) {
+        missionMgr.failMission('MISSION CANCELLED');
+      }
+    },
+    onCycleWeapon: () => {
+      if (gameStarted && !mapOpen && !shopOpen && !player.inVehicle) {
+        player.cycleWeapon(1);
+      }
+    },
+    onVehicleToggle: () => {
+      if (gameStarted && !mapOpen && !shopOpen && respawnLockTimer <= 0) {
+        input.lookLeft = false;
+        input.lookRight = false;
+        input.lookBack = false;
+        player.tryEnterOrExitVehicle(pedMgr, onCrime);
+        if (player.inVehicle) {
+          flashTopPill(`📻 ${audio.currentStationName}`);
+        }
+      }
+    },
+  },
+});
+
 renderer.domElement.addEventListener('mousedown', (e) => {
   if (!gameStarted || mapOpen) return;
   if (e.button === 0) {
@@ -1365,6 +1408,11 @@ function animate(now) {
 
   updateCamera(dt);
   updateHud(dt, policeStatus);
+  touchControls.sync({
+    visible: gameStarted && !mapOpen && !shopOpen,
+    inVehicle: Boolean(player.inVehicle),
+    hasActiveTask: Boolean(missionMgr.active || sideHustleMgr.active),
+  });
 
   if (player.inVehicle) {
     const v = player.inVehicle;
