@@ -35,28 +35,28 @@ export const WEAPON_SPAWNS = [
   { weaponId: 'launcher', x: 302.0,  z: 45.0,   location: 'The Arb Overlook Gazebo' },
 ];
 
-// 20 Classic GTA III / Vice City Hidden Packages scattered in secret nooks across every Ann Arbor district!
+// 20 Classic GTA III / Vice City Hidden Packages tucked in obscure alleys, courtyards & quiet map edges across Ann Arbor!
 export const HIDDEN_PACKAGE_SPOTS = [
-  { id: 1,  x: -161.0, z: -255.2, hint: 'Amtrak Station West Shelter' },
-  { id: 2,  x: -161.0, z: -75.0,  hint: 'Pretzel Bell / City Hall Alley' },
-  { id: 3,  x: -279.0, z: -53.0,  hint: "Bill's Beer Garden Patio" },
-  { id: 4,  x: -201.5, z: -53.0,  hint: 'First National Art-Deco Entrance' },
-  { id: 5,  x: -161.0, z: 102.0,  hint: 'Shinola & The Ark Back Alley' },
-  { id: 6,  x: -346.5, z: 102.0,  hint: 'Behind Washtenaw Dairy' },
+  { id: 1,  x: -215.0, z: -258.5, hint: 'Behind Argo Canoe Livery West Corner' },
+  { id: 2,  x: -159.0, z: -96.0,  hint: 'Pretzel Bell / Justice Center Back Alley' },
+  { id: 3,  x: -352.0, z: -75.0,  hint: 'West Alley Behind The Earle' },
+  { id: 4,  x: -162.5, z: 15.0,   hint: 'Jolly Pumpkin & AADL Back Alley' },
+  { id: 5,  x: -162.0, z: 86.0,   hint: 'Shinola & The Ark Alley Corner' },
+  { id: 6,  x: -349.5, z: 102.0,  hint: 'Behind Washtenaw Dairy' },
   { id: 7,  x: -35.0,  z: 15.0,   hint: 'Nickels Arcade Glass Galleria' },
   { id: 8,  x: -37.0,  z: -58.0,  hint: 'State & Michigan Theater Passage' },
-  { id: 9,  x: -28.5,  z: 79.5,   hint: "Regents' Plaza Spinning Cube" },
-  { id: 10, x: 14.8,   z: 58.0,   hint: 'Angell Hall Doric Portico' },
-  { id: 11, x: 15.5,   z: 101.0,  hint: 'UMMA Red Orion Sculpture' },
-  { id: 12, x: 43.4,   z: -80.0,  hint: 'Ingalls Mall Fountain & Rackham' },
-  { id: 13, x: -83.5,  z: -179.5, hint: 'Kerrytown Farmers Market Aisle' },
-  { id: 14, x: -5.5,   z: -255.5, hint: 'Gandy Dancer Trackside Platform' },
-  { id: 15, x: 104.5,  z: -168.0, hint: 'Under Michigan Medicine Skybridge' },
-  { id: 16, x: 302.0,  z: -72.0,  hint: 'The Arb Peony Garden Pergola' },
-  { id: 17, x: 328.0,  z: -261.0, hint: 'The Arb Huron River Pier' },
-  { id: 18, x: -135.0, z: 370.5,  hint: 'Big House South Goalpost' },
-  { id: 19, x: 84.0,   z: -430.0, hint: 'Lurie Bell Tower Plaza' },
-  { id: 20, x: 4.0,    z: -507.0, hint: 'Stamps & Taubman Sculpture Yard' },
+  { id: 9,  x: -54.0,  z: 102.0,  hint: 'Michigan Union / West Quad Courtyard' },
+  { id: 10, x: 86.0,   z: 56.0,   hint: 'Behind Randall Lab Alcove' },
+  { id: 11, x: 39.0,   z: 114.0,  hint: 'UMMA / Hatcher Library Narrow Gap' },
+  { id: 12, x: 89.5,   z: -62.0,  hint: 'Rear of Hill Auditorium' },
+  { id: 13, x: -54.0,  z: -158.0, hint: 'Braun Court & Kerrytown Courtyard' },
+  { id: 14, x: -52.0,  z: -258.5, hint: 'Amtrak Tracks West of Gandy Dancer' },
+  { id: 15, x: 203.5,  z: -75.0,  hint: 'Couzens Hall / Nursing Rear Passage' },
+  { id: 16, x: 342.0,  z: -72.0,  hint: 'Deep Nichols Arboretum Trail' },
+  { id: 17, x: 365.0,  z: -259.0, hint: 'East Huron River Bank Edge' },
+  { id: 18, x: -42.0,  z: 357.0,  hint: 'Rear of Crisler Center' },
+  { id: 19, x: 322.0,  z: -522.0, hint: 'Behind NCRC Research Complex' },
+  { id: 20, x: -25.0,  z: -522.0, hint: 'Stamps / Bursley Rear Woods Edge' },
 ];
 
 // Build a detailed floating 3D miniature weapon mesh inside a glowing color-coded GTA pickup halo!
