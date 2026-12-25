@@ -52,10 +52,10 @@ Reference Wikimedia Commons photographs kept in-repo for the legacy `src/photoTe
 ## 3. Mission System
 
 - **File**: `src/missions.js`
-- **Data Structure**: `export const MISSION_DEFS` — array of 5 mission definitions:
+- **Data Structure**: `export const MISSION_DEFS` — array of 10 mission definitions:
   `{ id, shortLabel, title, startX, startZ, reward }`
-  (`zingermans_heist`, `buckeye_sabotage`, `blue_bus_run`, `eecs_extraction`, `big_house_finale`).
-- **Trigger Zones**: `MissionManager.rebuildStartBeacons()` spawns rotating yellow `createBeaconMesh()` cylinders/rings at each uncompleted mission's `(startX, startZ)` (all replayable once all 5 complete). In `MissionManager.update(dt, player)`, free-roam trigger fires when:
+  (`zingermans_heist`, `buckeye_sabotage`, `blue_bus_run`, `eecs_extraction`, `big_house_finale`, `north_campus_delivery`, `state_street_getaway`, `arboretum_street_race`, `michigan_theater_heist`, `buckeye_infiltrators`).
+- **Trigger Zones**: `MissionManager.rebuildStartBeacons()` spawns rotating yellow `createBeaconMesh()` cylinders/rings at each uncompleted mission's `(startX, startZ)` (all replayable once all 10 complete). In `MissionManager.update(dt, player)`, free-roam trigger fires when:
   `Math.hypot(player.x - def.startX, player.z - def.startZ) < 4.6 && (!player.inVehicle || Math.abs(player.inVehicle.speed) < 18)`.
 - **Key Functions / Methods**:
   - `rebuildStartBeacons()` — creates/clears start beacons.

@@ -191,7 +191,7 @@ const policeMgr = new PoliceManager(scene, vehicleMgr, pedMgr, audio, showToast)
 const missionMgr = new MissionManager(scene, vehicleMgr, pedMgr, policeMgr, audio, {
   onToast: showToast,
   onBanner: showBanner,
-});
+}, atmosphere);
 const collectiblesMgr = new CollectiblesManager(scene, audio, {
   onToast: showToast,
   onBanner: showBanner,

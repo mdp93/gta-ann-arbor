@@ -66,6 +66,22 @@ export const MISSION_DEFS = [
     startZ: -30,
     reward: 5000,
   },
+  {
+    id: 'michigan_theater_heist',
+    shortLabel: 'T',
+    title: 'Night Heist at Michigan Theater',
+    startX: -80,
+    startZ: -64,
+    reward: 4800,
+  },
+  {
+    id: 'buckeye_infiltrators',
+    shortLabel: 'I',
+    title: 'Undercover Buckeyes on Campus',
+    startX: 48,
+    startZ: 74,
+    reward: 3800,
+  },
 ];
 
 function createBeaconMesh(color = 0xffcb05, radius = 4.2) {
@@ -95,13 +111,15 @@ function createBeaconMesh(color = 0xffcb05, radius = 4.2) {
 }
 
 export class MissionManager {
-  constructor(scene, vehicleMgr, pedMgr, policeMgr, audio, callbacks) {
+  constructor(scene, vehicleMgr, pedMgr, policeMgr, audio, callbacks, atmosphere = null) {
     this.scene = scene;
     this.vehicleMgr = vehicleMgr;
     this.pedMgr = pedMgr;
     this.policeMgr = policeMgr;
     this.audio = audio;
     this.cb = callbacks; // { onToast, onBanner }
+    this.atmosphere = atmosphere;
+    this._savedAtmo = null;
 
     this.completed = new Set();
     this.active = null; // Current running mission state
@@ -134,7 +152,7 @@ export class MissionManager {
 
     if (this.active) return;
 
-    // If all 5 completed, allow replaying any mission!
+    // If all missions completed, allow replaying any mission!
     const allDone = this.completed.size >= MISSION_DEFS.length;
 
     for (const def of MISSION_DEFS) {
@@ -146,8 +164,17 @@ export class MissionManager {
     }
   }
 
+  _restoreAtmosphere() {
+    if (!this.atmosphere || !this._savedAtmo) return;
+    this.atmosphere.autoCycle = this._savedAtmo.autoCycle;
+    this.atmosphere.dayPhase = this._savedAtmo.dayPhase;
+    this.atmosphere.applyPreset(this._savedAtmo.presetIdx);
+    this._savedAtmo = null;
+  }
+
   cleanupMissionEntities() {
     this.policeMgr.lockWantedMin = 0;
+    this._restoreAtmosphere();
     this.objectiveBeacon.visible = false;
     this.briefcaseMesh.visible = false;
     this.gpsPath = [];
@@ -375,6 +402,70 @@ export class MissionManager {
       this.active.progress = 0;
       this.active.objective = 'Get in a car and hit Checkpoint 1: Observatory & E Huron!';
       this.active.targetPos = this.active.checkpoints[0];
+    } else if (def.id === 'michigan_theater_heist') {
+      // Shift and lock atmosphere to Twilight Neon for heist atmosphere
+      if (this.atmosphere) {
+        this._savedAtmo = {
+          autoCycle: this.atmosphere.autoCycle,
+          dayPhase: this.atmosphere.dayPhase,
+          presetIdx: this.atmosphere.presetIdx,
+        };
+        this.atmosphere.autoCycle = false;
+        this.atmosphere.applyPreset(2); // TWILIGHT NEON
+      }
+      const lootX = -76;
+      const lootZ = -64;
+      this.briefcaseMesh.position.set(lootX, 0.9, lootZ);
+      this.briefcaseMesh.visible = true;
+      this.active.lootPos = { x: lootX, z: lootZ };
+      this.active.dropPos = { x: -120, z: -120 };
+
+      for (const [ox, oz] of [[0, -5], [-4, 4]]) {
+        const g = this.pedMgr.spawnPed(lootX + ox, lootZ + oz, { role: 'rival', missionTag: def.id });
+        this.active.spawnedPeds.push(g);
+      }
+      this.active.timer = 135;
+      this.active.progress = 0;
+      this.active.objective = 'Infiltrate the Michigan Theater side alley and grab the vault reel!';
+      this.active.targetPos = this.active.lootPos;
+    } else if (def.id === 'buckeye_infiltrators') {
+      const hotspots = [
+        { x: 62, z: 96, label: 'Hatcher Steps' },
+        { x: 35, z: 58, label: 'Angell Hall' },
+        { x: 64, z: 16, label: 'North Diag' },
+        { x: 20, z: 108, label: 'South Diag' },
+      ];
+      this.active.suspects = [];
+      for (const spot of hotspots) {
+        const ped = this.pedMgr.spawnPed(spot.x, spot.z, { role: 'student', missionTag: def.id });
+        // Subtle scarlet/gray tell attached to each undercover infiltrator
+        const tell = new THREE.Mesh(
+          new THREE.RingGeometry(0.45, 0.68, 16),
+          new THREE.MeshBasicMaterial({ color: 0xcc0000, side: THREE.DoubleSide })
+        );
+        tell.rotation.x = -Math.PI / 2;
+        tell.position.y = 0.16;
+        ped.mesh.add(tell);
+
+        const cap = new THREE.Mesh(
+          new THREE.BoxGeometry(0.36, 0.14, 0.36),
+          new THREE.MeshBasicMaterial({ color: 0xbb0000 })
+        );
+        cap.position.y = 1.88;
+        ped.mesh.add(cap);
+
+        this.active.spawnedPeds.push(ped);
+        this.active.suspects.push({
+          ped,
+          label: spot.label,
+          spotted: false,
+          neutralized: false,
+        });
+      }
+      this.active.timer = 150;
+      this.active.progress = 0;
+      this.active.objective = 'Search Central Campus & intercept all 4 undercover Buckeyes (0 / 4)!';
+      this.active.targetPos = { x: hotspots[0].x, z: hotspots[0].z };
     }
   }
 
@@ -657,6 +748,78 @@ export class MissionManager {
       }
     }
 
+    // Mission 9: Night Heist at Michigan Theater
+    else if (m.def.id === 'michigan_theater_heist') {
+      if (m.stage === 0) {
+        m.targetPos = m.lootPos;
+        this.objectiveBeacon.visible = true;
+        this.objectiveBeacon.position.set(m.lootPos.x, 0, m.lootPos.z);
+        if (Math.hypot(player.x - m.lootPos.x, player.z - m.lootPos.z) < 4.5) {
+          m.stage = 1;
+          m.progress = 50;
+          this.briefcaseMesh.visible = false;
+          this.policeMgr.setWantedLevel(player, 3, 'MICHIGAN THEATER HEIST — 3 STARS');
+          this.audio.playCash();
+          this.cb.onToast('Vault reel grabbed! Lose the heat & reach the safehouse drop!');
+        }
+      } else if (m.stage === 1) {
+        m.targetPos = m.dropPos;
+        m.objective = 'Escape AAPD pursuit and reach the safehouse drop-off near Huron & Main!';
+        this.objectiveBeacon.visible = true;
+        this.objectiveBeacon.position.set(m.dropPos.x, 0, m.dropPos.z);
+        if (Math.hypot(player.x - m.dropPos.x, player.z - m.dropPos.z) < 7.5) {
+          this.completeMission(player);
+          return;
+        }
+      }
+    }
+
+    // Mission 10: Undercover Buckeyes on Campus
+    else if (m.def.id === 'buckeye_infiltrators') {
+      const remaining = m.suspects.filter((s) => !s.neutralized);
+      for (const s of remaining) {
+        const p = s.ped;
+        const dist = Math.hypot(player.x - p.x, player.z - p.z);
+        if (p.alive === false || p.hp <= 0 || dist < 3.6) {
+          s.neutralized = true;
+          const idx = this.pedMgr.peds.indexOf(p);
+          if (idx !== -1) {
+            this.pedMgr.group.remove(p.mesh);
+            this.pedMgr.peds.splice(idx, 1);
+          }
+          this.audio.playCash();
+          this.cb.onToast(`Intercepted undercover Buckeye near ${s.label}!`);
+          continue;
+        }
+        if (!s.spotted && dist < 16) {
+          s.spotted = true;
+          p.role = 'rival';
+          p.state = 'flee';
+          this.cb.onToast(`Spotted a Buckeye infiltrator near ${s.label}! Stop them!`);
+        }
+      }
+
+      const stillLeft = m.suspects.filter((s) => !s.neutralized);
+      const cleared = m.suspects.length - stillLeft.length;
+      m.progress = (cleared / m.suspects.length) * 100;
+      m.objective = `Intercept all undercover Buckeyes on Campus (${cleared} / ${m.suspects.length})!`;
+
+      if (stillLeft.length === 0) {
+        this.completeMission(player);
+        return;
+      }
+
+      stillLeft.sort(
+        (a, b) =>
+          Math.hypot(a.ped.x - player.x, a.ped.z - player.z) -
+          Math.hypot(b.ped.x - player.x, b.ped.z - player.z)
+      );
+      const nearest = stillLeft[0].ped;
+      m.targetPos = { x: nearest.x, z: nearest.z };
+      this.objectiveBeacon.visible = true;
+      this.objectiveBeacon.position.set(nearest.x, 0, nearest.z);
+    }
+
     // Recompute GPS path along Ann Arbor roads every 0.35s
     this.gpsTimer -= dt;
     if (this.gpsTimer <= 0 && m.targetPos) {
@@ -667,6 +830,17 @@ export class MissionManager {
 
   getMapMarkers() {
     if (this.active) {
+      if (this.active.def.id === 'buckeye_infiltrators' && this.active.suspects) {
+        return this.active.suspects
+          .filter((s) => !s.neutralized)
+          .map((s) => ({
+            x: s.ped.x,
+            z: s.ped.z,
+            color: s.spotted ? '#ef4444' : '#f97316',
+            shortLabel: '!',
+            title: s.spotted ? `Fleeing Buckeye (${s.label})` : `Suspect (${s.label})`,
+          }));
+      }
       if (!this.active.targetPos) return [];
       return [
         {
