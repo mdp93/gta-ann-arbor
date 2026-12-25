@@ -5,7 +5,6 @@ import {
   createPitchedRoofMesh,
   build3DArchitecturalWing,
 } from './architecture3D.js';
-import { getPhotoFacadeMaterial, createPhotoFacadePanel } from './photoTextures.js';
 import { SIDEWALK_HEIGHT } from './worldData.js';
 
 const BUFF_ART_DECO = getMasonryMaterial('#dfd5c2', '#bfb39c', { style: 'brick', repeatX: 3, repeatY: 3 });
@@ -199,7 +198,127 @@ function createMichiganNeonBladeTexture() {
   return tex;
 }
 
-// 0. THE MICHIGAN THEATER (603 E Liberty St — 1928 Maurice Finkel Romanesque/Moorish Movie Palace,
+// Procedural 1928 polychrome blue-emerald-gold glazed terra-cotta diamond tile frieze for Michigan Theater's wings!
+function createPolychromeTileFriezeMaterial() {
+  const W = 512;
+  const H = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+
+  // Cream terra-cotta mortar grout background
+  ctx.fillStyle = '#ddd3bc';
+  ctx.fillRect(0, 0, W, H);
+
+  const step = 64;
+  const colors = ['#2563eb', '#1d4ed8', '#2f855a', '#3b82f6', '#2c7a52'];
+  for (let row = -1; row <= 5; row++) {
+    for (let col = -1; col <= 9; col++) {
+      const cx = col * step + (row % 2 === 0 ? 0 : step * 0.5);
+      const cy = row * (step * 0.5);
+      const half = step * 0.44;
+      const color = colors[Math.abs(row * 3 + col) % colors.length];
+
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - half);
+      ctx.lineTo(cx + half, cy);
+      ctx.lineTo(cx, cy + half);
+      ctx.lineTo(cx - half, cy);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = '#efe7d2';
+      ctx.lineWidth = 4;
+      ctx.stroke();
+
+      // Inner gold/cream glazed accent diamond
+      const inner = half * 0.42;
+      ctx.fillStyle = (row + col) % 2 === 0 ? '#d97706' : '#60a5fa';
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - inner);
+      ctx.lineTo(cx + inner, cy);
+      ctx.lineTo(cx, cy + inner);
+      ctx.lineTo(cx - inner, cy);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.MeshStandardMaterial({
+    map: tex,
+    roughness: 0.24,
+    metalness: 0.16,
+  });
+}
+
+// Procedural backlit vintage cinema movie poster canvas for Michigan Theater's bronze poster cases!
+function createTheaterPosterMaterial(title, subtitle, { bg = '#1e1b4b', accent = '#f59e0b', fg = '#fef3c7' } = {}) {
+  const W = 256;
+  const H = 384;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+
+  const grad = ctx.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0, bg);
+  grad.addColorStop(1, '#090d16');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, H);
+
+  // Art-Deco double border & spotlight sunbeams
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 8;
+  ctx.strokeRect(12, 12, W - 24, H - 24);
+  ctx.lineWidth = 2;
+  ctx.strokeRect(22, 22, W - 44, H - 44);
+
+  // Stylized cinema spotlight / film reel emblem
+  ctx.fillStyle = accent;
+  ctx.beginPath();
+  ctx.arc(W / 2, 146, 56, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = bg;
+  ctx.beginPath();
+  ctx.arc(W / 2, 146, 40, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = fg;
+  ctx.beginPath();
+  ctx.arc(W / 2, 146, 16, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = fg;
+  ctx.font = '900 28px Impact, "Arial Black", sans-serif';
+  ctx.fillText(title, W / 2, 256);
+  ctx.fillStyle = accent;
+  ctx.font = '700 18px -apple-system, BlinkMacSystemFont, sans-serif';
+  ctx.fillText(subtitle, W / 2, 304);
+
+  // Lower crimson ticket-schedule card strip (classic Michigan Theater poster case bottom!)
+  ctx.fillStyle = '#7f1d1d';
+  ctx.fillRect(28, 328, W - 56, 30);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '700 13px -apple-system, BlinkMacSystemFont, sans-serif';
+  ctx.fillText('NOW SHOWING • 7:00 & 9:30 PM', W / 2, 343);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.MeshStandardMaterial({
+    map: tex,
+    emissiveMap: tex,
+    emissive: 0xfff3d6,
+    emissiveIntensity: 0.72,
+    roughness: 0.22,
+  });
+}
+
+// 0. THE MICHIGAN THEATER (603 E Liberty St — Native 3D 1928 Maurice Finkel Romanesque/Moorish Movie Palace,
 //    Polychrome Terra-Cotta Diamond Friezes, Twin Blue Moorish Domes, Recessed Ticket Booth/Lobby,
 //    Lit 3-Sided Marquee & Towering Glowing Neon "MICHIGAN" Blade Sign!)
 export function buildMichiganTheater3D(makeSign, animatedList) {
@@ -210,13 +329,22 @@ export function buildMichiganTheater3D(makeSign, animatedList) {
   const marqueeBronzeMat = new THREE.MeshStandardMaterial({ color: 0x5c3c1e, roughness: 0.34, metalness: 0.68 });
   const blackAwningMat = new THREE.MeshStandardMaterial({ color: 0x151921, roughness: 0.58, metalness: 0.18 });
   const carpetMat = new THREE.MeshStandardMaterial({ color: 0x7f1d1d, roughness: 0.88 });
+  const tileFriezeMat = createPolychromeTileFriezeMaterial();
+
+  const upperWindowGlowMat = new THREE.MeshStandardMaterial({
+    color: 0x162b40,
+    emissive: 0xf7c978,
+    emissiveIntensity: 0.24,
+    roughness: 0.12,
+    metalness: 0.52,
+  });
 
   // 1. Rear & Mid Auditorium Hall + Stage Fly-Loft Penthouse (z = -14 .. +9.8, w = 31.6, h = 19.4)
   const auditoriumHall = build3DArchitecturalWing({
     w: 31.6, d: 23.2, h: 18.8,
     wallMat: THEATER_BUFF_BRICK,
     trimMat: TERRA_CREAM,
-    glassMat: ARCH_MATS.darkGlass,
+    glassMat: upperWindowGlowMat,
     baysX: 6, baysZ: 5, stories: 3,
     groundHeight: 4.8,
     roofType: 'flat_cornice',
@@ -242,9 +370,7 @@ export function buildMichiganTheater3D(makeSign, animatedList) {
   alleyLamp.position.set(-16.1, 3.75, -1.5);
   g.add(stageDoorFrame, stageDoorLeaf, alleyLamp);
 
-  // 2. Liberty Street Front Elevation (+Z = +14.0): Flanking Polychrome Terra-Cotta Romanesque Wings & Retail Storefronts!
-  const theaterFacadeEmissiveMats = [];
-
+  // 2. Liberty Street Front Elevation (+Z = +14.0): Native 3D Flanking Polychrome Terra-Cotta Romanesque Wings & Retail Storefronts!
   for (const sideX of [-1, 1]) {
     const wx = sideX * 11.65; // spans x = ±7.3 .. ±16.0 (width = 8.7m each)
 
@@ -255,32 +381,45 @@ export function buildMichiganTheater3D(makeSign, animatedList) {
     wingUpper.receiveShadow = true;
     g.add(wingUpper);
 
-    // Recessed PBR Photo-Facade Panel showing the 4 Romanesque Windows & Blue-Green-Gold Diamond Glazed Terra-Cotta Frieze!
-    const friezeKey = sideX < 0 ? 'michigan_theater_west_frieze' : 'michigan_theater_east_frieze';
-    const wingPanel = createPhotoFacadePanel(friezeKey, THEATER_BUFF_BRICK, {
-      width: 7.45,
-      height: 8.6,
-      recess: 0.18,
-      trimMat: TERRA_CREAM,
-      frameBorder: 0.22,
-      frameDepth: 0.34,
-      hasSill: true,
-      hasHeader: true,
-    });
-    wingPanel.position.set(wx, 11.2, 13.94);
-    g.add(wingPanel);
-    if (wingPanel.userData.photoMaterial) theaterFacadeEmissiveMats.push(wingPanel.userData.photoMaterial);
+    // Native 3D Polychrome Blue-Emerald-Gold Glazed Terra-Cotta Diamond Tile Frieze Band (y = 12.6..15.9)
+    const tileFrieze = new THREE.Mesh(new THREE.BoxGeometry(7.9, 3.2, 0.22), tileFriezeMat);
+    tileFrieze.position.set(wx, 14.3, 13.86);
+    g.add(tileFrieze);
 
-    // 3D Sculpted Cream Terra-Cotta Semicircular Arch Hoods & Corbel Sill Brackets across the 4-Window Arcade
-    for (const relX of [-2.45, -0.82, 0.82, 2.45]) {
+    // Deep Recessed 4-Bay Romanesque Arcade Glass Core + Sill Ledge + 5 Fluted Corinthian Columns + 4 Terra-Cotta Arches & Roundels!
+    const wingArcadeGlass = new THREE.Mesh(new THREE.BoxGeometry(7.35, 4.9, 0.24), upperWindowGlowMat);
+    wingArcadeGlass.position.set(wx, 9.7, 13.78);
+    const wingSill = new THREE.Mesh(new THREE.BoxGeometry(7.9, 0.34, 0.56), TERRA_CREAM);
+    wingSill.position.set(wx, 7.12, 13.98);
+    g.add(wingArcadeGlass, wingSill);
+
+    for (const relX of [-2.46, -0.82, 0.82, 2.46]) {
       const miniArch = new THREE.Mesh(
-        new THREE.TorusGeometry(0.76, 0.12, 8, 14, Math.PI),
+        new THREE.TorusGeometry(0.78, 0.14, 8, 16, Math.PI),
         TERRA_CREAM
       );
-      miniArch.position.set(wx + relX, 12.15, 13.98);
-      const corbel = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.38, 0.42), TERRA_CREAM);
-      corbel.position.set(wx + relX, 6.55, 14.02);
-      g.add(miniArch, corbel);
+      miniArch.position.set(wx + relX, 11.85, 13.98);
+
+      const roundel = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.14, 12), terracottaMedallionMat);
+      roundel.rotation.x = Math.PI / 2;
+      roundel.position.set(wx + relX, 12.12, 13.92);
+
+      // Horizontal dark-iron window transom bar
+      const transom = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.08, 0.12), ARCH_MATS.darkIron);
+      transom.position.set(wx + relX, 8.65, 13.92);
+
+      const corbel = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.42, 0.44), TERRA_CREAM);
+      corbel.position.set(wx + relX, 6.72, 14.02);
+      g.add(miniArch, roundel, transom, corbel);
+    }
+
+    // 5 Fluted 3D Cream Terra-Cotta Columns separating the 4 Romanesque Arched Windows
+    for (const colRelX of [-3.28, -1.64, 0, 1.64, 3.28]) {
+      const cShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.17, 4.5, 10), TERRA_CREAM);
+      cShaft.position.set(wx + colRelX, 9.55, 13.98);
+      const cCap = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.32, 0.42), TERRA_CREAM);
+      cCap.position.set(wx + colRelX, 11.78, 13.98);
+      g.add(cShaft, cCap);
     }
 
     // 3D Cream Terra-Cotta Dentil Cornice & Parapet Coping at y = 16.4
@@ -322,31 +461,40 @@ export function buildMichiganTheater3D(makeSign, animatedList) {
     );
   }
 
-  // 3. Central Romanesque Temple Pavilion: Twin Banded Turret Piers, Twin Blue Moorish Domes, Triple Terra-Cotta Arches & Rosette Pediment!
-  // Upper Central Pavilion Wall above the Recessed Outer Vestibule (y = 4.6..18.2, x = -6.2..+6.2, z = 9.4..13.95)
+  // 3. Central Romanesque Temple Pavilion: Native 3D Twin Banded Turret Piers, Twin Blue Moorish Domes, Triple Terra-Cotta Arches & Rosette Pediment!
   const centerUpperWall = new THREE.Mesh(new THREE.BoxGeometry(12.4, 13.6, 4.55), THEATER_BUFF_BRICK);
   centerUpperWall.position.set(0, 11.4, 11.68);
   centerUpperWall.castShadow = true;
   centerUpperWall.receiveShadow = true;
   g.add(centerUpperWall);
 
-  // Recessed Central Triple-Arch Photo-Facade Panel (y = 8.5..16.5)
-  const centerTriplePanel = createPhotoFacadePanel('michigan_theater_triple_arch', THEATER_BUFF_BRICK, {
-    width: 10.4,
-    height: 7.8,
-    recess: 0.22,
-    trimMat: TERRA_CREAM,
-    frameBorder: 0.22,
-    frameDepth: 0.36,
-    hasSill: true,
-    hasHeader: false,
-  });
-  centerTriplePanel.position.set(0, 12.4, 13.96);
-  g.add(centerTriplePanel);
-  if (centerTriplePanel.userData.photoMaterial) theaterFacadeEmissiveMats.push(centerTriplePanel.userData.photoMaterial);
+  // Projecting Cream Terra-Cotta Sill Ledge below the Central Triple Romanesque Windows
+  const centerSill = new THREE.Mesh(new THREE.BoxGeometry(10.8, 0.42, 0.65), TERRA_CREAM);
+  centerSill.position.set(0, 8.55, 14.04);
+  g.add(centerSill);
 
-  // 3 Sculpted 3D Cream Terra-Cotta Semicircular Romanesque Arches + 4 Corinthian Columns + 3 Floral Roundels in Front!
+  // 3 Sculpted 3D Cream Terra-Cotta Semicircular Romanesque Arches + Recessed Multi-Pane Glass + 4 Corinthian Columns + 3 Floral Roundels!
   for (const ax of [-3.35, 0, 3.35]) {
+    // Deep recessed reflective & warm-lit upper auditorium window pane
+    const winPane = new THREE.Mesh(new THREE.BoxGeometry(2.75, 5.4, 0.24), upperWindowGlowMat);
+    winPane.position.set(ax, 11.55, 13.86);
+    // Arch tympanum recessed cream backing
+    const tympanum = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.42, 1.42, 0.22, 16, 1, false, 0, Math.PI),
+      TERRA_CREAM
+    );
+    tympanum.rotation.z = Math.PI / 2;
+    tympanum.rotation.y = Math.PI / 2;
+    tympanum.position.set(ax, 14.32, 13.86);
+
+    // 3D Dark-Iron Window Muntin Grid Bars
+    const vMuntin = new THREE.Mesh(new THREE.BoxGeometry(0.08, 5.2, 0.12), ARCH_MATS.darkIron);
+    vMuntin.position.set(ax, 11.55, 13.98);
+    const hMuntin1 = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.09, 0.12), ARCH_MATS.darkIron);
+    hMuntin1.position.set(ax, 10.6, 13.98);
+    const hMuntin2 = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.09, 0.12), ARCH_MATS.darkIron);
+    hMuntin2.position.set(ax, 12.6, 13.98);
+
     const outerArch = new THREE.Mesh(
       new THREE.TorusGeometry(1.62, 0.24, 10, 20, Math.PI),
       TERRA_CREAM
@@ -361,18 +509,19 @@ export function buildMichiganTheater3D(makeSign, animatedList) {
     // Polychrome Terra-Cotta Floral Roundel inside each Arch Tympanum
     const roundel = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.18, 14), terracottaMedallionMat);
     roundel.rotation.x = Math.PI / 2;
-    roundel.position.set(ax, 14.85, 13.92);
+    roundel.position.set(ax, 14.85, 13.96);
     const roundelCenter = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.22, 12), moorishBlueMat);
     roundelCenter.rotation.x = Math.PI / 2;
-    roundelCenter.position.set(ax, 14.85, 13.94);
-    g.add(outerArch, innerArch, roundel, roundelCenter);
+    roundelCenter.position.set(ax, 14.85, 13.98);
+
+    g.add(winPane, tympanum, vMuntin, hMuntin1, hMuntin2, outerArch, innerArch, roundel, roundelCenter);
   }
 
   for (const cx of [-4.98, -1.68, 1.68, 4.98]) {
     const colBase = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.45, 0.68), TERRA_CREAM);
-    colBase.position.set(cx, 8.75, 14.08);
+    colBase.position.set(cx, 8.85, 14.08);
     const colShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.27, 4.85, 12), TERRA_CREAM);
-    colShaft.position.set(cx, 11.4, 14.08);
+    colShaft.position.set(cx, 11.45, 14.08);
     colShaft.castShadow = true;
     const capital = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.58, 0.74), TERRA_CREAM);
     capital.position.set(cx, 14.08, 14.08);
@@ -406,7 +555,7 @@ export function buildMichiganTheater3D(makeSign, animatedList) {
     turretPier.castShadow = true;
     g.add(turretPier);
 
-    // Cream Terra-Cotta Horizontal Stone Bands on the Turret Piers (matching michigan_theater.jpg!)
+    // Cream Terra-Cotta Horizontal Stone Bands on the Turret Piers
     for (const by of [8.2, 13.4, 17.6, 19.8]) {
       const stoneBand = new THREE.Mesh(new THREE.BoxGeometry(2.26, 0.52, 1.96), TERRA_CREAM);
       stoneBand.position.set(tx, by, 13.65);
@@ -435,21 +584,23 @@ export function buildMichiganTheater3D(makeSign, animatedList) {
     g.add(cupolaBase, blueDrum, whiteCollar, cupolaDome, finial);
   }
 
-  // 4. Deep Recessed Outer Lobby Vestibule, Hexagonal Island Ticket Booth, Mahogany Lobby Doors & 6 Illuminated Poster Cases!
-  // Vestibule Red Carpet Floor (y_top = 0.22m, cleanly above y = 0.14m plaza apron!)
+  // 4. Native 3D Deep Recessed Outer Lobby Vestibule, Hexagonal Island Ticket Booth, Mahogany Lobby Doors & 6 Illuminated Poster Cases!
   const vestibuleCarpet = new THREE.Mesh(new THREE.BoxGeometry(10.6, 0.08, 4.1), carpetMat);
   vestibuleCarpet.position.set(0, 0.18, 12.15);
   vestibuleCarpet.receiveShadow = true;
   g.add(vestibuleCarpet);
 
-  // Vestibule Side Limestone Piers (x = ±5.35) & Angled Poster-Gallery Walls
-  const posterMatA = getPhotoFacadeMaterial('michigan_theater_poster_a', ARCH_MATS.warmWindowGlass, {
-    emissiveIntensity: 0.78,
+  // Procedural Vintage Art-Deco Cinema Posters inside the 3D Bronze Illuminated Poster Cases
+  const posterMatA = createTheaterPosterMaterial('BIG HOUSE BLUES', 'ANN ARBOR PREMIERE', {
+    bg: '#172554', accent: '#fbbf24', fg: '#fef3c7',
   });
-  const posterMatB = getPhotoFacadeMaterial('michigan_theater_poster_b', ARCH_MATS.warmWindowGlass, {
-    emissiveIntensity: 0.78,
+  const posterMatB = createTheaterPosterMaterial('BARTON ORGAN', '1928 SILENT FILM GALA', {
+    bg: '#450a0a', accent: '#f59e0b', fg: '#fde68a',
   });
-  const posterMats = [posterMatA, posterMatB];
+  const posterMatC = createTheaterPosterMaterial('A2 FILM FEST', 'MIDNIGHT SCREENINGS', {
+    bg: '#064e3b', accent: '#38bdf8', fg: '#f8fafc',
+  });
+  const posterMats = [posterMatA, posterMatB, posterMatC];
 
   const addPosterCase = (px, py, pz, rotY, pMat) => {
     const boxGroup = new THREE.Group();
@@ -475,30 +626,36 @@ export function buildMichiganTheater3D(makeSign, animatedList) {
     // Street-Facing Illuminated Movie Poster Case on Each Front Pier
     addPosterCase(sx * 5.35, 2.15, 14.26, 0, sx < 0 ? posterMatA : posterMatB);
     // Two Vestibule Side-Wall Illuminated Poster Cases per Side
-    addPosterCase(sx * 4.78, 2.15, 12.95, -sx * (Math.PI / 2), sx < 0 ? posterMatB : posterMatA);
-    addPosterCase(sx * 4.78, 2.15, 11.45, -sx * (Math.PI / 2), sx < 0 ? posterMatA : posterMatB);
+    addPosterCase(sx * 4.78, 2.15, 12.95, -sx * (Math.PI / 2), posterMatC);
+    addPosterCase(sx * 4.78, 2.15, 11.45, -sx * (Math.PI / 2), sx < 0 ? posterMatB : posterMatA);
   }
 
-  // Recessed Back Foyer Wall (z = 10.25): Emissive Photo Backdrop + 3D Mahogany-and-Brass Double Lobby Doors & Transoms!
-  const lobbyPhotoMat = getPhotoFacadeMaterial('michigan_theater_lobby_doors', ARCH_MATS.warmWindowGlass, {
-    targetAspect: 9.4 / 3.9,
+  // Native 3D Recessed Back Foyer Wall (z = 10.25): Warm Interior Lobby Glow + Mahogany Wainscoting + 4 Double Doors & Transoms!
+  const lobbyInteriorGlowMat = new THREE.MeshStandardMaterial({
+    color: 0xffd599,
+    emissive: 0xffa938,
     emissiveIntensity: 0.72,
+    roughness: 0.22,
   });
-  const lobbyBackdrop = new THREE.Mesh(new THREE.PlaneGeometry(9.5, 4.0), lobbyPhotoMat);
-  lobbyBackdrop.position.set(0, 2.25, 10.28);
-  g.add(lobbyBackdrop);
+  const lobbyBackGlow = new THREE.Mesh(new THREE.BoxGeometry(9.6, 3.9, 0.22), lobbyInteriorGlowMat);
+  lobbyBackGlow.position.set(0, 2.25, 10.22);
+  const lobbyWainscot = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.85, 0.34), ARCH_MATS.mahoganyWood);
+  lobbyWainscot.position.set(0, 0.6, 10.28);
+  const lobbyTransomBeam = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.26, 0.36), ARCH_MATS.mahoganyWood);
+  lobbyTransomBeam.position.set(0, 3.05, 10.34);
+  g.add(lobbyBackGlow, lobbyWainscot, lobbyTransomBeam);
 
-  // 3D Mahogany Door Frames & Brass Push-Bars flanking the Island Ticket Booth
+  // 3D Mahogany Door Frames, Brass Push-Bars & Illuminated Transom Mullions flanking the Island Ticket Booth
   for (const dx of [-3.4, -2.15, 2.15, 3.4]) {
-    const stileL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.65, 0.18), ARCH_MATS.mahoganyWood);
-    stileL.position.set(dx - 0.54, 1.55, 10.38);
+    const stileL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 3.85, 0.22), ARCH_MATS.mahoganyWood);
+    stileL.position.set(dx - 0.54, 2.15, 10.38);
     const stileR = stileL.clone();
     stileR.position.x = dx + 0.54;
-    const headerBar = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.22, 0.2), ARCH_MATS.mahoganyWood);
-    headerBar.position.set(dx, 2.92, 10.38);
-    const pushBar = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.07, 0.22), ARCH_MATS.brassGold);
+    const centerBar = new THREE.Mesh(new THREE.BoxGeometry(0.1, 2.75, 0.2), ARCH_MATS.mahoganyWood);
+    centerBar.position.set(dx, 1.6, 10.38);
+    const pushBar = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.08, 0.24), ARCH_MATS.brassGold);
     pushBar.position.set(dx, 1.32, 10.42);
-    g.add(stileL, stileR, headerBar, pushBar);
+    g.add(stileL, stileR, centerBar, pushBar);
   }
 
   // Crimson "1928 • MICHIGAN THEATER • LIVE STAGE" Overhead Vestibule Transom Banner
@@ -655,11 +812,12 @@ export function buildMichiganTheater3D(makeSign, animatedList) {
   crestMedallionGlow.position.set(0, 8.42, 18.22);
   marqueeGroup.add(crestBack, crestRim, crestMedallion, crestMedallionGlow);
 
+  let headerSignMat = null;
   if (makeSign) {
     const headerTex = makeSign('M I C H I G A N', {
       bg: '#0d2e7a', fg: '#ffffff', border: '#fbbf24', width: 512, height: 96, fontSize: 52,
     });
-    const headerSignMat = new THREE.MeshStandardMaterial({
+    headerSignMat = new THREE.MeshStandardMaterial({
       map: headerTex,
       emissiveMap: headerTex,
       emissive: 0xe0f2fe,
@@ -669,7 +827,6 @@ export function buildMichiganTheater3D(makeSign, animatedList) {
     const headerMesh = new THREE.Mesh(new THREE.PlaneGeometry(7.35, 0.88), headerSignMat);
     headerMesh.position.set(0, 7.58, 18.43);
     marqueeGroup.add(headerMesh);
-    theaterFacadeEmissiveMats.push(headerSignMat);
   }
 
   // 6. Iconic Towering Vertical Glowing Neon "M I C H I G A N" Blade Sign (x = -6.55, y = 7.8..22.8, z = 16.4)!
@@ -762,13 +919,11 @@ export function buildMichiganTheater3D(makeSign, animatedList) {
         sideReaderMatL.emissiveIntensity = readerGlow;
         sideReaderMatR.emissiveIntensity = readerGlow;
 
-        lobbyPhotoMat.emissiveIntensity = 0.45 + nf * 0.85;
+        lobbyInteriorGlowMat.emissiveIntensity = 0.45 + nf * 0.92;
+        upperWindowGlowMat.emissiveIntensity = 0.14 + nf * 0.56;
+        if (headerSignMat) headerSignMat.emissiveIntensity = 0.72 + nf * 1.1;
         for (const pm of posterMats) {
-          pm.emissiveIntensity = 0.5 + nf * 0.8;
-        }
-        const upperWinGlow = 0.12 + nf * 0.48;
-        for (const fm of theaterFacadeEmissiveMats) {
-          if (fm.emissiveMap) fm.emissiveIntensity = upperWinGlow;
+          pm.emissiveIntensity = 0.5 + nf * 0.82;
         }
       },
     });

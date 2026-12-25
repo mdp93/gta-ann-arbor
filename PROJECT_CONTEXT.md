@@ -11,9 +11,9 @@ Concise architectural reference for future sessions. Built as a **zero-build nat
 - `src/worldData.js` — Single source of truth for `WORLD_BOUNDS`, Huron River bounds, `NODES`, `ROADS`, `ADJACENCY`, districts, elevation lookup, and `computeGpsPath()`.
 - `src/worldBuilder.js` — Assembles terrain, Huron River Quay barriers, streetscape, landmarks, 10 Unique Stunt Jump ramps, destructible props, `colliders`, and `mapBuildings`.
 - `src/architecture3D.js` — Shared procedural 3D architectural materials (`ARCH_MATS`), masonry texture generator, and recessed-glass/cornice wing builder (`build3DArchitecturalWing`).
-- `src/landmarks3D.js` — Hybrid 3D + photo-facade hero models for core UM landmarks (Michigan Stadium / The Big House, Michigan Union, Angell Hall, Hatcher, Burton Tower, Law Quad, Ross, Hill, Yost, Lurie, Beyster, Duderstadt).
+- `src/landmarks3D.js` — Native 3D hero models for core UM landmarks (Michigan Stadium / The Big House, Michigan Union, Angell Hall, Hatcher, Burton Tower, Law Quad, Ross, Hill, Yost, Lurie, Beyster, Duderstadt).
 - `src/kerrytown3D.js` — Procedural 3D models for Kerrytown Market, Zingerman's Deli, Hands-On Museum, Braun Court, and courtyard details.
-- `src/stateStreet3D.js` — Hybrid 3D + photo-facade models for State Street & Liberty corridor (Michigan Theater with neon blade sign/marquee/ticket booth, State Theatre, Literati, Bivouac, Graffiti Alley, Kelsey, UMMA).
+- `src/stateStreet3D.js` — Native 3D models for State Street & Liberty corridor (Michigan Theater with polychrome diamond tile friezes, neon blade sign, marquee, and ticket booth, plus State Theatre, Literati, Bivouac, Graffiti Alley, Kelsey, UMMA).
 - `src/medicalAndArb3D.js` — Procedural 3D models for Michigan Medicine (UH, Mott, Frankel CVC skybridge, Rogel, Kahn, Power Center), North Quad, enhanced Rackham, and Nichols Arboretum.
 - `src/northCampus3D.js` — Procedural 3D models for Huron Towers, Earl V. Moore Music School & pond, Stamps/Taubman, Bursley, Ford Robotics, G.G. Brown, and NCRC.
 - `src/downtownAndAmtrak3D.js` — Procedural 3D models for Downtown Main/Ashley storefronts, First National, Fleetwood Diner, Bill's Beer Garden, AADL, Amtrak Station + train, Gandy Dancer, and Argo Canoe Livery.

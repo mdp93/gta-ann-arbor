@@ -5,7 +5,7 @@ import {
   createPitchedRoofMesh,
   build3DArchitecturalWing,
 } from './architecture3D.js';
-import { getPhotoFacadeMaterial, createPhotoFacadePanel } from './photoTextures.js';
+import { getPhotoFacadeMaterial } from './photoTextures.js';
 
 let _gltfLoaderPromise = null;
 
@@ -279,16 +279,82 @@ export function buildAngellHall3D(makeSign) {
   return g;
 }
 
-// 3. MICHIGAN UNION — Pond & Pond 1919 Collegiate Gothic Red Brick, Striped Limestone Friezes, Ballroom Tracery Bays, Arched Portal + Oriel & Square Corner Tower!
+// 3. MICHIGAN UNION — Native 3D Pond & Pond 1919 Collegiate Gothic Red Brick, Striped Limestone Friezes,
+//    Pointed-Gothic Ballroom Tracery Windows, Arched Portal + Oriel, Slate Gables/Dormers & Square Corner Tower!
+function buildGothicMullionWindowBay({
+  w = 3.2,
+  h = 3.4,
+  cols = 2,
+  rows = 2,
+  arched = false,
+  glassMat = ARCH_MATS.darkGlass,
+  frameMat = ARCH_MATS.limestoneLight,
+  mullionMat = ARCH_MATS.limestoneLight,
+}) {
+  const win = new THREE.Group();
+
+  // Recessed Reflective / Warm-Lit Glass Backing
+  const glass = new THREE.Mesh(new THREE.BoxGeometry(w - 0.24, h - 0.24, 0.14), glassMat);
+  glass.position.z = -0.18;
+  win.add(glass);
+
+  // Carved White Limestone Jambs, Projecting Sill & Header Lintel
+  for (const sx of [-1, 1]) {
+    const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.24, h + 0.12, 0.34), frameMat);
+    jamb.position.set(sx * (w * 0.5 - 0.06), 0, -0.05);
+    win.add(jamb);
+  }
+  const sill = new THREE.Mesh(new THREE.BoxGeometry(w + 0.34, 0.24, 0.44), frameMat);
+  sill.position.set(0, -h * 0.5 - 0.08, 0.0);
+  const lintel = new THREE.Mesh(new THREE.BoxGeometry(w + 0.26, 0.26, 0.38), frameMat);
+  lintel.position.set(0, h * 0.5 + 0.08, -0.02);
+  win.add(sill, lintel);
+
+  // Vertical Stone Mullions & Horizontal Transoms
+  for (let c = 1; c < cols; c++) {
+    const mx = -w * 0.5 + (c / cols) * w;
+    const vMul = new THREE.Mesh(new THREE.BoxGeometry(0.14, h - 0.12, 0.22), mullionMat);
+    vMul.position.set(mx, 0, -0.1);
+    win.add(vMul);
+  }
+  for (let r = 1; r < rows; r++) {
+    const my = -h * 0.5 + (r / rows) * h;
+    const hBar = new THREE.Mesh(new THREE.BoxGeometry(w - 0.18, 0.1, 0.18), mullionMat);
+    hBar.position.set(0, my, -0.11);
+    win.add(hBar);
+  }
+
+  // Optional Pointed / Tudor Gothic Limestone Arch Hood Molding
+  if (arched) {
+    const arch = new THREE.Mesh(
+      new THREE.TorusGeometry(w * 0.48, 0.14, 8, 16, Math.PI),
+      frameMat
+    );
+    arch.position.set(0, h * 0.5 - 0.15, 0.04);
+    win.add(arch);
+  }
+
+  return win;
+}
+
 export function buildMichiganUnion3D(makeSign, animatedList) {
   const g = new THREE.Group();
+
+  // Dynamic evening window glow material shared across Union Ballroom & Tower leaded windows
+  const unionWindowGlowMat = new THREE.MeshStandardMaterial({
+    color: 0x1a344d,
+    emissive: 0xf5b963,
+    emissiveIntensity: 0.24,
+    roughness: 0.12,
+    metalness: 0.55,
+  });
 
   // (A) Main North-South Collegiate Gothic Spine (x = -2.4, w = 18.8, d = 32.6, h = 17.6)
   const mainHall = build3DArchitecturalWing({
     w: 18.8, d: 32.6, h: 17.6,
     wallMat: UM_RED_BRICK,
     trimMat: ARCH_MATS.limestoneLight,
-    glassMat: ARCH_MATS.darkGlass,
+    glassMat: unionWindowGlowMat,
     mullionMat: ARCH_MATS.limestoneLight,
     baysX: 4, baysZ: 7, stories: 3,
     groundHeight: 3.2,
@@ -329,7 +395,7 @@ export function buildMichiganUnion3D(makeSign, animatedList) {
   ridgeCrest.position.set(-2.4, 23.85, 0);
   g.add(ridgeCrest);
 
-  // (B) South Ballroom / Pendleton Gothic Wing (facing State Street +X and Madison +Z)
+  // (B) South Ballroom / Pendleton Gothic Wing (facing State Street +X and Madison +Z — 100% Native 3D!)
   const ballroomCore = new THREE.Mesh(new THREE.BoxGeometry(8.2, 17.8, 14.6), UM_RED_BRICK);
   ballroomCore.position.set(5.2, 8.9, 9.1);
   ballroomCore.castShadow = true;
@@ -354,35 +420,60 @@ export function buildMichiganUnion3D(makeSign, animatedList) {
   ballroomRoof.position.set(5.2, 17.8, 9.1);
   g.add(ballroomRoof);
 
-  const unionEmissiveMats = [];
+  // Helper to build a Native 3D Michigan Union Ballroom Gothic Bay (Basement Trio + Tripartite 1F + Double-Height Pointed-Gothic Tracery 2F + Top Pair!)
+  const addNativeBallroomBay = (bx, bz, rotY) => {
+    const bay = new THREE.Group();
+    bay.position.set(bx, 0, bz);
+    bay.rotation.y = rotY;
+
+    // Ground-level basement window trio set into the limestone plinth
+    const baseWin = buildGothicMullionWindowBay({
+      w: 3.1, h: 1.35, cols: 3, rows: 1, glassMat: ARCH_MATS.darkGlass,
+    });
+    baseWin.position.set(0, 1.65, 0.22);
+    bay.add(baseWin);
+
+    // 1st-Floor Tripartite Multi-Pane Leaded Window
+    const firstWin = buildGothicMullionWindowBay({
+      w: 3.7, h: 2.9, cols: 3, rows: 2, glassMat: unionWindowGlowMat,
+    });
+    firstWin.position.set(0, 5.2, 0.08);
+    bay.add(firstWin);
+
+    // 2nd/3rd-Floor Monumental Double-Height Pointed-Gothic Tracery Ballroom Window!
+    const grandWin = buildGothicMullionWindowBay({
+      w: 3.9, h: 5.5, cols: 3, rows: 3, arched: true, glassMat: unionWindowGlowMat,
+    });
+    grandWin.position.set(0, 10.65, 0.08);
+    bay.add(grandWin);
+
+    // Pointed Gothic Center Tracery Chevron inside the Grand Ballroom Arch
+    for (const s of [-1, 1]) {
+      const traceryRib = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.45, 0.2), ARCH_MATS.limestoneLight);
+      traceryRib.position.set(s * 0.42, 12.95, 0.02);
+      traceryRib.rotation.z = s * 0.56;
+      bay.add(traceryRib);
+    }
+
+    // 4th-Floor Paired Dormer-Attic Windows + Carved Corbel Brackets below Sill
+    for (const wx of [-1.05, 1.05]) {
+      const atticWin = buildGothicMullionWindowBay({
+        w: 1.55, h: 2.1, cols: 2, rows: 2, glassMat: unionWindowGlowMat,
+      });
+      atticWin.position.set(wx, 16.05, 0.08);
+      bay.add(atticWin);
+    }
+    for (let cx = -1.65; cx <= 1.65; cx += 0.82) {
+      const corb = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.46, 0.34), ARCH_MATS.limestoneLight);
+      corb.position.set(cx, 14.72, 0.14);
+      bay.add(corb);
+    }
+
+    g.add(bay);
+  };
 
   for (const bz of [5.45, 12.65]) {
-    // Recessed High-Res Photo-Facade Ballroom Panel (pointed-Gothic stone-tracery Ballroom window + leaded casements!)
-    const bayPanel = createPhotoFacadePanel('michigan_union_ballroom_bay', UM_RED_BRICK, {
-      width: 5.9,
-      height: 14.1,
-      recess: 0.2,
-      trimMat: ARCH_MATS.limestoneLight,
-      frameBorder: 0.24,
-      frameDepth: 0.38,
-      hasSill: true,
-      hasHeader: true,
-    });
-    bayPanel.position.set(9.35, 10.35, bz);
-    bayPanel.rotation.y = Math.PI / 2;
-    g.add(bayPanel);
-    if (bayPanel.userData.photoMaterial) unionEmissiveMats.push(bayPanel.userData.photoMaterial);
-
-    // 3D Pointed-Gothic Limestone Arch Hood Molding & Tracery Mullion over the Ballroom Window for Crisp Street-Level Parallax!
-    const archHood = new THREE.Mesh(
-      new THREE.TorusGeometry(1.75, 0.15, 8, 16, Math.PI),
-      ARCH_MATS.limestoneLight
-    );
-    archHood.rotation.y = Math.PI / 2;
-    archHood.position.set(9.42, 11.6, bz);
-    const centerMullion = new THREE.Mesh(new THREE.BoxGeometry(0.18, 4.8, 0.14), ARCH_MATS.limestoneLight);
-    centerMullion.position.set(9.34, 9.8, bz);
-    g.add(archHood, centerMullion);
+    addNativeBallroomBay(9.32, bz, Math.PI / 2);
 
     // Triangular Collegiate Gothic Dormer Gable Crown above each Ballroom Bay
     const dormerGable = createPitchedRoofMesh(4.4, 1.3, 1.75, UM_RED_BRICK, true);
@@ -405,62 +496,36 @@ export function buildMichiganUnion3D(makeSign, animatedList) {
   downspout.position.set(9.88, 8.8, 9.05);
   g.add(downspout);
 
-  // South Madison Elevation Recessed Ballroom Photo Panel (+Z face)
-  const southElevationPanel = createPhotoFacadePanel('michigan_union_ballroom_bay', UM_RED_BRICK, {
-    width: 6.2,
-    height: 13.8,
-    recess: 0.2,
-    trimMat: ARCH_MATS.limestoneLight,
-    frameBorder: 0.24,
-    frameDepth: 0.36,
-  });
-  southElevationPanel.position.set(5.2, 10.2, 16.42);
-  g.add(southElevationPanel);
-  if (southElevationPanel.userData.photoMaterial) unionEmissiveMats.push(southElevationPanel.userData.photoMaterial);
+  // South Madison Elevation (+Z face) Native 3D Ballroom Gothic Window Bay
+  addNativeBallroomBay(5.2, 16.42, 0);
 
-  // (C) North Regents' Plaza Wing + Projecting 2-Story North Limestone Bay-Window Oriel (z = -12.3)
-  const northWingBox = new THREE.Mesh(new THREE.BoxGeometry(8.2, 17.2, 8.8), UM_RED_BRICK);
-  northWingBox.position.set(4.6, 8.6, -12.3);
-  northWingBox.castShadow = true;
-  northWingBox.receiveShadow = true;
+  // (C) North Regents' Plaza Wing + Projecting 2-Story North Limestone Bay-Window Oriel (z = -12.3 — 100% Native 3D!)
+  const northWing = build3DArchitecturalWing({
+    w: 8.2, d: 8.8, h: 17.2,
+    wallMat: UM_RED_BRICK,
+    trimMat: ARCH_MATS.limestoneLight,
+    glassMat: unionWindowGlowMat,
+    mullionMat: ARCH_MATS.limestoneLight,
+    baysX: 2, baysZ: 2, stories: 3,
+    groundHeight: 3.1,
+    roofType: 'gable_ns',
+    roofMat: ARCH_MATS.slateRoof,
+    roofHeight: 3.7,
+    hasDormers: true,
+  });
+  northWing.position.set(4.6, 0, -12.3);
+  g.add(northWing);
+
   const northPlinth = new THREE.Mesh(new THREE.BoxGeometry(8.6, 3.1, 9.2), ARCH_MATS.limestone);
   northPlinth.position.set(4.6, 1.55, -12.3);
-  const northRoof = createPitchedRoofMesh(8.0, 8.6, 3.7, ARCH_MATS.slateRoof, false);
-  northRoof.position.set(4.6, 17.2, -12.3);
-  g.add(northWingBox, northPlinth, northRoof);
+  g.add(northPlinth);
 
-  const northEastPanel = createPhotoFacadePanel('michigan_union_north_wing', UM_RED_BRICK, {
-    width: 7.4,
-    height: 12.6,
-    recess: 0.18,
-    trimMat: ARCH_MATS.limestoneLight,
-    frameBorder: 0.22,
-    frameDepth: 0.34,
-  });
-  northEastPanel.position.set(8.72, 9.9, -12.3);
-  northEastPanel.rotation.y = Math.PI / 2;
-  g.add(northEastPanel);
-  if (northEastPanel.userData.photoMaterial) unionEmissiveMats.push(northEastPanel.userData.photoMaterial);
-
-  // North Elevation (-Z facing Regents' Plaza Cube) Photo Panel + Projecting 2-Story Limestone Bay-Window Oriel!
-  const northRegentsPanel = createPhotoFacadePanel('michigan_union_north_wing', UM_RED_BRICK, {
-    width: 15.2,
-    height: 12.8,
-    recess: 0.2,
-    trimMat: ARCH_MATS.limestoneLight,
-    frameBorder: 0.24,
-    frameDepth: 0.36,
-  });
-  northRegentsPanel.position.set(-1.5, 9.9, -16.38);
-  northRegentsPanel.rotation.y = Math.PI;
-  g.add(northRegentsPanel);
-  if (northRegentsPanel.userData.photoMaterial) unionEmissiveMats.push(northRegentsPanel.userData.photoMaterial);
-
+  // Projecting 2-Story White Limestone Bay-Window Oriel on North Elevation (-Z facing Regents' Plaza Cube)
   const northOriel = build3DArchitecturalWing({
     w: 4.2, d: 2.2, h: 12.8,
     wallMat: ARCH_MATS.limestone,
     trimMat: ARCH_MATS.limestoneLight,
-    glassMat: ARCH_MATS.darkGlass,
+    glassMat: unionWindowGlowMat,
     mullionMat: ARCH_MATS.limestoneLight,
     baysX: 2, baysZ: 1, stories: 2,
     groundHeight: 2.8,
@@ -469,12 +534,12 @@ export function buildMichiganUnion3D(makeSign, animatedList) {
   northOriel.position.set(3.2, 0, -16.9);
   g.add(northOriel);
 
-  // (D) West Courtyard Rear Cross-Gable Wing (x = -11.0, facing West Quad Courtyard -X)
+  // (D) West Courtyard Rear Cross-Gable Wing (x = -11.2, facing West Quad Courtyard -X — 100% Native 3D!)
   const westWing = build3DArchitecturalWing({
     w: 4.2, d: 18.5, h: 16.2,
     wallMat: UM_RED_BRICK,
     trimMat: ARCH_MATS.limestoneLight,
-    glassMat: ARCH_MATS.darkGlass,
+    glassMat: unionWindowGlowMat,
     mullionMat: ARCH_MATS.limestoneLight,
     baysX: 1, baysZ: 4, stories: 3,
     groundHeight: 3.1,
@@ -486,53 +551,51 @@ export function buildMichiganUnion3D(makeSign, animatedList) {
   westWing.position.set(-11.2, 0, -0.5);
   g.add(westWing);
 
-  const westFacadePanel = createPhotoFacadePanel('michigan_union_north_wing', UM_RED_BRICK, {
-    width: 15.6,
-    height: 11.6,
-    recess: 0.18,
-    trimMat: ARCH_MATS.limestoneLight,
-    frameBorder: 0.22,
-    frameDepth: 0.32,
-  });
-  westFacadePanel.position.set(-13.32, 9.4, -0.5);
-  westFacadePanel.rotation.y = -Math.PI / 2;
-  g.add(westFacadePanel);
-  if (westFacadePanel.userData.photoMaterial) unionEmissiveMats.push(westFacadePanel.userData.photoMaterial);
-
-  // (E) Iconic Offset Square Collegiate Gothic Tower (x = 5.4, z = -3.2, w = 10.2, d = 10.0, h = 30.4)
+  // (E) Iconic Offset Square Collegiate Gothic Tower (x = 5.4, z = -3.2, w = 10.2, d = 10.0, h = 30.4 — 100% Native 3D!)
   const towerCore = new THREE.Mesh(new THREE.BoxGeometry(10.0, 30.2, 9.8), UM_RED_BRICK);
   towerCore.position.set(5.4, 15.1, -3.2);
   towerCore.castShadow = true;
   towerCore.receiveShadow = true;
   g.add(towerCore);
 
-  // Horizontal Limestone Belt Courses & Striped Gothic Crown Bands on the Square Tower
-  for (const by of [18.4, 22.8, 26.8, 28.4, 29.5]) {
+  // Horizontal Limestone Belt Courses & Pond & Pond Striped Gothic Crown Bands on the Square Tower
+  for (const by of [18.4, 22.8, 26.8, 28.0, 29.2]) {
     const belt = new THREE.Mesh(new THREE.BoxGeometry(10.35, 0.28, 10.15), ARCH_MATS.limestoneLight);
     belt.position.set(5.4, by, -3.2);
     g.add(belt);
   }
 
-  // Recessed Upper Tower Photo-Facade Panels (checkerboard stone/brick + twin multi-pane mullioned windows) on all 4 faces!
-  const towerFaces = [
-    { x: 10.42, z: -3.2, rotY: Math.PI / 2, w: 6.8 },
-    { x: 0.38,  z: -3.2, rotY: -Math.PI / 2, w: 6.8 },
-    { x: 5.4,   z: 1.72, rotY: 0, w: 6.8 },
-    { x: 5.4,   z: -8.12, rotY: Math.PI, w: 6.8 },
+  // Native 3D Twin Mullioned Casement Windows + Checkerboard Limestone Quoin Strips on All 4 Upper Tower Faces!
+  const towerFaceDirs = [
+    { x: 10.42, z: -3.2, rotY: Math.PI / 2 },
+    { x: 0.38,  z: -3.2, rotY: -Math.PI / 2 },
+    { x: 5.4,   z: 1.72, rotY: 0 },
+    { x: 5.4,   z: -8.12, rotY: Math.PI },
   ];
-  for (const tf of towerFaces) {
-    const crownPanel = createPhotoFacadePanel('michigan_union_tower_crown', UM_RED_BRICK, {
-      width: tf.w,
-      height: 10.2,
-      recess: 0.16,
-      trimMat: ARCH_MATS.limestoneLight,
-      frameBorder: 0.2,
-      frameDepth: 0.3,
-    });
-    crownPanel.position.set(tf.x, 24.0, tf.z);
-    crownPanel.rotation.y = tf.rotY;
-    g.add(crownPanel);
-    if (crownPanel.userData.photoMaterial) unionEmissiveMats.push(crownPanel.userData.photoMaterial);
+  for (const tf of towerFaceDirs) {
+    const face = new THREE.Group();
+    face.position.set(tf.x, 0, tf.z);
+    face.rotation.y = tf.rotY;
+
+    for (const storyY of [20.6, 24.8]) {
+      for (const wx of [-1.75, 1.75]) {
+        const tWin = buildGothicMullionWindowBay({
+          w: 2.35, h: 2.95, cols: 2, rows: 3, glassMat: unionWindowGlowMat,
+        });
+        tWin.position.set(wx, storyY, 0.06);
+        face.add(tWin);
+      }
+    }
+
+    // Pond & Pond Signature Vertical Checkerboard Limestone Quoin Blocks flanking the Tower Windows
+    for (const qx of [-3.35, 0, 3.35]) {
+      for (let qy = 19.2; qy <= 29.4; qy += 1.05) {
+        const quoin = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.16), ARCH_MATS.limestoneLight);
+        quoin.position.set(qx, qy, 0.05);
+        face.add(quoin);
+      }
+    }
+    g.add(face);
   }
 
   // 8 Stepped Collegiate Gothic Corner Buttresses + Notched Limestone Crenellated Battlements!
@@ -560,7 +623,7 @@ export function buildMichiganUnion3D(makeSign, animatedList) {
     g.add(merlon, merlonCap);
   }
 
-  // Rooftop Flagpole & Dimensional UM Navy-and-Maize Block 'M' Flag
+  // Rooftop Flagpole & Dimensional Maize-and-Blue Striped Ann Arbor Pennant Flag
   const flagPole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.13, 7.2, 8), ARCH_MATS.steelMullion);
   flagPole.position.set(5.4, 33.8, -3.2);
   g.add(flagPole);
@@ -570,12 +633,12 @@ export function buildMichiganUnion3D(makeSign, animatedList) {
   const flagNavyMat = new THREE.MeshStandardMaterial({ color: 0x00274c, roughness: 0.52 });
   const flagCloth = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.5, 0.08), flagNavyMat);
   flagCloth.position.x = 1.35;
-  const flagM = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.9, 0.12), ARCH_MATS.brassGold);
-  flagM.position.x = 1.35;
-  flagPivot.add(flagCloth, flagM);
+  const flagStripe = new THREE.Mesh(new THREE.BoxGeometry(2.62, 0.42, 0.1), ARCH_MATS.brassGold);
+  flagStripe.position.x = 1.35;
+  flagPivot.add(flagCloth, flagStripe);
   g.add(flagPivot);
 
-  // (F) Grand Arched Limestone Entrance Portal + Scholar/Athlete Statues + 2-Story Polygonal Limestone Bay Oriel (+X State St)
+  // (F) Grand Arched Limestone Entrance Portal + Scholar/Athlete Statues + Native 3D 2-Story Polygonal Limestone Bay Oriel (+X State St)
   const portalGroup = new THREE.Group();
   portalGroup.position.set(11.35, 0, -3.2);
   g.add(portalGroup);
@@ -634,33 +697,34 @@ export function buildMichiganUnion3D(makeSign, animatedList) {
     portalGroup.add(doorLeafGlass, brassPush);
   }
 
-  // 2-Story 3-Faceted Polygonal White Limestone Bay-Window Oriel rising directly out of the Tower Portal (y = 6.9..18.5)
+  // Native 3D 2-Story 3-Faceted Polygonal White Limestone Bay-Window Oriel rising out of the Tower Portal (y = 6.9..18.5)!
   const orielCenter = new THREE.Mesh(new THREE.BoxGeometry(1.95, 11.6, 3.3), ARCH_MATS.limestoneLight);
   orielCenter.position.set(0.45, 12.7, 0);
   orielCenter.castShadow = true;
   portalGroup.add(orielCenter);
 
-  const orielPhotoPanel = createPhotoFacadePanel('michigan_union_portal_oriel', ARCH_MATS.limestoneLight, {
-    width: 3.05,
-    height: 11.2,
-    recess: 0.1,
-    trimMat: ARCH_MATS.limestoneLight,
-    frameBorder: 0.16,
-    frameDepth: 0.24,
-    hasSill: true,
-    hasHeader: true,
-  });
-  orielPhotoPanel.position.set(1.48, 12.7, 0);
-  orielPhotoPanel.rotation.y = Math.PI / 2;
-  portalGroup.add(orielPhotoPanel);
-  if (orielPhotoPanel.userData.photoMaterial) unionEmissiveMats.push(orielPhotoPanel.userData.photoMaterial);
+  // 3 Stacked Native 3D Mullioned Oriel Window Tiers on the Front (+X) Face of the Limestone Oriel
+  for (const [oy, oh, arched] of [[8.4, 2.25, true], [12.35, 2.9, false], [16.1, 2.85, false]]) {
+    const orielWin = buildGothicMullionWindowBay({
+      w: 2.65, h: oh, cols: 2, rows: 2, arched, glassMat: unionWindowGlowMat,
+    });
+    orielWin.position.set(1.44, oy, 0);
+    orielWin.rotation.y = Math.PI / 2;
+    portalGroup.add(orielWin);
+  }
+  // Carved Limestone Belt Spandrel Moldings between Oriel Stories
+  for (const sy of [10.35, 14.3, 18.2]) {
+    const spandrelBand = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.36, 4.9), ARCH_MATS.limestone);
+    spandrelBand.position.set(0.45, sy, 0);
+    portalGroup.add(spandrelBand);
+  }
 
   // Angled Chamfered Side Facets of the Polygonal Limestone Oriel
   for (const sz of [-1, 1]) {
     const chamferWall = new THREE.Mesh(new THREE.BoxGeometry(1.5, 11.5, 1.35), ARCH_MATS.limestoneLight);
     chamferWall.position.set(0.15, 12.7, sz * 2.05);
     chamferWall.rotation.y = sz * 0.46;
-    const chamferGlass = new THREE.Mesh(new THREE.BoxGeometry(1.56, 8.6, 0.78), ARCH_MATS.darkGlass);
+    const chamferGlass = new THREE.Mesh(new THREE.BoxGeometry(1.56, 8.6, 0.78), unionWindowGlowMat);
     chamferGlass.position.set(0.18, 13.0, sz * 2.05);
     chamferGlass.rotation.y = sz * 0.46;
     portalGroup.add(chamferWall, chamferGlass);
@@ -756,10 +820,7 @@ export function buildMichiganUnion3D(makeSign, animatedList) {
       update(t, dt, nightFactor = 0.2) {
         flagPivot.rotation.y = Math.sin(t * 2.1) * 0.14;
         unionPorchLight.intensity = 0.25 + nightFactor * 1.45;
-        const winEmissive = 0.1 + nightFactor * 0.52;
-        for (const m of unionEmissiveMats) {
-          if (m.emissiveMap) m.emissiveIntensity = winEmissive;
-        }
+        unionWindowGlowMat.emissiveIntensity = 0.12 + nightFactor * 0.62;
       },
     });
   }
@@ -1724,30 +1785,40 @@ function createBigHouseFieldTexture() {
     ctx.fillText('B1G', xPos, y + 1);
   }
 
-  // Iconic 50-Yard Line Maize Block 'M' with UM Navy Outline
+  // Original Non-Copyrighted 50-Yard Line Ann Arbor Football Crest (Maize & Blue Shield + Star + 'A2')
   const midY = H / 2;
-  ctx.font = '900 188px Impact, "Arial Black", sans-serif';
-  ctx.lineWidth = 16;
-  ctx.strokeStyle = '#00274c';
-  ctx.strokeText('M', W / 2, midY + 6);
-  ctx.fillStyle = '#ffcb05';
-  ctx.fillText('M', W / 2, midY + 6);
+  ctx.fillStyle = '#00274c';
+  ctx.beginPath();
+  ctx.arc(W / 2, midY, 108, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#ffcb05';
+  ctx.lineWidth = 14;
+  ctx.stroke();
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(W / 2, midY, 88, 0, Math.PI * 2);
+  ctx.stroke();
 
-  // Endzone Bold Maize "MICHIGAN" Wordmarks (matching real Big House aerial!)
-  ctx.font = '900 112px Impact, "Arial Black", sans-serif';
-  ctx.lineWidth = 10;
+  ctx.fillStyle = '#ffcb05';
+  ctx.font = '900 94px Impact, "Arial Black", sans-serif';
+  ctx.fillText('A2', W / 2, midY + 4);
+
+  // Endzone Bold Maize "ANN ARBOR" & "THE BIG HOUSE" Wordmarks (zero copyrighted Block M!)
+  ctx.font = '900 98px Impact, "Arial Black", sans-serif';
+  ctx.lineWidth = 9;
   ctx.strokeStyle = '#ffffff';
   ctx.fillStyle = '#ffcb05';
 
   ctx.save();
   ctx.translate(W / 2, 136);
   ctx.rotate(Math.PI);
-  ctx.strokeText('MICHIGAN', 0, 0);
-  ctx.fillText('MICHIGAN', 0, 0);
+  ctx.strokeText('ANN ARBOR', 0, 0);
+  ctx.fillText('ANN ARBOR', 0, 0);
   ctx.restore();
 
-  ctx.strokeText('MICHIGAN', W / 2, H - 134);
-  ctx.fillText('MICHIGAN', W / 2, H - 134);
+  ctx.strokeText('THE BIG HOUSE', W / 2, H - 134);
+  ctx.fillText('THE BIG HOUSE', W / 2, H - 134);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -1780,11 +1851,11 @@ function createBigHouseVideoBoardTexture(isNorth) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#ffcb05';
-  ctx.font = '900 54px Impact, "Arial Black", sans-serif';
-  ctx.fillText('M', 68, 45);
-  ctx.fillText('M', W - 68, 45);
+  ctx.font = '900 46px Impact, "Arial Black", sans-serif';
+  ctx.fillText('★', 68, 45);
+  ctx.fillText('★', W - 68, 45);
   ctx.font = '900 42px Impact, "Arial Black", sans-serif';
-  ctx.fillText('MICHIGAN   STADIUM', W / 2, 45);
+  ctx.fillText('THE BIG HOUSE  •  ANN ARBOR', W / 2, 45);
 
   // Main Widescreen HD Scoreboard Display
   const grad = ctx.createLinearGradient(0, 90, 0, H);
@@ -1915,11 +1986,7 @@ export function buildMichiganStadium3D(bh, makeSign, animatedList) {
     }
   }
 
-  // 2. Sculpted 36-Segment Elliptical Bowl + East Bleacher Block 'M' Mosaic + Hybrid Photo-Facade Brick/Truss/Rim Exterior!
-  const blindArchPhotoMat = getPhotoFacadeMaterial('michigan_stadium_blind_arches', stadiumBrickMat, {
-    targetAspect: 1.15,
-  });
-
+  // 2. Sculpted 36-Segment Elliptical Bowl + Native 3D Blind-Arch Red-Brick Wall, Steel X-Trusses & Navy/Maize Rim!
   const SEGMENTS = 36;
   const rimFlags = [];
   for (let s = 0; s < SEGMENTS; s++) {
@@ -1944,7 +2011,7 @@ export function buildMichiganStadium3D(bh, makeSign, animatedList) {
     safetyPad.rotation.y = -aMid;
     root.add(innerWall, safetyPad);
 
-    // 7 Stepped Seating Tiers + East Sideline Giant Maize Block 'M' Seat Mosaic!
+    // 7 Stepped Seating Tiers with Classic Maize & Blue Championship Stripe Bands (zero copyrighted Block M!)
     for (let tier = 0; tier < 7; tier++) {
       const rx = 37.8 + tier * 3.15;
       const rz = 45.8 + tier * 2.68;
@@ -1953,13 +2020,7 @@ export function buildMichiganStadium3D(bh, makeSign, animatedList) {
       const sz = sinA * rz;
       const segW = (2 * Math.PI * Math.max(rx, rz)) / SEGMENTS + 1.05;
 
-      // Form recognizable Maize Block 'M' on East sideline (cosA > 0.78) + classic Maize Championship Ring band
-      const onEastCenter = cosA > 0.84;
-      const mColumn = onEastCenter && (Math.abs(sinA) > 0.24 && Math.abs(sinA) < 0.46) && tier >= 1 && tier <= 5;
-      const mChevron = onEastCenter && Math.abs(sinA) <= 0.24 && (
-        (Math.abs(sinA) > 0.11 && tier === 4) || (Math.abs(sinA) <= 0.12 && tier === 3)
-      );
-      const isMaize = mColumn || mChevron || (tier === 5 && s % 2 === 0);
+      const isMaize = tier === 3 || (tier === 5 && s % 2 === 0);
 
       const block = new THREE.Mesh(
         new THREE.BoxGeometry(3.35, th, segW),
@@ -1979,7 +2040,7 @@ export function buildMichiganStadium3D(bh, makeSign, animatedList) {
     aisle.rotation.z = cosA >= 0 ? -0.68 : 0.68;
     root.add(aisle);
 
-    // Exterior Bowl Cladding Assembly (Photo-Facade Blind-Arch Red Brick + Exposed Steel X-Trusses + Navy/Maize Rim Fascia!)
+    // Native 3D Exterior Bowl Cladding (Red-Brick Wall + Sculpted 3D Blind Romanesque Brick Arches + Steel X-Trusses + Navy/Maize Rim!)
     const ox = cosA * 58.6;
     const oz = sinA * 63.6;
     const extSegW = (2 * Math.PI * 63.6) / SEGMENTS + 1.15;
@@ -1987,30 +2048,44 @@ export function buildMichiganStadium3D(bh, makeSign, animatedList) {
     extGroup.position.set(ox, 0, oz);
     extGroup.rotation.y = -aMid;
 
-    // Lower & Mid Exterior Brick Wall with Real Cropped Blind-Arch Photo-Facade Panel
+    // Lower & Mid Solid Brick Wall + Recessed Blind-Arch Brick Panels + 3D Projecting Arch Rings
     const stonePlinth = new THREE.Mesh(new THREE.BoxGeometry(2.9, 1.4, extSegW), ARCH_MATS.limestone);
     stonePlinth.position.y = 0.7;
-    const brickPanel = new THREE.Mesh(new THREE.BoxGeometry(2.35, 13.0, extSegW - 1.4), blindArchPhotoMat);
-    brickPanel.position.y = 7.9;
-    brickPanel.castShadow = true;
-    brickPanel.receiveShadow = true;
+    const brickWall = new THREE.Mesh(new THREE.BoxGeometry(2.35, 13.0, extSegW - 0.6), stadiumBrickMat);
+    brickWall.position.y = 7.9;
+    brickWall.castShadow = true;
+    brickWall.receiveShadow = true;
+
+    // Twin 3D Blind Romanesque Brick Arches per Exterior Bay
+    const archSpan = extSegW * 0.24;
+    for (const az of [-extSegW * 0.23, extSegW * 0.23]) {
+      const blindArchRing = new THREE.Mesh(
+        new THREE.TorusGeometry(archSpan * 0.72, 0.22, 8, 14, Math.PI),
+        stadiumBrickMat
+      );
+      blindArchRing.rotation.y = Math.PI / 2;
+      blindArchRing.position.set(1.25, 10.6, az);
+      const impost = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.26, archSpan * 1.6), ARCH_MATS.limestoneLight);
+      impost.position.set(1.22, 10.45, az);
+      extGroup.add(blindArchRing, impost);
+    }
 
     // 3D Projecting Brick Structural Pilasters & White Globe Wall Sconces
-    for (const pz of [-(extSegW * 0.46), extSegW * 0.46]) {
-      const pier = new THREE.Mesh(new THREE.BoxGeometry(3.2, 14.8, 1.55), stadiumBrickMat);
+    for (const pz of [-(extSegW * 0.46), 0, extSegW * 0.46]) {
+      const pier = new THREE.Mesh(new THREE.BoxGeometry(3.15, 14.8, pz === 0 ? 0.95 : 1.45), stadiumBrickMat);
       pier.position.set(0.15, 7.4, pz);
       pier.castShadow = true;
       extGroup.add(pier);
     }
     const stoneBelt = new THREE.Mesh(new THREE.BoxGeometry(3.35, 0.55, extSegW + 0.3), ARCH_MATS.limestoneLight);
     stoneBelt.position.y = 14.55;
-    extGroup.add(stonePlinth, brickPanel, stoneBelt);
+    extGroup.add(stonePlinth, brickWall, stoneBelt);
 
     if (s % 2 === 0) {
       const sconceArm = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.12, 0.12), ARCH_MATS.darkIron);
-      sconceArm.position.set(1.5, 6.2, 0);
+      sconceArm.position.set(1.68, 6.2, 0);
       const sconceGlobe = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 8), ARCH_MATS.warmWindowGlass);
-      sconceGlobe.position.set(1.82, 6.45, 0);
+      sconceGlobe.position.set(2.0, 6.45, 0);
       extGroup.add(sconceArm, sconceGlobe);
     }
 
@@ -2053,14 +2128,7 @@ export function buildMichiganStadium3D(bh, makeSign, animatedList) {
     root.add(extGroup);
   }
 
-  // 3. Monumental 2010 West (Main St) & East (Crisler) Arched Red-Brick Colonnades & Cantilevered Glass Press-Box Towers!
-  const towerArchPhotoMat = getPhotoFacadeMaterial('michigan_stadium_tower_arch', stadiumBrickMat, {
-    targetAspect: 0.36,
-  });
-  const pressGlassPhotoMat = getPhotoFacadeMaterial('michigan_stadium_press_glass', ARCH_MATS.darkGlass, {
-    targetAspect: 1.2,
-  });
-
+  // 3. Native 3D Monumental 2010 West (Main St) & East (Crisler) Arched Red-Brick Colonnades & Cantilevered Glass Press-Box Towers!
   for (const side of [-1, 1]) {
     const px = side * 56.2;
 
@@ -2082,7 +2150,6 @@ export function buildMichiganStadium3D(bh, makeSign, animatedList) {
       if (i < numArches) {
         const midZ = az + (spanZ / numArches) * 0.5;
         const archW = spanZ / numArches - 1.65;
-        // Mid-height brick spandrel & top Romanesque brick/limestone arch
         const spandrel = new THREE.Mesh(new THREE.BoxGeometry(6.5, 1.8, archW + 0.2), stadiumBrickMat);
         spandrel.position.set(px, 10.2, midZ);
         const arch = new THREE.Mesh(
@@ -2098,44 +2165,68 @@ export function buildMichiganStadium3D(bh, makeSign, animatedList) {
     colonnadeCornice.position.set(px, 21.5, 0);
     root.add(colonnadeCornice);
 
-    // (B) Twin 5-Story Red-Brick Stair/Elevator Corner Towers at North & South Ends of Each Sideline (y = 0..33.4m)!
+    // (B) Twin Native 3D 5-Story Red-Brick Stair/Elevator Corner Towers (deeply recessed arched glass channels + mullions!)
     for (const endSign of [-1, 1]) {
       const tz = endSign * 30.8;
-      const cornerTower = new THREE.Mesh(new THREE.BoxGeometry(8.8, 33.0, 9.2), stadiumBrickMat);
-      cornerTower.position.set(px + side * 0.4, 16.5, tz);
-      cornerTower.castShadow = true;
-      cornerTower.receiveShadow = true;
-      root.add(cornerTower);
+      const cx = px + side * 0.4;
 
-      // Limestone Horizontal Belt Courses & Precast Cornice Cap on Corner Tower
+      // Recessed reflective glass core inside the 5-story brick tower
+      const towerGlassCore = new THREE.Mesh(new THREE.BoxGeometry(7.9, 28.2, 8.3), ARCH_MATS.blueCurtainGlass);
+      towerGlassCore.position.set(cx, 15.6, tz);
+      root.add(towerGlassCore);
+
+      // 4 Thick Structural Red-Brick Corner Piers creating deep recessed vertical window channels on all 4 sides!
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          const cPier = new THREE.Mesh(new THREE.BoxGeometry(2.8, 33.0, 2.9), stadiumBrickMat);
+          cPier.position.set(cx + sx * 3.0, 16.5, tz + sz * 3.15);
+          cPier.castShadow = true;
+          cPier.receiveShadow = true;
+          root.add(cPier);
+        }
+      }
+      // Upper brick attic crown above the arched window head + limestone cornice cap
+      const towerAttic = new THREE.Mesh(new THREE.BoxGeometry(8.8, 4.2, 9.2), stadiumBrickMat);
+      towerAttic.position.set(cx, 30.9, tz);
+      const towerCap = new THREE.Mesh(new THREE.BoxGeometry(9.45, 0.85, 9.85), ARCH_MATS.limestoneLight);
+      towerCap.position.set(cx, 33.2, tz);
+      root.add(towerAttic, towerCap);
+
+      // Floor Spandrels, Steel Vertical Mullions & Semicircular Brick-and-Limestone Window Arch Crowns on Outer & End Faces!
       for (const by of [8.2, 15.6, 23.0, 29.8]) {
-        const belt = new THREE.Mesh(new THREE.BoxGeometry(9.05, 0.34, 9.45), ARCH_MATS.limestoneLight);
-        belt.position.set(px + side * 0.4, by, tz);
+        const belt = new THREE.Mesh(new THREE.BoxGeometry(9.05, 0.42, 9.45), ARCH_MATS.limestoneLight);
+        belt.position.set(cx, by, tz);
         root.add(belt);
       }
-      const towerCap = new THREE.Mesh(new THREE.BoxGeometry(9.45, 0.85, 9.85), ARCH_MATS.limestoneLight);
-      towerCap.position.set(px + side * 0.4, 33.2, tz);
-      root.add(towerCap);
+      const streetMul = new THREE.Mesh(new THREE.BoxGeometry(0.18, 25.5, 0.18), ARCH_MATS.darkIron);
+      streetMul.position.set(cx + side * 4.12, 15.6, tz);
+      const streetArch = new THREE.Mesh(new THREE.TorusGeometry(1.75, 0.34, 8, 16, Math.PI), stadiumBrickMat);
+      streetArch.rotation.y = Math.PI / 2;
+      streetArch.position.set(cx + side * 4.35, 27.6, tz);
 
-      // Recessed Photo-Facade Arched 4-Story Glass Panels on Outer Street Face & Endzone Face (matching stad_251!)
-      const streetArchPanel = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 26.5), towerArchPhotoMat);
-      streetArchPanel.position.set(px + side * 4.86, 16.2, tz);
-      streetArchPanel.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2;
-      const endArchPanel = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 26.5), towerArchPhotoMat);
-      endArchPanel.position.set(px + side * 0.4, 16.2, tz + endSign * 4.66);
-      if (endSign < 0) endArchPanel.rotation.y = Math.PI;
-      root.add(streetArchPanel, endArchPanel);
+      const endMul = new THREE.Mesh(new THREE.BoxGeometry(0.18, 25.5, 0.18), ARCH_MATS.darkIron);
+      endMul.position.set(cx, 15.6, tz + endSign * 4.32);
+      const endArch = new THREE.Mesh(new THREE.TorusGeometry(1.65, 0.34, 8, 16, Math.PI), stadiumBrickMat);
+      endArch.position.set(cx, 27.6, tz + endSign * 4.55);
+      root.add(streetMul, streetArch, endMul, endArch);
     }
 
-    // (C) 3-Story Navy-Steel & Reflective-Glass Skybox / Press Box Superstructure (y = 21.8..32.4, d = 52m)
-    const skyboxCore = new THREE.Mesh(new THREE.BoxGeometry(7.8, 10.4, 52.0), pressGlassPhotoMat);
+    // (C) Native 3D 3-Story Navy-Steel & Reflective-Glass Skybox / Press Box Superstructure (y = 21.8..32.4, d = 52m)
+    const skyboxCore = new THREE.Mesh(new THREE.BoxGeometry(7.8, 10.4, 52.0), ARCH_MATS.blueCurtainGlass);
     skyboxCore.position.set(px - side * 0.4, 27.0, 0);
     skyboxCore.castShadow = true;
     root.add(skyboxCore);
 
+    // Rhythmic Dark-Navy Steel Vertical Mullion Fins along the Skybox Glass Curtain Wall
+    for (let mz = -24; mz <= 24; mz += 4.8) {
+      const mFin = new THREE.Mesh(new THREE.BoxGeometry(8.2, 10.4, 0.38), navyFasciaMat);
+      mFin.position.set(px - side * 0.4, 27.0, mz);
+      root.add(mFin);
+    }
+
     // Warm-lit VIP Luxury Suites gleaming behind the press-box glass
     for (let sz = -20; sz <= 20; sz += 10) {
-      const vipGlow = new THREE.Mesh(new THREE.BoxGeometry(8.0, 2.2, 5.4), ARCH_MATS.warmWindowGlass);
+      const vipGlow = new THREE.Mesh(new THREE.BoxGeometry(8.0, 2.2, 4.2), ARCH_MATS.warmWindowGlass);
       vipGlow.position.set(px - side * 0.4, 25.4 + ((Math.abs(sz) % 3) * 1.4), sz);
       root.add(vipGlow);
     }
@@ -2167,7 +2258,7 @@ export function buildMichiganStadium3D(bh, makeSign, animatedList) {
     addDimensionalSign(
       root,
       makeSign,
-      side < 0 ? 'MICHIGAN STADIUM • THE BIG HOUSE' : 'MICHIGAN WOLVERINES • 12x NATIONAL CHAMPIONS',
+      side < 0 ? 'MICHIGAN STADIUM • THE BIG HOUSE' : 'ANN ARBOR • 12x NATIONAL CHAMPIONS',
       {
         x: px + side * 3.75,
         y: 30.8,
@@ -2201,9 +2292,6 @@ export function buildMichiganStadium3D(bh, makeSign, animatedList) {
   }
 
   // 4. North (Hoover Ave) & South (Stadium Blvd) Arched Tunnel Gatehouses, Wrought-Iron Gates & Massive Dual-Sided Video Scoreboards!
-  const scoreboardBackPhotoMat = getPhotoFacadeMaterial('michigan_stadium_scoreboard_m', navyFasciaMat, {
-    targetAspect: 34 / 12.2,
-  });
   const videoBoardMats = [];
 
   for (const endDir of [-1, 1]) {
@@ -2291,7 +2379,7 @@ export function buildMichiganStadium3D(bh, makeSign, animatedList) {
       }
     );
 
-    // 8 Thick Pale-Silver Cylindrical Steel Columns supporting the Massive Endzone Scoreboard (matching stad_scoreboard.jpg!)
+    // 8 Thick Pale-Silver Cylindrical Steel Columns supporting the Massive Endzone Scoreboard!
     for (let c = 0; c < 8; c++) {
       const cx = -14.7 + (c / 7) * 29.4;
       const col = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.68, 7.6, 12), silverColumnMat);
@@ -2304,15 +2392,33 @@ export function buildMichiganStadium3D(bh, makeSign, animatedList) {
     const boardCabinet = new THREE.Mesh(new THREE.BoxGeometry(34.6, 12.4, 2.3), navyFasciaMat);
     boardCabinet.position.set(0, 31.6, ez);
     boardCabinet.castShadow = true;
-    const boardMaizeRim = new THREE.Mesh(new THREE.BoxGeometry(35.0, 0.42, 2.5), maizeTrimMat);
-    boardMaizeRim.position.set(0, 37.9, ez);
-    root.add(boardCabinet, boardMaizeRim);
+    const boardMaizeRimTop = new THREE.Mesh(new THREE.BoxGeometry(35.0, 0.45, 2.5), maizeTrimMat);
+    boardMaizeRimTop.position.set(0, 37.9, ez);
+    const boardMaizeRimBot = new THREE.Mesh(new THREE.BoxGeometry(35.0, 0.35, 2.5), maizeTrimMat);
+    boardMaizeRimBot.position.set(0, 25.35, ez);
+    root.add(boardCabinet, boardMaizeRimTop, boardMaizeRimBot);
 
-    // Exterior Street-Facing Navy Block 'M' Photo Facade (from New_Michigan_Stadium_Video_Scoreboard_Facade.jpg!)
-    const extBackFace = new THREE.Mesh(new THREE.PlaneGeometry(34.2, 12.0), scoreboardBackPhotoMat);
-    extBackFace.position.set(0, 31.6, ez + endDir * 1.2);
-    if (isNorth) extBackFace.rotation.y = Math.PI;
-    root.add(extBackFace);
+    // Native 3D Corrugated Navy-Steel Exterior Scoreboard Back with Structural Vertical Ribs & Non-Copyrighted "THE BIG HOUSE" Crest!
+    for (let rx = -15.5; rx <= 15.5; rx += 3.1) {
+      const rib = new THREE.Mesh(new THREE.BoxGeometry(0.32, 12.1, 0.28), steelTrussMat);
+      rib.position.set(rx, 31.6, ez + endDir * 1.2);
+      root.add(rib);
+    }
+    addDimensionalSign(
+      root,
+      makeSign,
+      isNorth ? 'THE BIG HOUSE • EST. 1927' : 'ANN ARBOR • STADIUM DISTRICT',
+      {
+        x: 0,
+        y: 31.6,
+        z: ez + endDir * 1.32,
+        rotY: isNorth ? Math.PI : 0,
+        w: 28.5,
+        h: 5.2,
+        bg: '#00274c',
+        fg: '#ffcb05',
+      }
+    );
 
     // Interior Bowl-Facing Widescreen HD LED Video Display (Emissive at Twilight / Night!)
     const videoTex = createBigHouseVideoBoardTexture(isNorth);
@@ -2330,32 +2436,28 @@ export function buildMichiganStadium3D(bh, makeSign, animatedList) {
     root.add(innerScreen);
   }
 
-  // 5. Sculpted NW Granite Block 'M' Plaza Monument & NE White Limestone "Circle of Champions" Colonnade!
-  // NW Corner Monument (world x = -185, z = 264 — safely inside NW corner plaza apron)
-  const blockMMonument = new THREE.Group();
-  blockMMonument.position.set(-49.5, 0, -60.5);
-  blockMMonument.rotation.y = 0.55;
+  // 5. Sculpted NW Granite Victory Obelisk & Bronze Football Monument + NE White Limestone "Circle of Champions" Colonnade!
+  // NW Corner Monument (world x = -185, z = 264 — zero copyrighted Block M!)
+  const victoryMonument = new THREE.Group();
+  victoryMonument.position.set(-49.5, 0, -60.5);
+  victoryMonument.rotation.y = 0.55;
   const monBrickPad = new THREE.Mesh(new THREE.CylinderGeometry(5.6, 5.8, 0.16, 20), brickPaverMat);
   monBrickPad.position.y = 0.08;
-  const monPlanter = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.85, 3.6), stadiumBrickMat);
+  const monPlanter = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.85, 3.6), stadiumBrickMat);
   monPlanter.position.y = 0.48;
-  const monPlanterCap = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.16, 4.0), ARCH_MATS.limestoneLight);
+  const monPlanterCap = new THREE.Mesh(new THREE.BoxGeometry(6.6, 0.16, 4.0), ARCH_MATS.limestoneLight);
   monPlanterCap.position.y = 0.96;
-  blockMMonument.add(monBrickPad, monPlanter, monPlanterCap);
-  // 3D Sculpted Angled Polished Dark-Granite Block 'M' Slabs (matching stad_entry.jpg!)
-  for (const mx of [-1.85, 1.85]) {
-    const leg = new THREE.Mesh(new THREE.BoxGeometry(1.35, 1.9, 1.9), ARCH_MATS.graniteDark);
-    leg.position.set(mx, 1.85, 0);
-    leg.rotation.x = -0.25;
-    blockMMonument.add(leg);
-  }
-  for (const [mx, rotZ] of [[-0.82, 0.55], [0.82, -0.55]]) {
-    const diag = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.85, 1.7), ARCH_MATS.graniteDark);
-    diag.position.set(mx, 1.82, 0);
-    diag.rotation.set(-0.25, 0, rotZ);
-    blockMMonument.add(diag);
-  }
-  root.add(blockMMonument);
+  const granitePedestal = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.85, 1.8), ARCH_MATS.graniteDark);
+  granitePedestal.position.y = 1.95;
+  const bronzeFootball = new THREE.Mesh(new THREE.SphereGeometry(0.95, 14, 10), ARCH_MATS.bronze);
+  bronzeFootball.scale.set(1.55, 0.85, 0.85);
+  bronzeFootball.rotation.z = 0.22;
+  bronzeFootball.position.set(0, 3.45, 0);
+  const footballLace = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.12, 0.18), ARCH_MATS.brassGold);
+  footballLace.rotation.z = 0.22;
+  footballLace.position.set(0, 4.22, 0);
+  victoryMonument.add(monBrickPad, monPlanter, monPlanterCap, granitePedestal, bronzeFootball, footballLace);
+  root.add(victoryMonument);
 
   // NE Corner White Limestone "Circle of Champions" Colonnade (world x = -87, z = 264 — matching stad_colonnade.jpg!)
   const champsRingGroup = new THREE.Group();
