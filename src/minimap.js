@@ -66,6 +66,9 @@ export class MinimapRenderer {
     this.panX = 0; // world-space pan offset
     this.panZ = 0;
     this.filterMode = 'all'; // 'all' | 'poi' | 'landmarks' | 'clean'
+    this.showStoryMissions = true;
+    this.showSideHustles = true;
+    this.showCompletedMissions = false;
     this.hoveredItem = null;
     this.lastFullState = null;
 
@@ -83,6 +86,34 @@ export class MinimapRenderer {
 
   setFilterMode(mode) {
     this.filterMode = mode;
+  }
+
+  setLayerVisible(layer, visible) {
+    if (layer === 'story') this.showStoryMissions = Boolean(visible);
+    else if (layer === 'hustles') this.showSideHustles = Boolean(visible);
+    else if (layer === 'completed') this.showCompletedMissions = Boolean(visible);
+  }
+
+  getVisibleMarkers(state, { forRadar = false } = {}) {
+    const out = [];
+    for (const m of state.markers || []) {
+      const isCompleted = Boolean(m.isCompleted || m.markerType === 'completed');
+      const isHustle = Boolean(m.isSideHustle || m.markerType === 'side_hustle');
+      const isObjective = m.markerType === 'objective';
+
+      if (isCompleted) {
+        if (!forRadar && this.showCompletedMissions) out.push(m);
+        continue;
+      }
+      if (isHustle) {
+        if (this.showSideHustles) out.push(m);
+        continue;
+      }
+      if (isObjective || this.showStoryMissions) {
+        out.push(m);
+      }
+    }
+    return out;
   }
 
   zoomAt(factor, cssX = this.viewW / 2, cssY = this.viewH / 2) {
@@ -156,17 +187,46 @@ export class MinimapRenderer {
       };
     }
 
-    // 2. Check Mission Markers
-    for (const m of state.markers || []) {
+    // 2. Check Mission & Side Hustle Markers
+    const visibleMarkers = this.getVisibleMarkers(state, { forRadar: false });
+    for (const m of visibleMarkers) {
       const ms = this.worldToScreen(m.x, m.z);
       if (Math.hypot(cssX - ms.sx, cssY - ms.sy) < 13) {
+        if (m.isCompleted || m.markerType === 'completed') {
+          return {
+            badge: 'COMPLETED • REPLAYABLE',
+            color: '#94a3b8',
+            title: m.title || 'Completed Mission',
+            detail: `${m.categoryLabel || 'Story Mission'} • ${state.allMissionsCompleted ? 'Click to set as active replay beacon' : 'Already completed'}`,
+            wx: m.x,
+            wz: m.z,
+            missionId: m.missionId,
+            isCompleted: true,
+          };
+        }
+        if (m.isSideHustle || m.markerType === 'side_hustle') {
+          return {
+            badge: 'SIDE HUSTLE [V]',
+            color: m.color || '#60a5fa',
+            title: m.title || 'Optional Activity',
+            detail: `${district} • Repeatable activity — press [V] to start`,
+            wx: m.x,
+            wz: m.z,
+          };
+        }
+        const badge = m.markerType === 'objective'
+          ? 'ACTIVE OBJECTIVE'
+          : m.isReplay
+            ? `REPLAY • ${(m.categoryLabel || 'STORY').toUpperCase()}`
+            : `STORY • ${(m.categoryLabel || 'MISSION').toUpperCase()}`;
         return {
-          badge: m.shortLabel ? 'MISSION' : 'OBJECTIVE',
+          badge,
           color: m.color || '#ffcb05',
           title: m.title || 'Active Mission Objective',
-          detail: `${district} • Drive into beacon to start`,
+          detail: `${district} • Drive into yellow beacon to start`,
           wx: m.x,
           wz: m.z,
+          missionId: m.missionId,
         };
       }
     }
@@ -350,8 +410,29 @@ export class MinimapRenderer {
       }
     }
 
-    // Mission Start Markers / Active Objective Marker
-    for (const m of state.markers) {
+    // Mission Start Markers / Active Objective Marker (keep radar focused on nearby unlocked/active markers)
+    const radarMarkers = this.getVisibleMarkers(state, { forRadar: true });
+    for (const m of radarMarkers) {
+      const distWorld = Math.hypot(m.x - state.px, m.z - state.pz);
+      if (m.isSideHustle && distWorld > 250) continue; // Only show nearby optional hustles on radar
+
+      if (m.isSideHustle) {
+        // Distinct softer diamond shape for optional side hustles
+        const mx = m.x * scale;
+        const mz = m.z * scale;
+        ctx.save();
+        ctx.translate(mx, mz);
+        ctx.rotate(Math.PI / 4);
+        ctx.fillStyle = m.color || '#60a5fa';
+        ctx.strokeStyle = 'rgba(2, 6, 23, 0.85)';
+        ctx.lineWidth = 1.4;
+        ctx.fillRect(-4.2, -4.2, 8.4, 8.4);
+        ctx.strokeRect(-4.2, -4.2, 8.4, 8.4);
+        ctx.restore();
+        continue;
+      }
+
+      // Bright yellow/gold circle for unlocked Story Missions (or magenta for active objective)
       ctx.fillStyle = m.color || '#ffcb05';
       ctx.strokeStyle = '#000';
       ctx.lineWidth = 2;
@@ -577,10 +658,11 @@ export class MinimapRenderer {
     const showPois = this.filterMode === 'all' || this.filterMode === 'poi';
     const missionScreens = [];
     if (this.filterMode !== 'landmarks') {
-      for (const m of state.markers || []) {
+      const visibleMarkers = this.getVisibleMarkers(state, { forRadar: false });
+      for (const m of visibleMarkers) {
         const ms = this.worldToScreen(m.x, m.z);
         if (!isInsideViewport(ms.sx, ms.sy)) continue;
-        reserveCircle(ms.sx, ms.sy, 10);
+        reserveCircle(ms.sx, ms.sy, m.isSideHustle || m.isCompleted ? 8 : 10);
         missionScreens.push({ m, sx: ms.sx, sy: ms.sy });
       }
     }
@@ -644,13 +726,56 @@ export class MinimapRenderer {
       }
     }
 
-    // Draw Mission Start / Objective Badges
-    for (const { m, sx, sy } of missionScreens) {
+    // Draw Mission Start / Objective / Side Hustle / Completed Badges
+    // Layer order: completed (back) -> side hustles -> story/active (front)
+    const orderedBadges = [...missionScreens].sort((a, b) => {
+      const rank = (m) => (m.isCompleted ? 0 : m.isSideHustle ? 1 : 2);
+      return rank(a.m) - rank(b.m);
+    });
+    for (const { m, sx, sy } of orderedBadges) {
+      if (m.isCompleted) {
+        ctx.fillStyle = 'rgba(71, 85, 105, 0.88)';
+        ctx.strokeStyle = 'rgba(203, 213, 225, 0.7)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 6.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#e2e8f0';
+        ctx.font = '900 8.5px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('✓', sx, sy + 0.5);
+        continue;
+      }
+
+      if (m.isSideHustle) {
+        // Distinct softer diamond badge for optional Side Hustles
+        ctx.save();
+        ctx.translate(sx, sy);
+        ctx.rotate(Math.PI / 4);
+        ctx.fillStyle = m.color || '#60a5fa';
+        ctx.strokeStyle = '#020617';
+        ctx.lineWidth = 1.6;
+        ctx.fillRect(-5.8, -5.8, 11.6, 11.6);
+        ctx.strokeRect(-5.8, -5.8, 11.6, 11.6);
+        ctx.restore();
+
+        ctx.fillStyle = '#020617';
+        ctx.font = '900 8px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(m.shortLabel || 'H', sx, sy + 0.5);
+        continue;
+      }
+
+      // Bright gold circle for Story Missions / magenta for Active Objective
       ctx.fillStyle = m.color || '#ffcb05';
       ctx.strokeStyle = '#020617';
       ctx.lineWidth = 2.2;
       ctx.beginPath();
-      ctx.arc(sx, sy, 8.2, 0, Math.PI * 2);
+      ctx.arc(sx, sy, 8.6, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
@@ -684,9 +809,9 @@ export class MinimapRenderer {
     ctx.restore();
 
     // --- 2C. PRIORITY-ORDERED NON-OVERLAPPING TEXT PILLS ---
-    // Priority 1: Mission Titles
+    // Priority 1: Story Mission & Active Objective Titles
     for (const { m, sx, sy } of missionScreens) {
-      if (!m.title) continue;
+      if (!m.title || m.isSideHustle || m.isCompleted) continue;
       tryDrawPillLabel(m.title, sx, sy, {
         font: '800 10.5px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
         fg: '#fef08a',
@@ -695,6 +820,21 @@ export class MinimapRenderer {
         margin: 4,
         offsets: cardinalOffsets(9),
       });
+    }
+
+    // Priority 1B: Side Hustle Labels (only in 'poi' filter or when zoomed in)
+    if (this.filterMode === 'poi' || this.zoom >= 1.25) {
+      for (const { m, sx, sy } of missionScreens) {
+        if (!m.title || !m.isSideHustle) continue;
+        tryDrawPillLabel(m.title, sx, sy, {
+          font: '700 9px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+          fg: '#cbd5e1',
+          bg: 'rgba(15, 23, 42, 0.84)',
+          border: 'rgba(96, 165, 250, 0.45)',
+          margin: 4,
+          offsets: cardinalOffsets(8),
+        });
+      }
     }
 
     // Priority 2: Safehouse & Shop Names (shown in 'poi' mode, or when non-overlapping!)

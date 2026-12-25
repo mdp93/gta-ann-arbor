@@ -1,86 +1,127 @@
 import * as THREE from 'three';
 import { computeGpsPath, BIG_HOUSE, MAIZE_N_SPRAY } from './worldData.js';
 
+export const MISSION_CATEGORIES = {
+  campus: { label: 'Campus Chain', color: '#ffcb05' },
+  heist: { label: 'Downtown / Heist Chain', color: '#ffcb05' },
+  rivalry: { label: 'Rivalry & Finale', color: '#ffcb05' },
+};
+
 export const MISSION_DEFS = [
-  {
-    id: 'zingermans_heist',
-    shortLabel: 'Z',
-    title: "The Zingerman's Reuben Heist",
-    startX: -92,
-    startZ: -206,
-    reward: 2000,
-  },
-  {
-    id: 'buckeye_sabotage',
-    shortLabel: 'B',
-    title: 'Buckeye Sabotage',
-    startX: -12,
-    startZ: 104,
-    reward: 2800,
-  },
+  // --- Act 1 / Campus Chain ---
   {
     id: 'blue_bus_run',
     shortLabel: 'M',
     title: 'Grand Theft Blue Bus',
+    category: 'campus',
+    order: 1,
+    requires: [],
     startX: -52,
     startZ: -392,
     reward: 3200,
   },
   {
+    id: 'buckeye_infiltrators',
+    shortLabel: 'I',
+    title: 'Undercover Buckeyes on Campus',
+    category: 'campus',
+    order: 2,
+    requires: ['blue_bus_run'],
+    startX: 48,
+    startZ: 74,
+    reward: 3800,
+  },
+  {
     id: 'eecs_extraction',
     shortLabel: 'E',
     title: 'Autograder Blackout',
+    category: 'campus',
+    order: 3,
+    requires: ['buckeye_infiltrators'],
     startX: 60,
     startZ: 58,
     reward: 4000,
   },
   {
-    id: 'big_house_finale',
-    shortLabel: 'S',
-    title: 'Turf War at The Big House',
-    startX: -56,
-    startZ: -40,
-    reward: 7500,
-  },
-  {
     id: 'north_campus_delivery',
     shortLabel: 'N',
     title: 'North Campus Midnight Drop',
+    category: 'campus',
+    order: 4,
+    requires: ['eecs_extraction'],
     startX: 65,
     startZ: -565,
     reward: 3500,
+  },
+
+  // --- Act 2 / Downtown & Heist Chain ---
+  {
+    id: 'zingermans_heist',
+    shortLabel: 'Z',
+    title: "The Zingerman's Reuben Heist",
+    category: 'heist',
+    order: 1,
+    requires: [],
+    startX: -92,
+    startZ: -206,
+    reward: 2000,
   },
   {
     id: 'state_street_getaway',
     shortLabel: 'G',
     title: 'State Street Getaway',
+    category: 'heist',
+    order: 2,
+    requires: ['zingermans_heist'],
     startX: 0,
     startZ: -30,
     reward: 4200,
   },
   {
+    id: 'michigan_theater_heist',
+    shortLabel: 'T',
+    title: 'Night Heist at Michigan Theater',
+    category: 'heist',
+    order: 3,
+    requires: ['state_street_getaway'],
+    startX: -80,
+    startZ: -64,
+    reward: 4800,
+  },
+
+  // --- Act 3 / Rivalry & Finale ---
+  {
+    id: 'buckeye_sabotage',
+    shortLabel: 'B',
+    title: 'Buckeye Sabotage',
+    category: 'rivalry',
+    order: 1,
+    requires: ['zingermans_heist', 'blue_bus_run'],
+    startX: -12,
+    startZ: 104,
+    reward: 2800,
+  },
+  {
     id: 'arboretum_street_race',
     shortLabel: 'R',
     title: 'Arboretum Street Race',
+    category: 'rivalry',
+    order: 2,
+    requires: ['buckeye_sabotage'],
     startX: 240,
     startZ: -30,
     reward: 5000,
   },
   {
-    id: 'michigan_theater_heist',
-    shortLabel: 'T',
-    title: 'Night Heist at Michigan Theater',
-    startX: -80,
-    startZ: -64,
-    reward: 4800,
-  },
-  {
-    id: 'buckeye_infiltrators',
-    shortLabel: 'I',
-    title: 'Undercover Buckeyes on Campus',
-    startX: 48,
-    startZ: 74,
-    reward: 3800,
+    id: 'big_house_finale',
+    shortLabel: 'S',
+    title: 'Turf War at The Big House',
+    category: 'rivalry',
+    order: 3,
+    requires: ['north_campus_delivery', 'michigan_theater_heist', 'arboretum_street_race'],
+    startX: -56,
+    startZ: -40,
+    reward: 7500,
   },
 ];
 
@@ -122,6 +163,7 @@ export class MissionManager {
     this._savedAtmo = null;
 
     this.completed = new Set();
+    this.replayMissionId = 'big_house_finale';
     this.active = null; // Current running mission state
     this.beaconGroup = new THREE.Group();
     scene.add(this.beaconGroup);
@@ -144,6 +186,33 @@ export class MissionManager {
     this.rebuildStartBeacons();
   }
 
+  isAllCompleted() {
+    return MISSION_DEFS.every((def) => this.completed.has(def.id));
+  }
+
+  isMissionUnlocked(def) {
+    if (this.isAllCompleted()) return true;
+    const reqs = Array.isArray(def.requires) ? def.requires : [];
+    return reqs.every((reqId) => this.completed.has(reqId));
+  }
+
+  getUnlockedUncompleted() {
+    return MISSION_DEFS.filter((def) => !this.completed.has(def.id) && this.isMissionUnlocked(def));
+  }
+
+  getCompletedMissions() {
+    return MISSION_DEFS.filter((def) => this.completed.has(def.id));
+  }
+
+  setReplayMission(missionId) {
+    const def = MISSION_DEFS.find((d) => d.id === missionId);
+    if (!def || !this.completed.has(missionId)) return false;
+    this.replayMissionId = missionId;
+    this.rebuildStartBeacons();
+    this.cb.onToast?.(`Replay beacon set: ${def.title} — check your map [M]`, 'cash');
+    return true;
+  }
+
   rebuildStartBeacons() {
     while (this.beaconGroup.children.length) {
       this.beaconGroup.remove(this.beaconGroup.children[0]);
@@ -152,15 +221,25 @@ export class MissionManager {
 
     if (this.active) return;
 
-    // If all missions completed, allow replaying any mission!
-    const allDone = this.completed.size >= MISSION_DEFS.length;
+    // Once all story missions are completed, keep only one replayable beacon active
+    // in the world/radar (players can switch which completed mission to replay on the [M] map).
+    if (this.isAllCompleted()) {
+      const replayDef = MISSION_DEFS.find((d) => d.id === this.replayMissionId) || MISSION_DEFS[MISSION_DEFS.length - 1];
+      if (replayDef) {
+        const mesh = createBeaconMesh(0xffcb05, 4.0);
+        mesh.position.set(replayDef.startX, 0, replayDef.startZ);
+        this.beaconGroup.add(mesh);
+        this.startBeacons.push({ def: replayDef, mesh, isReplay: true });
+      }
+      return;
+    }
 
-    for (const def of MISSION_DEFS) {
-      if (!allDone && this.completed.has(def.id)) continue;
+    const available = this.getUnlockedUncompleted();
+    for (const def of available) {
       const mesh = createBeaconMesh(0xffcb05, 4.0);
       mesh.position.set(def.startX, 0, def.startZ);
       this.beaconGroup.add(mesh);
-      this.startBeacons.push({ def, mesh });
+      this.startBeacons.push({ def, mesh, isReplay: false });
     }
   }
 
@@ -211,6 +290,9 @@ export class MissionManager {
   completeMission(player) {
     if (!this.active) return;
     const def = this.active.def;
+    const wasAlreadyDone = this.completed.has(def.id);
+    const previouslyUnlocked = new Set(this.getUnlockedUncompleted().map((d) => d.id));
+
     this.completed.add(def.id);
     player.cash += def.reward;
 
@@ -229,12 +311,23 @@ export class MissionManager {
     this.rebuildStartBeacons();
     this.audio.playMissionPassed();
 
-    const allDone = this.completed.size >= MISSION_DEFS.length;
+    const allDone = this.isAllCompleted();
     this.cb.onBanner(
       allDone ? 'KING OF ANN ARBOR!' : 'MISSION PASSED!',
       `+$${def.reward.toLocaleString()} • ${def.title.toUpperCase()}`,
       'gold'
     );
+
+    if (!wasAlreadyDone) {
+      if (allDone) {
+        this.cb.onToast?.('All story missions complete! Toggle Completed on [M] map to replay any mission.', 'cash');
+      } else {
+        const newlyUnlocked = this.getUnlockedUncompleted().filter((d) => !previouslyUnlocked.has(d.id));
+        for (const nextDef of newlyUnlocked) {
+          this.cb.onToast?.(`New mission available: ${nextDef.title} — check your map`, 'cash');
+        }
+      }
+    }
   }
 
   startMission(def, player) {
@@ -839,6 +932,8 @@ export class MissionManager {
             color: s.spotted ? '#ef4444' : '#f97316',
             shortLabel: '!',
             title: s.spotted ? `Fleeing Buckeye (${s.label})` : `Suspect (${s.label})`,
+            markerType: 'objective',
+            missionId: this.active.def.id,
           }));
       }
       if (!this.active.targetPos) return [];
@@ -849,15 +944,48 @@ export class MissionManager {
           color: '#e879f9',
           shortLabel: '!',
           title: this.active.def.title,
+          markerType: 'objective',
+          missionId: this.active.def.id,
         },
       ];
     }
-    return this.startBeacons.map((b) => ({
-      x: b.def.startX,
-      z: b.def.startZ,
-      color: '#ffcb05',
-      shortLabel: b.def.shortLabel,
-      title: `[${b.def.shortLabel}] ${b.def.title}`,
-    }));
+    return this.startBeacons.map((b) => {
+      const cat = MISSION_CATEGORIES[b.def.category];
+      return {
+        x: b.def.startX,
+        z: b.def.startZ,
+        color: '#ffcb05',
+        shortLabel: b.def.shortLabel,
+        title: b.isReplay ? `[REPLAY] ${b.def.title}` : `[${b.def.shortLabel}] ${b.def.title}`,
+        markerType: 'story',
+        missionId: b.def.id,
+        category: b.def.category,
+        categoryLabel: cat ? cat.label : 'Story Mission',
+        order: b.def.order,
+        isReplay: Boolean(b.isReplay),
+      };
+    });
+  }
+
+  getCompletedMapMarkers() {
+    const activeReplayId = this.isAllCompleted() && !this.active ? this.replayMissionId : null;
+    return MISSION_DEFS
+      .filter((def) => this.completed.has(def.id) && def.id !== activeReplayId)
+      .map((def) => {
+        const cat = MISSION_CATEGORIES[def.category];
+        return {
+          x: def.startX,
+          z: def.startZ,
+          color: '#64748b',
+          shortLabel: '✓',
+          title: `${def.title} (Completed)`,
+          markerType: 'completed',
+          isCompleted: true,
+          missionId: def.id,
+          category: def.category,
+          categoryLabel: cat ? cat.label : 'Story Mission',
+          order: def.order,
+        };
+      });
   }
 }

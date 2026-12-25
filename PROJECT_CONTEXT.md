@@ -55,18 +55,21 @@ Freely licensed Wikimedia Commons architectural reference and PBR facade photogr
 ## 3. Mission System
 
 - **File**: `src/missions.js`
-- **Data Structure**: `export const MISSION_DEFS` — array of 10 mission definitions:
-  `{ id, shortLabel, title, startX, startZ, reward }`
-  (`zingermans_heist`, `buckeye_sabotage`, `blue_bus_run`, `eecs_extraction`, `big_house_finale`, `north_campus_delivery`, `state_street_getaway`, `arboretum_street_race`, `michigan_theater_heist`, `buckeye_infiltrators`).
-- **Trigger Zones**: `MissionManager.rebuildStartBeacons()` spawns rotating yellow `createBeaconMesh()` cylinders/rings at each uncompleted mission's `(startX, startZ)` (all replayable once all 10 complete). In `MissionManager.update(dt, player)`, free-roam trigger fires when:
+- **Data Structure**: `export const MISSION_CATEGORIES` & `export const MISSION_DEFS` — 10 mission definitions organized into 3 chains (`campus`, `heist`, `rivalry`) with unlock progression:
+  `{ id, shortLabel, title, category, order, requires, startX, startZ, reward }`
+  - **Campus Chain (`campus`)**: `blue_bus_run` → `buckeye_infiltrators` → `eecs_extraction` → `north_campus_delivery`
+  - **Downtown / Heist Chain (`heist`)**: `zingermans_heist` → `state_street_getaway` → `michigan_theater_heist`
+  - **Rivalry & Finale (`rivalry`)**: `buckeye_sabotage` (requires both openers) → `arboretum_street_race` → `big_house_finale` (requires all 3 chain finales)
+- **Trigger Zones**: `MissionManager.rebuildStartBeacons()` spawns rotating yellow `createBeaconMesh()` cylinders/rings only for **unlocked, uncompleted** story missions (1–3 beacons active at a time during the campaign). Once all 10 story missions are completed, a single replayable beacon stays active in the world/radar (switchable by clicking any completed mission on the `[M]` map with the `COMPLETED` layer toggled on). In `MissionManager.update(dt, player)`, free-roam trigger fires when:
   `Math.hypot(player.x - def.startX, player.z - def.startZ) < 4.6 && (!player.inVehicle || Math.abs(player.inVehicle.speed) < 18)`.
 - **Key Functions / Methods**:
-  - `rebuildStartBeacons()` — creates/clears start beacons.
+  - `isAllCompleted()`, `isMissionUnlocked(def)`, `getUnlockedUncompleted()`, `getCompletedMissions()`, `setReplayMission(missionId)` — progression graph queries & post-campaign replay selection.
+  - `rebuildStartBeacons()` — creates/clears start beacons for currently unlocked uncompleted missions (or the single active replay beacon).
   - `startMission(def, player)` — initializes `this.active` state, spawns mission vehicles/peds/briefcase, sets `objective`, `timer`, and `targetPos`.
   - `update(dt, player)` — checks start triggers, updates countdown timer, stages, objective beacon, and GPS route (`computeGpsPath`).
-  - `completeMission(player)` — grants cash, restocks unlocked weapon ammo, clears wanted level, records `this.completed.add(def.id)` (auto-saved by `main.js`), and calls `cleanupMissionEntities()`.
+  - `completeMission(player)` — grants cash, restocks unlocked weapon ammo, clears wanted level, records `this.completed.add(def.id)` (auto-saved by `main.js`), emits unlock toasts for newly unlocked missions, and calls `cleanupMissionEntities()`.
   - `failMission(reason)` — cleans up spawned entities and resets beacons.
-  - `getMapMarkers()` — supplies active/start markers to `MinimapRenderer`.
+  - `getMapMarkers()` / `getCompletedMapMarkers()` — supplies typed story/objective/completed markers to `MinimapRenderer` (filtered independently of Side Hustles via `[M]` map layer toggles).
 
 ---
 

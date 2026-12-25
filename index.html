@@ -6,37 +6,37 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <title>Grand Theft Auto: Ann Arbor</title>
-  <link rel="stylesheet" href="./styles.css?v=28" />
+  <link rel="stylesheet" href="./styles.css?v=29" />
   <script type="importmap">
     {
       "imports": {
         "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js",
         "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
-        "./src/worldData.js": "./src/worldData.js?v=28",
-        "./src/photoTextures.js": "./src/photoTextures.js?v=28",
-        "./src/architecture3D.js": "./src/architecture3D.js?v=28",
-        "./src/landmarks3D.js": "./src/landmarks3D.js?v=28",
-        "./src/kerrytown3D.js": "./src/kerrytown3D.js?v=28",
-        "./src/stateStreet3D.js": "./src/stateStreet3D.js?v=28",
-        "./src/medicalAndArb3D.js": "./src/medicalAndArb3D.js?v=28",
-        "./src/northCampus3D.js": "./src/northCampus3D.js?v=28",
-        "./src/downtownAndAmtrak3D.js": "./src/downtownAndAmtrak3D.js?v=28",
-        "./src/streetscape.js": "./src/streetscape.js?v=28",
-        "./src/worldBuilder.js": "./src/worldBuilder.js?v=28",
-        "./src/environment.js": "./src/environment.js?v=28",
-        "./src/weather.js": "./src/weather.js?v=28",
-        "./src/minimap.js": "./src/minimap.js?v=28",
-        "./src/vehicles.js": "./src/vehicles.js?v=28",
-        "./src/characterModel.js": "./src/characterModel.js?v=28",
-        "./src/player.js": "./src/player.js?v=28",
-        "./src/pedestrians.js": "./src/pedestrians.js?v=28",
-        "./src/police.js": "./src/police.js?v=28",
-        "./src/missions.js": "./src/missions.js?v=28",
-        "./src/collectibles.js": "./src/collectibles.js?v=28",
-        "./src/shopsAndSafehouses.js": "./src/shopsAndSafehouses.js?v=28",
-        "./src/sideHustles.js": "./src/sideHustles.js?v=28",
-        "./src/touchControls.js": "./src/touchControls.js?v=28",
-        "./src/audio.js": "./src/audio.js?v=28"
+        "./src/worldData.js": "./src/worldData.js?v=29",
+        "./src/photoTextures.js": "./src/photoTextures.js?v=29",
+        "./src/architecture3D.js": "./src/architecture3D.js?v=29",
+        "./src/landmarks3D.js": "./src/landmarks3D.js?v=29",
+        "./src/kerrytown3D.js": "./src/kerrytown3D.js?v=29",
+        "./src/stateStreet3D.js": "./src/stateStreet3D.js?v=29",
+        "./src/medicalAndArb3D.js": "./src/medicalAndArb3D.js?v=29",
+        "./src/northCampus3D.js": "./src/northCampus3D.js?v=29",
+        "./src/downtownAndAmtrak3D.js": "./src/downtownAndAmtrak3D.js?v=29",
+        "./src/streetscape.js": "./src/streetscape.js?v=29",
+        "./src/worldBuilder.js": "./src/worldBuilder.js?v=29",
+        "./src/environment.js": "./src/environment.js?v=29",
+        "./src/weather.js": "./src/weather.js?v=29",
+        "./src/minimap.js": "./src/minimap.js?v=29",
+        "./src/vehicles.js": "./src/vehicles.js?v=29",
+        "./src/characterModel.js": "./src/characterModel.js?v=29",
+        "./src/player.js": "./src/player.js?v=29",
+        "./src/pedestrians.js": "./src/pedestrians.js?v=29",
+        "./src/police.js": "./src/police.js?v=29",
+        "./src/missions.js": "./src/missions.js?v=29",
+        "./src/collectibles.js": "./src/collectibles.js?v=29",
+        "./src/shopsAndSafehouses.js": "./src/shopsAndSafehouses.js?v=29",
+        "./src/sideHustles.js": "./src/sideHustles.js?v=29",
+        "./src/touchControls.js": "./src/touchControls.js?v=29",
+        "./src/audio.js": "./src/audio.js?v=29"
       }
     }
   </script>
@@ -109,6 +109,11 @@
             <button class="map-pill" data-filter="landmarks">LANDMARKS</button>
             <button class="map-pill" data-filter="clean">STREETS ONLY</button>
           </div>
+          <div class="map-filter-group" id="map-layer-group" title="Toggle mission & activity markers">
+            <button class="map-pill active" data-layer="story">STORY</button>
+            <button class="map-pill active" data-layer="hustles">HUSTLES</button>
+            <button class="map-pill" data-layer="completed">COMPLETED</button>
+          </div>
           <div class="map-zoom-group">
             <button id="map-zoom-out" class="map-pill" title="Zoom Out">&minus;</button>
             <button id="map-zoom-reset" class="map-pill" title="Reset View">100%</button>
@@ -128,7 +133,9 @@
         </div>
         <div class="map-legend">
           <span><i class="dot player"></i> You</span>
-          <span><i class="dot mission"></i> Mission</span>
+          <span><i class="dot mission"></i> Story Mission</span>
+          <span><i class="dot hustle"></i> Side Hustle [V]</span>
+          <span><i class="dot completed"></i> Completed</span>
           <span><i class="dot safehouse"></i> Safehouse / Shop [G]</span>
           <span><i class="dot spray"></i> Maize 'n' Spray</span>
           <span><i class="dot cop"></i> AAPD</span>
@@ -231,6 +238,6 @@
   <!-- Toast Feed (Carjack alerts, police chatter, stunts) -->
   <div id="toast-feed"></div>
 
-  <script type="module" src="./src/main.js?v=28"></script>
+  <script type="module" src="./src/main.js?v=29"></script>
 </body>
 </html>

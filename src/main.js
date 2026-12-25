@@ -59,6 +59,7 @@ const crosshair = document.getElementById('crosshair');
 const radarCanvas = document.getElementById('radar-canvas');
 const fullMapCanvas = document.getElementById('full-map-canvas');
 const mapFilterGroup = document.getElementById('map-filter-group');
+const mapLayerGroup = document.getElementById('map-layer-group');
 const mapZoomInBtn = document.getElementById('map-zoom-in');
 const mapZoomOutBtn = document.getElementById('map-zoom-out');
 const mapZoomResetBtn = document.getElementById('map-zoom-reset');
@@ -600,6 +601,7 @@ function getCanvasLogicalPos(e) {
 }
 
 let mapDragging = false;
+let mapDragMoved = false;
 let mapDragLastX = 0;
 let mapDragLastY = 0;
 
@@ -614,6 +616,7 @@ fullMapCanvas.addEventListener('wheel', (e) => {
 fullMapCanvas.addEventListener('mousedown', (e) => {
   if (!mapOpen || e.button !== 0) return;
   mapDragging = true;
+  mapDragMoved = false;
   mapDragLastX = e.clientX;
   mapDragLastY = e.clientY;
 });
@@ -622,12 +625,26 @@ window.addEventListener('mouseup', () => {
   mapDragging = false;
 });
 
+fullMapCanvas.addEventListener('click', (e) => {
+  if (!mapOpen || mapDragMoved) return;
+  if (!missionMgr.isAllCompleted() || missionMgr.active) return;
+  const pos = getCanvasLogicalPos(e);
+  const hit = minimap.hitTestFullMap(pos.x, pos.y);
+  if (hit && hit.isCompleted && hit.missionId) {
+    if (missionMgr.setReplayMission(hit.missionId)) {
+      audio.playClick();
+      refreshFullMap();
+    }
+  }
+});
+
 fullMapCanvas.addEventListener('mousemove', (e) => {
   if (!mapOpen) return;
   const pos = getCanvasLogicalPos(e);
   if (mapDragging) {
     const dx = (e.clientX - mapDragLastX) * pos.scaleX;
     const dy = (e.clientY - mapDragLastY) * pos.scaleY;
+    if (Math.hypot(dx, dy) > 2) mapDragMoved = true;
     mapDragLastX = e.clientX;
     mapDragLastY = e.clientY;
     minimap.panByPixels(dx, dy);
@@ -657,6 +674,16 @@ mapFilterGroup.addEventListener('click', (e) => {
   for (const ch of mapFilterGroup.querySelectorAll('.map-pill')) {
     ch.classList.toggle('active', ch === btn);
   }
+  audio.playClick();
+  refreshFullMap();
+});
+
+mapLayerGroup.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-layer]');
+  if (!btn) return;
+  const willActivate = !btn.classList.contains('active');
+  btn.classList.toggle('active', willActivate);
+  minimap.setLayerVisible(btn.dataset.layer, willActivate);
   audio.playClick();
   refreshFullMap();
 });
@@ -1153,7 +1180,11 @@ function updateCamera(dt) {
 }
 
 function collectMapState() {
-  const markers = [...missionMgr.getMapMarkers(), ...sideHustleMgr.getMapMarkers()];
+  const markers = [
+    ...missionMgr.getMapMarkers(),
+    ...sideHustleMgr.getMapMarkers(),
+    ...missionMgr.getCompletedMapMarkers(),
+  ];
   const primaryTarget = missionMgr.active?.targetPos || sideHustleMgr.active?.targetPos || null;
   const gpsPath = missionMgr.active ? missionMgr.gpsPath : sideHustleMgr.gpsPath;
   return {
@@ -1166,6 +1197,7 @@ function collectMapState() {
     primaryTarget,
     gpsPath,
     venueIcons: shopsMgr.getMapIcons(),
+    allMissionsCompleted: missionMgr.isAllCompleted(),
   };
 }
 

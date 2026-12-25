@@ -497,6 +497,8 @@ kbd {
 }
 .dot.player { background: #ffffff; border: 2px solid #00274c; }
 .dot.mission { background: #ffcb05; }
+.dot.hustle { background: #60a5fa; border-radius: 2px; transform: rotate(45deg) scale(0.82); }
+.dot.completed { background: #64748b; border: 1px solid #cbd5e1; }
 .dot.target { background: #d946ef; }
 .dot.spray { background: #38bdf8; }
 .dot.safehouse { background: #10b981; }

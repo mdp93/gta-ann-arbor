@@ -38,12 +38,12 @@ export const BLUE_BUS_STOPS = [
   { id: 'pierpont', name: 'Pierpont Commons', x: 240, z: -380 },
 ];
 
-// Start beacons placed in the world
+// Start beacons placed in the world (soft distinct colors vs bright gold story missions)
 const START_BEACON_DEFS = [
-  { id: 'delivery_zingermans', kind: 'delivery', label: "DELIVERY: ZINGERMAN'S", shortLabel: 'D', color: 0xf97316, x: -146, z: -206, pickupIdx: 0 },
-  { id: 'delivery_fleetwood', kind: 'delivery', label: 'DELIVERY: FLEETWOOD', shortLabel: 'D', color: 0xf97316, x: -292, z: -18, pickupIdx: 1 },
-  { id: 'bus_central', kind: 'bus', label: 'BLUE BUS ROUTE (CENTRAL)', shortLabel: 'B', color: 0x3b82f6, x: 16, z: -30, stopIdx: 0 },
-  { id: 'bus_north', kind: 'bus', label: 'BLUE BUS ROUTE (NORTH)', shortLabel: 'B', color: 0x3b82f6, x: 65, z: -464, stopIdx: 2 },
+  { id: 'delivery_zingermans', kind: 'delivery', label: "DELIVERY: ZINGERMAN'S", shortLabel: 'D', color: 0xfb923c, x: -146, z: -206, pickupIdx: 0 },
+  { id: 'delivery_fleetwood', kind: 'delivery', label: 'DELIVERY: FLEETWOOD', shortLabel: 'D', color: 0xfb923c, x: -292, z: -18, pickupIdx: 1 },
+  { id: 'bus_central', kind: 'bus', label: 'BLUE BUS ROUTE (CENTRAL)', shortLabel: 'B', color: 0x60a5fa, x: 16, z: -30, stopIdx: 0 },
+  { id: 'bus_north', kind: 'bus', label: 'BLUE BUS ROUTE (NORTH)', shortLabel: 'B', color: 0x60a5fa, x: 65, z: -464, stopIdx: 2 },
 ];
 
 function createHustleBeacon(color = 0x38bdf8, radius = 4.2) {
@@ -564,10 +564,11 @@ export class SideHustleManager {
       markers.push({
         x: this.active.targetPos.x,
         z: this.active.targetPos.z,
-        color: this.active.kind === 'delivery' ? '#f97316' : this.active.kind === 'bus' ? '#3b82f6' : '#38bdf8',
+        color: this.active.kind === 'delivery' ? '#fb923c' : this.active.kind === 'bus' ? '#60a5fa' : '#38bdf8',
         title: this.active.label,
         shortLabel: this.active.kind === 'delivery' ? 'D' : this.active.kind === 'bus' ? 'B' : 'T',
         isSideHustle: true,
+        markerType: 'side_hustle',
       });
       return markers;
     }
@@ -581,6 +582,7 @@ export class SideHustleManager {
           title: def.label,
           shortLabel: def.shortLabel,
           isSideHustle: true,
+          markerType: 'side_hustle',
         });
       }
     }
