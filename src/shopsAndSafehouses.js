@@ -360,6 +360,7 @@ export class ShopsAndSafehousesManager {
       completedStunts: Array.from(this.completedStunts),
       ownedSafehouses: Array.from(this.ownedSafehouses),
       savedGarageCars: this.savedGarageCars,
+      sideHustles: this.sideHustleMgr ? this.sideHustleMgr.getSaveData() : undefined,
     };
 
     getStorage().setItem(SAVE_STORAGE_KEY, JSON.stringify(payload));
@@ -435,6 +436,10 @@ export class ShopsAndSafehousesManager {
       if (data.savedGarageCars && typeof data.savedGarageCars === 'object') {
         this.savedGarageCars = data.savedGarageCars;
         this.respawnSavedGarageVehicles();
+      }
+
+      if (data.sideHustles && this.sideHustleMgr) {
+        this.sideHustleMgr.loadSaveData(data.sideHustles);
       }
 
       return true;

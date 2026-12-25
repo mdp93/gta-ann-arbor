@@ -11,6 +11,7 @@ import { PoliceManager } from './police.js';
 import { MissionManager, MISSION_DEFS } from './missions.js';
 import { CollectiblesManager } from './collectibles.js';
 import { ShopsAndSafehousesManager, CUSTOM_PAINTS } from './shopsAndSafehouses.js';
+import { SideHustleManager } from './sideHustles.js';
 import { SoundEngine } from './audio.js';
 
 // --- DOM Elements ---
@@ -200,6 +201,12 @@ const shopsMgr = new ShopsAndSafehousesManager(
   scene, world, vehicleMgr, policeMgr, missionMgr, collectiblesMgr, audio,
   { onToast: showToast, onBanner: showBanner }
 );
+const sideHustleMgr = new SideHustleManager(scene, vehicleMgr, missionMgr, audio, {
+  onToast: showToast,
+  onBanner: showBanner,
+  onSave: () => shopsMgr.saveGame(player, true),
+});
+shopsMgr.sideHustleMgr = sideHustleMgr;
 
 // Update title screen buttons if a saved game exists in localStorage!
 if (shopsMgr.hasSavedGame()) {
@@ -784,6 +791,16 @@ window.addEventListener('keydown', (e) => {
         tryOpenNearbyVenue();
       }
       break;
+    case 'KeyV':
+      if (gameStarted && !mapOpen && !shopOpen) {
+        sideHustleMgr.toggleOrStart(player);
+      }
+      break;
+    case 'KeyX':
+      if (gameStarted && !mapOpen && !shopOpen && sideHustleMgr.active) {
+        sideHustleMgr.cancel('SIDE HUSTLE CANCELLED');
+      }
+      break;
     case 'Escape':
       if (mapOpen) toggleFullMap();
       break;
@@ -909,6 +926,9 @@ function triggerRespawn(mode) {
 
   if (missionMgr.active) {
     missionMgr.failMission(mode === 'busted' ? 'Arrested by AAPD!' : 'Hospitalized!');
+  }
+  if (sideHustleMgr.active) {
+    sideHustleMgr.cancel(mode === 'busted' ? 'Busted — Hustle Cancelled!' : 'Wasted — Hustle Cancelled!');
   }
 
   if (player.inVehicle) {
@@ -1089,8 +1109,9 @@ function updateCamera(dt) {
 }
 
 function collectMapState() {
-  const markers = missionMgr.getMapMarkers();
-  const primaryTarget = missionMgr.active?.targetPos || null;
+  const markers = [...missionMgr.getMapMarkers(), ...sideHustleMgr.getMapMarkers()];
+  const primaryTarget = missionMgr.active?.targetPos || sideHustleMgr.active?.targetPos || null;
+  const gpsPath = missionMgr.active ? missionMgr.gpsPath : sideHustleMgr.gpsPath;
   return {
     px: player.x,
     pz: player.z,
@@ -1099,7 +1120,7 @@ function collectMapState() {
     playerVehicle: player.inVehicle,
     markers,
     primaryTarget,
-    gpsPath: missionMgr.gpsPath,
+    gpsPath,
     venueIcons: shopsMgr.getMapIcons(),
   };
 }
@@ -1216,6 +1237,37 @@ function updateHud(dt, policeStatus) {
     } else {
       gpsDistEl.classList.add('hidden');
     }
+  } else if (sideHustleMgr.active) {
+    const h = sideHustleMgr.getHudState();
+    missionPanel.classList.remove('hidden');
+    freeRoamHint.classList.add('hidden');
+    missionTitleEl.textContent = h.label;
+    missionObjEl.textContent = h.extra ? `${h.objective} • ${h.extra}` : h.objective;
+
+    missionTimerEl.classList.remove('hidden');
+    const secs = Math.max(0, Math.ceil(h.timer));
+    const mm = String(Math.floor(secs / 60)).padStart(2, '0');
+    const ss = String(secs % 60).padStart(2, '0');
+    missionTimerEl.textContent = `⏱ ${mm}:${ss}  [X] CANCEL`;
+
+    if (h.kind === 'delivery' && sideHustleMgr.active) {
+      missionProgWrap.classList.remove('hidden');
+      missionProgBar.style.width = `${Math.max(0, Math.min(100, sideHustleMgr.active.integrity))}%`;
+    } else if (h.kind === 'bus' && sideHustleMgr.active) {
+      missionProgWrap.classList.remove('hidden');
+      const pct = Math.min(100, (sideHustleMgr.active.boardProgress / sideHustleMgr.active.boardRequired) * 100);
+      missionProgBar.style.width = `${pct}%`;
+    } else {
+      missionProgWrap.classList.add('hidden');
+    }
+
+    if (sideHustleMgr.active.targetPos) {
+      const d = Math.round(Math.hypot(sideHustleMgr.active.targetPos.x - player.x, sideHustleMgr.active.targetPos.z - player.z));
+      gpsDistEl.textContent = `${d}m`;
+      gpsDistEl.classList.remove('hidden');
+    } else {
+      gpsDistEl.classList.add('hidden');
+    }
   } else {
     missionPanel.classList.add('hidden');
     freeRoamHint.classList.remove('hidden');
@@ -1298,6 +1350,7 @@ function animate(now) {
   }
 
   missionMgr.update(simDt, player);
+  sideHustleMgr.update(simDt, player);
   collectiblesMgr.update(simDt, player);
   shopsMgr.update(dt);
   weather.update(dt, player.x, player.z);

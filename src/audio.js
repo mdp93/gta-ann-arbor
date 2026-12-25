@@ -415,4 +415,27 @@ export class SoundEngine {
     this.tone(293.66, 0.22, 'sawtooth', 0.22, t0);
     this.tone(207.65, 0.4, 'sawtooth', 0.24, t0 + 0.2);
   }
+
+  playHustlePickup() {
+    if (!this.ready) return;
+    const t0 = this.ctx.currentTime;
+    this.tone(440.0, 0.08, 'triangle', 0.18, t0);
+    this.tone(659.25, 0.14, 'triangle', 0.2, t0 + 0.07);
+  }
+
+  playHustleDropoff() {
+    if (!this.ready) return;
+    const t0 = this.ctx.currentTime;
+    this.tone(523.25, 0.09, 'triangle', 0.2, t0);
+    this.tone(659.25, 0.09, 'triangle', 0.2, t0 + 0.08);
+    this.tone(783.99, 0.22, 'triangle', 0.22, t0 + 0.16);
+  }
+
+  playHustleStreak() {
+    if (!this.ready) return;
+    const t0 = this.ctx.currentTime;
+    this.tone(587.33, 0.08, 'sine', 0.18, t0);
+    this.tone(783.99, 0.08, 'sine', 0.18, t0 + 0.07);
+    this.tone(1046.5, 0.24, 'sine', 0.22, t0 + 0.14);
+  }
 }

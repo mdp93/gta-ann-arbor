@@ -90,6 +90,7 @@ MODULES = [
     'missions.js',
     'collectibles.js',
     'shopsAndSafehouses.js',
+    'sideHustles.js',
     'minimap.js',
 ]
 
