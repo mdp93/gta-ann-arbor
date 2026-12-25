@@ -1439,14 +1439,14 @@ export function buildAnnArborWorld(scene) {
     ramps.push({ id, x, z, radius: 5.5, dirX, dirZ, boostVy, label });
   }
 
-  addStuntRamp('stunt_1',  60,   78,   0, -1, "Diag Bronze Block 'M' Launch");
+  addStuntRamp('stunt_1',  60,   68,   0, -1, "Diag Bronze Block 'M' Launch");
   addStuntRamp('stunt_2',  -135, 348,  0, -1, 'Big House 50-Yard Goalpost Launch');
   addStuntRamp('stunt_3',  85,   -396, 0, -1, 'Lurie Bell Tower Spire Launch');
-  addStuntRamp('stunt_4',  -65,  -248, 1,  0, 'Kerrytown Depot Riverside Jump');
+  addStuntRamp('stunt_4',  -72,  -242, 0,  1, 'Kerrytown Depot Riverside Jump');
   addStuntRamp('stunt_5',  18,   -256, 0, -1, 'Huron River Jump to North Campus', 29.5);
   addStuntRamp('stunt_6',  -57,  36,   0, -1, 'Maynard & Nickels Courtyard Launch');
-  addStuntRamp('stunt_7',  142,  -148, 0, -1, 'Michigan Medicine Loading Dock Launch');
-  addStuntRamp('stunt_8',  332,  -356, 1,  0, 'Huron Towers Bluff Megajump');
+  addStuntRamp('stunt_7',  148,  -140, 0,  1, 'Michigan Medicine Loading Dock Launch');
+  addStuntRamp('stunt_8',  355,  -356, 1,  0, 'Huron Towers Bluff Megajump');
   addStuntRamp('stunt_9',  296,  18,   0,  1, 'Nichols Arboretum Overlook Jump');
   addStuntRamp('stunt_10', -166, -54,  0, -1, 'Downtown Courthouse Alley Jump');
 
