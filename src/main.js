@@ -1330,7 +1330,7 @@ function animate(now) {
   prevTime = now;
 
   const tSec = now * 0.001;
-  world.update(tSec, dt);
+  world.update(tSec, dt, atmosphere.nightFactor);
 
   if (!gameStarted) {
     const orbit = tSec * 0.22;

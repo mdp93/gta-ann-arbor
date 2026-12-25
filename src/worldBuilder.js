@@ -24,7 +24,6 @@ import {
   buildHatcherLibrary3D,
   buildHillAuditorium3D,
   buildNickelsArcade3D,
-  buildMichiganTheater3D,
   buildTowerPlaza3D,
   buildZingermans3D,
   buildKerrytownMarket3D,
@@ -34,6 +33,7 @@ import {
   buildRossBusiness3D,
   buildMichiganMedicine3D,
   buildYostArena3D,
+  buildMichiganStadium3D,
 } from './landmarks3D.js';
 import {
   buildGandyDancerDepot3D,
@@ -47,6 +47,7 @@ import {
   buildKerrytownMarketCourtyardDetails,
 } from './kerrytown3D.js';
 import {
+  buildMichiganTheater3D,
   buildStateTheatre3D,
   buildStateStreetRetailRow3D,
   buildLiteratiCorner3D,
@@ -485,7 +486,7 @@ export function buildAnnArborWorld(scene) {
     label: 'UM Museum of Art (UMMA)', minimapColor: '#e2e8f0',
   });
 
-  placeLandmark3D(buildMichiganUnion3D(makeLabelTexture), {
+  placeLandmark3D(buildMichiganUnion3D(makeLabelTexture, animated), {
     x: -33, z: 105, w: 26, d: 34, h: 32,
     label: 'Michigan Union', minimapColor: '#b45309',
   });
@@ -567,7 +568,7 @@ export function buildAnnArborWorld(scene) {
   colliders.push({ minX: -52, maxX: -18, minZ: 1.0,  maxZ: 10.4, height: 18, label: 'Nickels North Wing' });
   colliders.push({ minX: -52, maxX: -18, minZ: 19.6, maxZ: 29.0, height: 18, label: 'Nickels South Wing' });
 
-  placeLandmark3D(buildMichiganTheater3D(makeLabelTexture), {
+  placeLandmark3D(buildMichiganTheater3D(makeLabelTexture, animated), {
     x: -56, z: -64, w: 32, d: 28, h: 24,
     label: 'Michigan Theater', minimapColor: '#eab308', brickPlaza: true,
   });
@@ -992,151 +993,12 @@ export function buildAnnArborWorld(scene) {
   colliders.push({ minX: sp.x + 7.5, maxX: sp.x + 10.5, minZ: sp.z - 9, maxZ: sp.z + 9, height: 10, label: 'Spray Wall' });
   mapBuildings.push({ x: sp.x, z: sp.z, w: 20, d: 18, color: '#38bdf8', label: "Maize 'n' Spray" });
 
-  // 7. SOUTH CAMPUS — THE BIG HOUSE (3D ARCHED BRICK COLONNADE & CANTILEVERED GLASS PRESS SUITES) & CRISLER CENTER!
+  // 7. SOUTH CAMPUS — THE BIG HOUSE (HYBRID 3D + PHOTO-FACADE STADIUM BOWL, 2010 PRESS BOX TOWERS & BLOCK 'M' SCOREBOARDS) & CRISLER CENTER!
   const bh = BIG_HOUSE;
-  const turfCanvas = document.createElement('canvas');
-  turfCanvas.width = 512;
-  turfCanvas.height = 1024;
-  const tctx = turfCanvas.getContext('2d');
-  tctx.fillStyle = '#00274c';
-  tctx.fillRect(0, 0, 512, 110);
-  tctx.fillRect(0, 914, 512, 110);
+  worldGroup.add(buildMichiganStadium3D(bh, makeLabelTexture, animated));
 
-  for (let i = 0; i < 10; i++) {
-    tctx.fillStyle = i % 2 === 0 ? '#247a32' : '#2a8639';
-    tctx.fillRect(0, 110 + i * 80.4, 512, 80.5);
-  }
-  tctx.strokeStyle = 'rgba(255,255,255,0.88)';
-  tctx.lineWidth = 4;
-  tctx.strokeRect(22, 16, 468, 992);
-  for (let i = 0; i <= 10; i++) {
-    const y = 110 + (804 * i) / 10;
-    tctx.beginPath();
-    tctx.moveTo(22, y);
-    tctx.lineTo(490, y);
-    tctx.stroke();
-  }
-  tctx.lineWidth = 2;
-  for (let y = 122; y < 905; y += 16) {
-    tctx.beginPath();
-    tctx.moveTo(185, y); tctx.lineTo(198, y);
-    tctx.moveTo(314, y); tctx.lineTo(327, y);
-    tctx.stroke();
-  }
-  tctx.fillStyle = '#ffcb05';
-  tctx.textAlign = 'center';
-  tctx.textBaseline = 'middle';
-  tctx.font = '900 110px Impact, "Arial Black", sans-serif';
-  tctx.fillText('M', 256, 512);
-  tctx.font = '900 54px Impact, "Arial Black", sans-serif';
-  tctx.fillText('MICHIGAN', 256, 58);
-  tctx.fillText('WOLVERINES', 256, 968);
-
-  const turfTex = new THREE.CanvasTexture(turfCanvas);
-  turfTex.colorSpace = THREE.SRGBColorSpace;
-  const fieldMesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(68, 98),
-    new THREE.MeshStandardMaterial({ map: turfTex, roughness: 0.85 })
-  );
-  fieldMesh.rotation.x = -Math.PI / 2;
-  fieldMesh.position.set(bh.x, 0.08, bh.z);
-  fieldMesh.receiveShadow = true;
-  worldGroup.add(fieldMesh);
-
-  const tunnelRoadMat = new THREE.MeshStandardMaterial({ color: 0x252932, roughness: 0.84 });
-  for (const tz of [bh.z - 65, bh.z + 65]) {
-    const tunRoad = new THREE.Mesh(new THREE.PlaneGeometry(20, 40), tunnelRoadMat);
-    tunRoad.rotation.x = -Math.PI / 2;
-    tunRoad.position.set(bh.x, 0.075, tz);
-    worldGroup.add(tunRoad);
-  }
-
-  const goalMat = new THREE.MeshStandardMaterial({ color: 0xffd60a, roughness: 0.3, metalness: 0.4 });
-  for (const dir of [-1, 1]) {
-    const gz = bh.z + dir * 45.5;
-    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 5.6, 10), goalMat);
-    stem.position.set(bh.x, 2.8, gz);
-    worldGroup.add(stem);
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.36, 0.36), goalMat);
-    bar.position.set(bh.x, 5.6, gz);
-    worldGroup.add(bar);
-    for (const side of [-4.15, 4.15]) {
-      const up = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 8.2, 10), goalMat);
-      up.position.set(bh.x + side, 9.7, gz);
-      worldGroup.add(up);
-    }
-  }
-
-  const blueBleacherMat = new THREE.MeshStandardMaterial({ color: 0x00274c, roughness: 0.68 });
-  const maizeBleacherMat = new THREE.MeshStandardMaterial({ color: 0xffcb05, roughness: 0.58 });
-
-  const SEGMENTS = 32;
-  for (let s = 0; s < SEGMENTS; s++) {
-    const a0 = (s / SEGMENTS) * Math.PI * 2;
-    const a1 = ((s + 1) / SEGMENTS) * Math.PI * 2;
-    const aMid = (a0 + a1) / 2;
-    if (Math.abs(Math.cos(aMid)) < 0.25) continue;
-
-    for (let tier = 0; tier < 5; tier++) {
-      const rx = 38 + tier * 4.4;
-      const rz = 46 + tier * 3.8;
-      const th = 3.8 + tier * 3.4;
-      const sx = bh.x + Math.cos(aMid) * rx;
-      const sz = bh.z + Math.sin(aMid) * rz;
-      const segW = (2 * Math.PI * Math.max(rx, rz)) / SEGMENTS + 1.2;
-      const tierMat = (tier === 2 || (s % 4 === 0 && tier > 0)) ? maizeBleacherMat : blueBleacherMat;
-
-      const block = new THREE.Mesh(new THREE.BoxGeometry(4.6, th, segW), tierMat);
-      block.position.set(sx, th / 2, sz);
-      block.rotation.y = -aMid;
-      block.castShadow = true;
-      worldGroup.add(block);
-    }
-
-    // True 3D Recessed-Glass & Brick-Pier Outer Stadium Colonnade!
-    const ox = bh.x + Math.cos(aMid) * 58.5;
-    const oz = bh.z + Math.sin(aMid) * 63.5;
-    const colGroup = new THREE.Group();
-    colGroup.position.set(ox, 0, oz);
-    colGroup.rotation.y = -aMid;
-
-    const glassWall = new THREE.Mesh(new THREE.BoxGeometry(2.2, 20.0, 13.5), ARCH_MATS.darkGlass);
-    glassWall.position.y = 10.5;
-    const brickPierL = new THREE.Mesh(new THREE.BoxGeometry(3.4, 21.5, 2.8), collegiateBrickMat);
-    brickPierL.position.set(0, 10.75, -5.8);
-    brickPierL.castShadow = true;
-    const brickPierR = brickPierL.clone();
-    brickPierR.position.z = 5.8;
-    const brickSpandrelMid = new THREE.Mesh(new THREE.BoxGeometry(3.1, 2.4, 14.2), collegiateBrickMat);
-    brickSpandrelMid.position.y = 11.0;
-    const corniceTop = new THREE.Mesh(new THREE.BoxGeometry(3.8, 1.4, 14.6), ARCH_MATS.limestoneLight);
-    corniceTop.position.y = 21.4;
-    colGroup.add(glassWall, brickPierL, brickPierR, brickSpandrelMid, corniceTop);
-    worldGroup.add(colGroup);
-  }
-
-  // Monumental 3D West & East Luxury Brick-and-Glass Press Box & Skybox Towers!
+  // Preserve exact bowl & drive-through tunnel colliders so vehicles, missions, stunts, and pickups stay 100% aligned
   for (const side of [-1, 1]) {
-    const px = bh.x + side * 56.5;
-    const suiteTower = build3DArchitecturalWing({
-      w: 9.0, d: 64, h: 12.0,
-      wallMat: collegiateBrickMat,
-      trimMat: ARCH_MATS.limestoneLight,
-      glassMat: ARCH_MATS.darkGlass,
-      baysX: 2, baysZ: 10, stories: 3,
-      groundHeight: 0.6,
-      archedTopWindows: true,
-      roofType: 'flat_cornice',
-    });
-    suiteTower.position.set(px, 21.0, bh.z);
-    worldGroup.add(suiteTower);
-
-    // Cantilevered Angled Navy-and-Glass Field-Facing Press Deck
-    const angledBox = new THREE.Mesh(new THREE.BoxGeometry(3.5, 6.8, 56), ARCH_MATS.darkGlass);
-    angledBox.position.set(px - side * 4.8, 27.2, bh.z);
-    angledBox.rotation.z = side * 0.14;
-    worldGroup.add(angledBox);
-
     colliders.push({
       minX: bh.x + (side < 0 ? -62 : 36),
       maxX: bh.x + (side < 0 ? -36 : 62),
@@ -1146,29 +1008,6 @@ export function buildAnnArborWorld(scene) {
       label: 'Michigan Stadium Bowl',
     });
   }
-
-  // 4 Stadium Floodlight Towers
-  const floodGlowMat = new THREE.MeshBasicMaterial({ color: 0xfffbeb });
-  for (const sx of [-1, 1]) {
-    for (const sz of [-1, 1]) {
-      const lx = bh.x + sx * 49;
-      const lz = bh.z + sz * 52;
-      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 1.05, 42, 10), ARCH_MATS.steelMullion);
-      mast.position.set(lx, 21, lz);
-      worldGroup.add(mast);
-
-      const rack = new THREE.Mesh(new THREE.BoxGeometry(9.5, 4.8, 1.4), ARCH_MATS.graniteDark);
-      rack.position.set(lx, 42.5, lz);
-      rack.lookAt(bh.x, 12, bh.z);
-      worldGroup.add(rack);
-
-      const leds = new THREE.Mesh(new THREE.PlaneGeometry(8.8, 4.0), floodGlowMat);
-      leds.position.set(lx - sx * 0.8, 42.5, lz - sz * 0.8);
-      leds.lookAt(bh.x, 8, bh.z);
-      worldGroup.add(leds);
-    }
-  }
-
   for (const endDir of [-1, 1]) {
     const ez = bh.z + endDir * 56;
     for (const wingSide of [-1, 1]) {
@@ -1182,23 +1021,6 @@ export function buildAnnArborWorld(scene) {
         label: 'Big House Tunnel Wall',
       });
     }
-    const scoreTex = makeLabelTexture(
-      endDir < 0 ? 'MICHIGAN STADIUM' : 'MICH 42   OHIO 27',
-      {
-        bg: '#00274c',
-        fg: '#ffcb05',
-        border: '#ffcb05',
-        subText: endDir < 0 ? 'THE BIG HOUSE • CAPACITY 107,601' : '4TH QTR  00:00  •  HAIL TO THE VICTORS!',
-      }
-    );
-    const arch = new THREE.Mesh(new THREE.BoxGeometry(28, 8.8, 4.2), collegiateBrickMat);
-    arch.position.set(bh.x, 18.5, ez);
-    worldGroup.add(arch);
-
-    const board = new THREE.Mesh(new THREE.PlaneGeometry(26.5, 7.4), new THREE.MeshBasicMaterial({ map: scoreTex }));
-    board.position.set(bh.x, 18.5, ez + (endDir < 0 ? -2.2 : 2.2));
-    if (endDir < 0) board.rotation.y = Math.PI;
-    worldGroup.add(board);
   }
   mapBuildings.push({ x: bh.x, z: bh.z, w: 120, d: 124, color: '#1d4ed8', label: 'The Big House' });
 
@@ -1508,8 +1330,8 @@ export function buildAnnArborWorld(scene) {
     mapBuildings,
     props,
     ramps,
-    update(t, dt) {
-      for (const a of animated) a.update(t, dt);
+    update(t, dt, nightFactor = 0.25) {
+      for (const a of animated) a.update(t, dt, nightFactor);
       for (const p of props) {
         if (!p.knocked) continue;
         p.timer += dt;

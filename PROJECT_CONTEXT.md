@@ -6,14 +6,14 @@ Concise architectural reference for future sessions. Built as a **zero-build nat
 
 ## 1. Folder & File Map
 
-### `src/` (24 modules)
+### `src/` (26 modules)
 - `src/main.js` — App entry point, Three.js renderer/scene setup, main `animate()` loop, input/camera controller, shop/map modal UI, and HUD updates.
 - `src/worldData.js` — Single source of truth for `WORLD_BOUNDS`, Huron River bounds, `NODES`, `ROADS`, `ADJACENCY`, districts, elevation lookup, and `computeGpsPath()`.
 - `src/worldBuilder.js` — Assembles terrain, Huron River Quay barriers, streetscape, landmarks, 10 Unique Stunt Jump ramps, destructible props, `colliders`, and `mapBuildings`.
 - `src/architecture3D.js` — Shared procedural 3D architectural materials (`ARCH_MATS`), masonry texture generator, and recessed-glass/cornice wing builder (`build3DArchitecturalWing`).
-- `src/landmarks3D.js` — Procedural 3D hero models for core UM landmarks (Angell Hall, Hatcher, Burton Tower, Union, Law Quad, Ross, Hill, Kelsey, UMMA, Yost, Lurie, Beyster, Duderstadt).
+- `src/landmarks3D.js` — Hybrid 3D + photo-facade hero models for core UM landmarks (Michigan Stadium / The Big House, Michigan Union, Angell Hall, Hatcher, Burton Tower, Law Quad, Ross, Hill, Yost, Lurie, Beyster, Duderstadt).
 - `src/kerrytown3D.js` — Procedural 3D models for Kerrytown Market, Zingerman's Deli, Hands-On Museum, Braun Court, and courtyard details.
-- `src/stateStreet3D.js` — Procedural 3D models for State Street corridor (Michigan Theater, State Theatre, Nickels Arcade, Literati, Bivouac, Graffiti Alley).
+- `src/stateStreet3D.js` — Hybrid 3D + photo-facade models for State Street & Liberty corridor (Michigan Theater with neon blade sign/marquee/ticket booth, State Theatre, Literati, Bivouac, Graffiti Alley, Kelsey, UMMA).
 - `src/medicalAndArb3D.js` — Procedural 3D models for Michigan Medicine (UH, Mott, Frankel CVC skybridge, Rogel, Kahn, Power Center), North Quad, enhanced Rackham, and Nichols Arboretum.
 - `src/northCampus3D.js` — Procedural 3D models for Huron Towers, Earl V. Moore Music School & pond, Stamps/Taubman, Bursley, Ford Robotics, G.G. Brown, and NCRC.
 - `src/downtownAndAmtrak3D.js` — Procedural 3D models for Downtown Main/Ashley storefronts, First National, Fleetwood Diner, Bill's Beer Garden, AADL, Amtrak Station + train, Gandy Dancer, and Argo Canoe Livery.
@@ -29,13 +29,16 @@ Concise architectural reference for future sessions. Built as a **zero-build nat
 - `src/collectibles.js` — `CollectiblesManager` for 18 hidden 3D weapon pickups and 20 GTA Hidden Packages with milestone cash bonuses.
 - `src/shopsAndSafehouses.js` — `VENUES`, `CUSTOM_PAINTS`, `ShopsAndSafehousesManager` (food buffs, M-Den outfits, Maize 'n' Spray customs, safehouses, carports, stunt tracking, and `localStorage` save/load).
 - `src/minimap.js` — `MinimapRenderer` for the bottom-left radar and interactive `[M]` full-screen GPS map (zoom, pan, filters, hover inspector, collision-free screen-space labels).
+- `src/sideHustles.js` — Repeatable street side hustles (`[V]`) integrated with GPS routing, HUD objectives, and persistent saves.
+- `src/touchControls.js` — Mobile/tablet responsive virtual joystick and action buttons.
 - `src/audio.js` — Zero-dependency WebAudio `SoundEngine` (engine RPM, sirens, crashes, SFX, and 3 procedural synth radio stations).
-- `src/photoTextures.js` — **Legacy/unused** helper defining `PHOTO_FACADE_SPECS` crop rectangles for `./assets/buildings/*.jpg` (no active `src/` module imports it after switching to procedural 3D assets).
+- `src/photoTextures.js` — Active hybrid photo-facade PBR loader (`PHOTO_FACADE_SPECS`, `getPhotoFacadeMaterial`, `createPhotoFacadePanel`) mapping perspective-rectified, aspect-fitted Wikimedia Commons facade crops onto recessed 3D panels with synthesized glass/stone/brick roughness, bump, and twilight-emissive maps (with instant procedural fallbacks).
 
-### `assets/buildings/` (21 files)
-Reference Wikimedia Commons photographs kept in-repo for the legacy `src/photoTextures.js` spec (not actively loaded at runtime):
-- `angell_hall.jpg`, `beyster_eecs.jpg`, `burton_tower.jpg`, `crisler_center.jpg`, `duderstadt.jpg`, `hatcher_library.jpg`, `hill_auditorium.jpg`, `kerrytown.jpg`, `law_quad.jpg`, `lurie_tower.jpg`, `main_street.jpg`, `michigan_stadium.jpg`, `michigan_theater.jpg`, `michigan_union.jpg`, `nickels_arcade.jpg`, `ross_business.jpg`, `tower_plaza.jpg`, `um_hospital.jpg`, `yost_arena.jpg`, `zingermans.jpg` — Historical reference elevation photos of each named Ann Arbor/UM landmark.
-- `manifest.json` — Metadata manifest generated when those reference photos were downloaded.
+### `assets/buildings/` (31 files)
+Freely licensed Wikimedia Commons architectural reference and PBR facade photographs loaded at runtime by `src/photoTextures.js`:
+- Core landmark elevations (`20` files): `angell_hall.jpg`, `beyster_eecs.jpg`, `burton_tower.jpg`, `crisler_center.jpg`, `duderstadt.jpg`, `hatcher_library.jpg`, `hill_auditorium.jpg`, `kerrytown.jpg`, `law_quad.jpg`, `lurie_tower.jpg`, `main_street.jpg`, `michigan_stadium.jpg`, `michigan_theater.jpg`, `michigan_union.jpg`, `nickels_arcade.jpg`, `ross_business.jpg`, `tower_plaza.jpg`, `um_hospital.jpg`, `yost_arena.jpg`, `zingermans.jpg`.
+- High-resolution multi-angle facade, detail, scoreboard, portal & night-marquee photographs (`10` files): `michigan_stadium_aerial.jpg`, `michigan_stadium_colonnade.jpg`, `michigan_stadium_facade.jpg`, `michigan_stadium_scoreboard.jpg`, `michigan_union_ballroom.jpg`, `michigan_union_front.jpg`, `michigan_union_night.jpg`, `michigan_theater_entrance.jpg`, `michigan_theater_facade.jpg`, `michigan_theater_marquee.jpg`.
+- `manifest.json` — Attribution manifest listing Wikimedia Commons source titles, URLs, and CC/PD licenses for all 30 photographs.
 
 ---
 
@@ -75,8 +78,9 @@ Reference Wikimedia Commons photographs kept in-repo for the legacy `src/photoTe
   - District/landmark builders: `src/landmarks3D.js`, `src/kerrytown3D.js`, `src/stateStreet3D.js`, `src/medicalAndArb3D.js`, `src/northCampus3D.js`, `src/downtownAndAmtrak3D.js`.
   - Roads/sidewalks/signs: `src/streetscape.js` driven by `src/worldData.js`.
 - **How `.jpg` Files in `assets/buildings/` Are Mapped to Materials**:
-  - `src/photoTextures.js` defines `PHOTO_FACADE_SPECS` (mapping keys like `burton_tower` → `./assets/buildings/burton_tower.jpg` with normalized crop rectangles `[u0, v0, u1, v1]`, output canvas dimensions, and `frameHex`).
-  - **Current runtime status**: `src/photoTextures.js` is **not imported anywhere**; all active buildings use procedural Three.js 3D geometry and canvas-generated masonry/signage textures (`ARCH_MATS`, `getMasonryMaterial`, `makeLabelTexture`).
+  - `src/photoTextures.js` defines `PHOTO_FACADE_SPECS` (mapping keys like `michigan_union_ballroom_bay`, `michigan_theater_east_frieze`, `michigan_stadium_scoreboard_m` → `./assets/buildings/*.jpg` with normalized crop rectangles `[u0, v0, u1, v1]`, optional `keystoneTop` rectification, output dimensions, and `surfaceProfile`).
+  - `getPhotoFacadeMaterial(photoKey, fallbackMat, options)` clones `fallbackMat` immediately so rendering never blocks or breaks offline/in headless JSC, deduplicates HTTP image loads per URL, aspect-fits/rectifies the cropped facade, and synthesizes per-pixel `bumpMap`, `roughnessMap` (smooth reflective window glass vs. matte brick/carved stone/glazed tile), and optional `emissiveMap` for twilight/night window & marquee glow.
+  - `createPhotoFacadePanel(photoKey, fallbackMat, opts)` mounts a recessed PBR photo-facade slab inside projecting 3D stone/brick jamb pilasters, header lintels, and sills (`landmarks3D.js` and `stateStreet3D.js`).
 - **Bounding Boxes & Collision Registration**:
   - In `src/worldBuilder.js`, `placeLandmark3D(meshGroup, { x, z, w, d, h, label, minimapColor, plazaPad, brickPlaza, collide = true })` positions the 3D group, adds an optional plaza apron, pushes `{ minX: x - w/2, maxX: x + w/2, minZ: z - d/2, maxZ: z + d/2, height: h + 4, label }` into `colliders`, and pushes `{ x, z, w, d, color, label }` into `mapBuildings`.
   - `add3DBuilding(...)` wraps `build3DArchitecturalWing(...)` + optional signage and delegates to `placeLandmark3D(...)`.

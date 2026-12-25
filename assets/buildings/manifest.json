@@ -138,5 +138,75 @@
     "source_title": "File:University of Michigan August 2013 021 (Bob and Betty Beyster Building).jpg",
     "source_url": "https://commons.wikimedia.org/wiki/File:University_of_Michigan_August_2013_021_(Bob_and_Betty_Beyster_Building).jpg",
     "license": "CC BY-SA 4.0"
+  },
+  "michigan_stadium_aerial": {
+    "label": "Michigan Stadium (Aerial Bowl & Scoreboards)",
+    "file": "./assets/buildings/michigan_stadium_aerial.jpg",
+    "source_title": "File:Michigan Stadium Aerial.jpg",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Michigan_Stadium_Aerial.jpg",
+    "license": "CC BY-SA 4.0"
+  },
+  "michigan_stadium_facade": {
+    "label": "Michigan Stadium (Brick Colonnade & Press Box Tower)",
+    "file": "./assets/buildings/michigan_stadium_facade.jpg",
+    "source_title": "File:University of Michigan August 2013 251 (Michigan Stadium).jpg",
+    "source_url": "https://commons.wikimedia.org/wiki/File:University_of_Michigan_August_2013_251_(Michigan_Stadium).jpg",
+    "license": "CC BY-SA 4.0"
+  },
+  "michigan_stadium_scoreboard": {
+    "label": "Michigan Stadium (Block M Scoreboard & Endzone Gates)",
+    "file": "./assets/buildings/michigan_stadium_scoreboard.jpg",
+    "source_title": "File:New Michigan Stadium Video Scoreboard Facade.jpg",
+    "source_url": "https://commons.wikimedia.org/wiki/File:New_Michigan_Stadium_Video_Scoreboard_Facade.jpg",
+    "license": "CC BY-SA 4.0"
+  },
+  "michigan_stadium_colonnade": {
+    "label": "Michigan Stadium (Blind-Arch Brick Wall & Rim Fascia)",
+    "file": "./assets/buildings/michigan_stadium_colonnade.jpg",
+    "source_title": "File:Circle of Champions Colonnade Michigan Stadium.JPG",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Circle_of_Champions_Colonnade_Michigan_Stadium.JPG",
+    "license": "CC BY 3.0"
+  },
+  "michigan_union_front": {
+    "label": "Michigan Union (State Street Front Elevation & Tower)",
+    "file": "./assets/buildings/michigan_union_front.jpg",
+    "source_title": "File:Michigan Union, University of Michigan, State Street, Ann Arbor, MI.jpg",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Michigan_Union,_University_of_Michigan,_State_Street,_Ann_Arbor,_MI.jpg",
+    "license": "CC BY-SA 2.0"
+  },
+  "michigan_union_ballroom": {
+    "label": "Michigan Union (Collegiate Gothic Ballroom Wing Facade)",
+    "file": "./assets/buildings/michigan_union_ballroom.jpg",
+    "source_title": "File:Michigan Union, University of Michigan, State Street, Ann Arbor, MI - 54381357734.jpg",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Michigan_Union,_University_of_Michigan,_State_Street,_Ann_Arbor,_MI_-_54381357734.jpg",
+    "license": "CC BY-SA 2.0"
+  },
+  "michigan_union_night": {
+    "label": "Michigan Union (Twilight & Night Illuminated Facade)",
+    "file": "./assets/buildings/michigan_union_night.jpg",
+    "source_title": "File:Michigan Union at Night, University of Michigan Campus, Ann Arbor, Michigan.JPG",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Michigan_Union_at_Night,_University_of_Michigan_Campus,_Ann_Arbor,_Michigan.JPG",
+    "license": "CC BY 3.0"
+  },
+  "michigan_theater_facade": {
+    "label": "Michigan Theater (Full Liberty Street Ortho Facade)",
+    "file": "./assets/buildings/michigan_theater_facade.jpg",
+    "source_title": "File:Michigan Theater, Liberty Street, Ann Arbor, MI - 54380295137.jpg",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Michigan_Theater,_Liberty_Street,_Ann_Arbor,_MI_-_54380295137.jpg",
+    "license": "CC BY-SA 2.0"
+  },
+  "michigan_theater_marquee": {
+    "label": "Michigan Theater (Neon Blade Sign & Lit Marquee at Night)",
+    "file": "./assets/buildings/michigan_theater_marquee.jpg",
+    "source_title": "File:Michigan Theater, Ann Arbor.jpg",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Michigan_Theater,_Ann_Arbor.jpg",
+    "license": "CC BY-SA 4.0"
+  },
+  "michigan_theater_entrance": {
+    "label": "Michigan Theater (Recessed Ticket Booth & Lobby Doors)",
+    "file": "./assets/buildings/michigan_theater_entrance.jpg",
+    "source_title": "File:Michigan Theater at Night, Ann Arbor, Michigan.JPG",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Michigan_Theater_at_Night,_Ann_Arbor,_Michigan.JPG",
+    "license": "CC BY 3.0"
   }
 }
