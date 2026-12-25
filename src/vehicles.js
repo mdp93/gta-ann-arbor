@@ -1569,7 +1569,10 @@ export class VehicleManager {
     if (v.y <= 0.25 && v.speed > 24) {
       for (const ramp of this.world.ramps) {
         if (Math.hypot(v.x - ramp.x, v.z - ramp.z) < ramp.radius) {
-          v.vy = ramp.boostVy * Math.min(1.38, v.speed / 46);
+          const launchScale = ramp.boostVy > 22
+            ? Math.min(1.45, Math.max(0.92, v.speed / 42))
+            : Math.min(1.38, v.speed / 46);
+          v.vy = ramp.boostVy * launchScale;
           v.y = 0.48;
           v.activeStuntRamp = ramp;
           this.audio.playJump();

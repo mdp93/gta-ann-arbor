@@ -275,7 +275,8 @@ export function buildAnnArborWorld(scene) {
   const quayPaverMat = getMasonryMaterial('#8c4637', '#59271d', { style: 'brick', repeatX: 12, repeatY: 2 });
   const quaySpans = [
     [-380.0, -121.2], // West of Broadway Bridge (Amtrak, Argo, West North Campus)
-    [-98.8,  228.8],  // Between Broadway Bridge & Fuller Rd Bridge (Gandy Dancer, Moore Music, Medical Bluff)
+    [-98.8,  10.0],   // Broadway Bridge to Huron River Stunt Ramp gap
+    [26.0,   228.8],  // Huron River Stunt Ramp gap to Fuller Rd Bridge (Gandy Dancer, Moore Music, Medical Bluff)
     [251.2,  450.0],  // East of Fuller Rd Bridge (Huron Towers & Nichols Arboretum)
   ];
 
@@ -1415,7 +1416,7 @@ export function buildAnnArborWorld(scene) {
   // 10. TEN UNIQUE STUNT JUMP RAMPS ACROSS ANN ARBOR (With GTA Slow-Motion Cinematic Camera!)
   const rampMat = new THREE.MeshStandardMaterial({ color: 0xffcb05, roughness: 0.32, metalness: 0.45 });
   const chevronMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
-  function addStuntRamp(id, x, z, dirX, dirZ, label) {
+  function addStuntRamp(id, x, z, dirX, dirZ, label, boostVy = 18.8) {
     const group = new THREE.Group();
     const wedge = new THREE.Mesh(new THREE.BoxGeometry(7.2, 1.85, 9.6), rampMat);
     wedge.rotation.x = -0.25;
@@ -1435,19 +1436,19 @@ export function buildAnnArborWorld(scene) {
     group.rotation.y = Math.atan2(dirX, dirZ);
     worldGroup.add(group);
 
-    ramps.push({ id, x, z, radius: 5.5, dirX, dirZ, boostVy: 18.8, label });
+    ramps.push({ id, x, z, radius: 5.5, dirX, dirZ, boostVy, label });
   }
 
-  addStuntRamp('stunt_1',  60,    78,     0, -1, "Diag Bronze Block 'M' Launch");
-  addStuntRamp('stunt_2',  -135,  348,    0, -1, 'Big House 50-Yard Goalpost Launch');
-  addStuntRamp('stunt_3',  85,    -396,   0, -1, 'Lurie Bell Tower Spire Launch');
-  addStuntRamp('stunt_4',  -65,   -248,   1,  0, 'Kerrytown Depot Riverside Jump');
-  addStuntRamp('stunt_5',  -105,  -202,   0, -1, 'Broadway Bridge Approach Vault');
-  addStuntRamp('stunt_6',  -57,   36,     0, -1, 'Maynard & Nickels Courtyard Launch');
-  addStuntRamp('stunt_7',  124.5, -142,   0, -1, 'Michigan Medicine Skybridge Launch');
-  addStuntRamp('stunt_8',  275,   -375.5, 1,  0, 'Huron Towers Bluff Megajump');
-  addStuntRamp('stunt_9',  296,   18,     0,  1, 'Nichols Arboretum Overlook Jump');
-  addStuntRamp('stunt_10', -161,  -38,    0, -1, 'Downtown Courthouse Alley Jump');
+  addStuntRamp('stunt_1',  60,   78,   0, -1, "Diag Bronze Block 'M' Launch");
+  addStuntRamp('stunt_2',  -135, 348,  0, -1, 'Big House 50-Yard Goalpost Launch');
+  addStuntRamp('stunt_3',  85,   -396, 0, -1, 'Lurie Bell Tower Spire Launch');
+  addStuntRamp('stunt_4',  -65,  -248, 1,  0, 'Kerrytown Depot Riverside Jump');
+  addStuntRamp('stunt_5',  18,   -256, 0, -1, 'Huron River Jump to North Campus', 29.5);
+  addStuntRamp('stunt_6',  -57,  36,   0, -1, 'Maynard & Nickels Courtyard Launch');
+  addStuntRamp('stunt_7',  142,  -148, 0, -1, 'Michigan Medicine Loading Dock Launch');
+  addStuntRamp('stunt_8',  332,  -356, 1,  0, 'Huron Towers Bluff Megajump');
+  addStuntRamp('stunt_9',  296,  18,   0,  1, 'Nichols Arboretum Overlook Jump');
+  addStuntRamp('stunt_10', -166, -54,  0, -1, 'Downtown Courthouse Alley Jump');
 
   // 11. DESTRUCTIBLE STREETLIGHTS, FIRE HYDRANTS & CONES ON RAISED SIDEWALKS
   const coneMat = new THREE.MeshStandardMaterial({ color: 0xff5a00, roughness: 0.55 });
