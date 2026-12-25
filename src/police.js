@@ -31,12 +31,103 @@ export class PoliceManager {
     this.spawnCheckTimer = 0;
     this.sprayCooldown = 0;
     this.lockWantedMin = 0;
+    this.roadblockCooldown = 0;
+    this.roadblockVehicles = [];
+    this.spikeStrips = [];
 
     // 5-Star AAPD Police Helicopter with sweeping spotlight
     this.heli = this.buildHelicopter();
     this.heli.group.visible = false;
     scene.add(this.heli.group);
     this.heliAngle = 0;
+  }
+
+  buildSpikeStripMesh(x, z, heading) {
+    const group = new THREE.Group();
+    const base = new THREE.Mesh(
+      new THREE.BoxGeometry(10.5, 0.14, 0.9),
+      new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.55, metalness: 0.3 })
+    );
+    base.position.y = 0.08;
+    group.add(base);
+
+    const spikeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.85, roughness: 0.25 });
+    for (let i = -4.5; i <= 4.5; i += 0.9) {
+      const s = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.26, 4), spikeMat);
+      s.position.set(i, 0.22, 0);
+      group.add(s);
+    }
+    group.position.set(x, 0, z);
+    group.rotation.y = heading;
+    this.scene.add(group);
+    return group;
+  }
+
+  clearRoadblocks() {
+    for (const st of this.spikeStrips) {
+      this.scene.remove(st.mesh);
+    }
+    this.spikeStrips = [];
+    for (const v of this.roadblockVehicles) {
+      if (v && !v.isPlayerControlled && !v.destroyed) {
+        this.vehicleMgr.removeVehicle(v);
+      }
+    }
+    this.roadblockVehicles = [];
+  }
+
+  deployRoadblock(player) {
+    if (this.roadblockVehicles.length >= 2) return;
+    let bestNode = null;
+    let bestScore = Infinity;
+    for (const n of Object.values(NODES)) {
+      const d = Math.hypot(n.x - player.x, n.z - player.z);
+      if (d > 68 && d < 145) {
+        const score = Math.abs(d - 95) + Math.random() * 20;
+        if (score < bestScore) {
+          bestScore = score;
+          bestNode = n;
+        }
+      }
+    }
+    if (!bestNode) return;
+    const heading = Math.atan2(player.x - bestNode.x, player.z - bestNode.z);
+    const perpX = Math.cos(heading);
+    const perpZ = -Math.sin(heading);
+
+    // Park 2 police cruisers flanking the road with a spike strip across the middle
+    const leftCop = this.vehicleMgr.spawnVehicle(
+      player.wantedLevel >= 4 ? 'swat' : 'police',
+      bestNode.x - perpX * 5.8,
+      bestNode.z - perpZ * 5.8,
+      heading + Math.PI / 2,
+      { isParked: true }
+    );
+    const rightCop = this.vehicleMgr.spawnVehicle(
+      'police',
+      bestNode.x + perpX * 5.8,
+      bestNode.z + perpZ * 5.8,
+      heading - Math.PI / 2,
+      { isParked: true }
+    );
+    if (leftCop) {
+      leftCop.isRoadblock = true;
+      this.roadblockVehicles.push(leftCop);
+    }
+    if (rightCop) {
+      rightCop.isRoadblock = true;
+      this.roadblockVehicles.push(rightCop);
+    }
+
+    const stripMesh = this.buildSpikeStripMesh(bestNode.x, bestNode.z, heading);
+    this.spikeStrips.push({
+      x: bestNode.x,
+      z: bestNode.z,
+      radius: 5.8,
+      triggered: false,
+      mesh: stripMesh,
+    });
+    this.onToast('AAPD ROADBLOCK & SPIKE STRIPS deployed ahead!', 'police');
   }
 
   buildHelicopter() {
@@ -169,6 +260,7 @@ export class PoliceManager {
     this.evadeTimer = 0;
     this.bustedProgress = 0;
     this.heli.group.visible = false;
+    this.clearRoadblocks();
 
     for (const v of this.vehicleMgr.vehicles) {
       if (v.isPolice && !v.isPlayerControlled) {
@@ -237,7 +329,41 @@ export class PoliceManager {
     if (player.wantedLevel <= 0) {
       this.heli.group.visible = false;
       this.audio.setSirenIntensity(0);
-      return { flashingEvade: false };
+      return { flashingEvade: false, evadeProgress: 0, spikeActive: false };
+    }
+
+    // 3+ Stars: Deploy roadblocks & spike strips periodically
+    this.roadblockCooldown = Math.max(0, this.roadblockCooldown - dt);
+    if (player.wantedLevel >= 3 && this.roadblockCooldown <= 0 && this.spikeStrips.length < 1) {
+      this.roadblockCooldown = 22;
+      this.deployRoadblock(player);
+    }
+
+    // Check spike strip hits
+    let spikeActive = false;
+    if (player.inVehicle) {
+      const pv = player.inVehicle;
+      if ((pv.puncturedTimer || 0) > 0) spikeActive = true;
+      for (const st of this.spikeStrips) {
+        const d = Math.hypot(pv.x - st.x, pv.z - st.z);
+        if (!st.triggered && d < st.radius && Math.abs(pv.speed) > 4) {
+          st.triggered = true;
+          pv.puncturedTimer = 10.0;
+          pv.speed *= 0.55;
+          spikeActive = true;
+          this.onToast('TIRES PUNCTURED BY SPIKE STRIP! Handling degraded.', 'police');
+          for (let k = 0; k < 8; k++) {
+            this.vehicleMgr.emitSmoke(
+              pv.x + (Math.random() - 0.5) * 2.2,
+              0.4,
+              pv.z + (Math.random() - 0.5) * 2.2,
+              0xfef08a,
+              0.8,
+              0.4
+            );
+          }
+        }
+      }
     }
 
     this.spawnCheckTimer -= dt;
@@ -310,13 +436,15 @@ export class PoliceManager {
 
     // Fairer GTA-style Evade Timer when out of cop sight (> 78 units)
     let flashingEvade = false;
+    let evadeProgress = 0;
     if (closestCopDist > 78 && player.wantedLevel < 5 && this.lockWantedMin === 0) {
       this.evadeTimer += dt;
       flashingEvade = true;
       const needed = 7.5 + player.wantedLevel * 2.8;
+      evadeProgress = Math.min(1, this.evadeTimer / needed);
       if (this.evadeTimer >= needed) {
         this.clearWanted(player, false);
-        return { flashingEvade: false };
+        return { flashingEvade: false, evadeProgress: 0, spikeActive: false };
       }
     } else {
       this.evadeTimer = Math.max(0, this.evadeTimer - dt * 0.5);
@@ -333,6 +461,6 @@ export class PoliceManager {
       this.bustedProgress = Math.max(0, this.bustedProgress - dt * 1.2);
     }
 
-    return { flashingEvade };
+    return { flashingEvade, evadeProgress, spikeActive };
   }
 }

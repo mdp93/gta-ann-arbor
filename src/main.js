@@ -1105,7 +1105,8 @@ function updateCamera(dt) {
   camera.position.copy(camCurrentPos);
   camera.lookAt(camCurrentLook);
 
-  atmosphere.update(player.x, player.z);
+  atmosphere.update(player.x, player.z, dt);
+  vehicleMgr.headlightsForced = atmosphere.nightFactor >= 0.45 || weather.mode === 'rain';
 }
 
 function collectMapState() {

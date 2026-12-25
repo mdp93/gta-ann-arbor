@@ -38,18 +38,51 @@ export const LIGHTING_PRESETS = [
     skyTop: '#090d1e',
     skyMid: '#1e2952',
     skyHorizon: '#c2410c',
-    fogColor: 0x1a223d,
-    fogDensity: 0.0014,
+    fogColor: 0x1e2948,
+    fogDensity: 0.00125,
     sunColor: 0xfb923c,
-    sunIntensity: 1.05,
-    sunPos: [175, 48, 110],
-    hemiSky: 0x64748b,
-    hemiGround: 0x1e293b,
-    hemiIntensity: 0.65,
-    exposure: 1.18,
+    sunIntensity: 1.15,
+    sunPos: [175, 52, 110],
+    hemiSky: 0x7c8ea8,
+    hemiGround: 0x223044,
+    hemiIntensity: 0.72,
+    exposure: 1.22,
     headlightsOn: true,
   },
 ];
+
+// Full day-night cycle keyframes (phase in 0..1)
+// 0.00 = Clear Midday (12:00 PM), 0.36 = Golden Hour (6:30 PM), 0.68 = Twilight Neon / Night (10:30 PM), 1.00 = Clear Midday
+const CYCLE_KEYFRAMES = [
+  { phase: 0.0, presetIdx: 1, nightFactor: 0.0 },
+  { phase: 0.36, presetIdx: 0, nightFactor: 0.15 },
+  { phase: 0.68, presetIdx: 2, nightFactor: 1.0 },
+  { phase: 1.0, presetIdx: 1, nightFactor: 0.0 },
+];
+
+function lerpColorHex(hexA, hexB, t) {
+  const ar = (hexA >> 16) & 0xff;
+  const ag = (hexA >> 8) & 0xff;
+  const ab = hexA & 0xff;
+  const br = (hexB >> 16) & 0xff;
+  const bg = (hexB >> 8) & 0xff;
+  const bb = hexB & 0xff;
+  const r = Math.round(ar + (br - ar) * t);
+  const g = Math.round(ag + (bg - ag) * t);
+  const b = Math.round(ab + (bb - ab) * t);
+  return (r << 16) | (g << 8) | b;
+}
+
+function lerpCssColor(cssA, cssB, t) {
+  const a = parseInt(cssA.replace('#', ''), 16);
+  const b = parseInt(cssB.replace('#', ''), 16);
+  const out = lerpColorHex(a, b, t);
+  return '#' + out.toString(16).padStart(6, '0');
+}
+
+function lerp(a, b, t) {
+  return a + (b - a) * t;
+}
 
 function makeSkyTexture(preset) {
   const canvas = document.createElement('canvas');
@@ -133,6 +166,16 @@ export class AtmosphereController {
     this.sunLight = sunLight;
     this.presetIdx = 0;
 
+    // Dynamic day/night cycle state (~200s per full cycle, starts at Golden Hour)
+    this.autoCycle = true;
+    this.cycleDuration = 200;
+    this.dayPhase = 0.36; // Golden Hour start
+    this.nightFactor = 0.15;
+    this.timeLabel = '06:30 PM';
+    this._skyRefreshTimer = 0;
+    this._lastSkyPhase = -1;
+    this.onNightChange = null;
+
     // Sky Dome Mesh that follows the camera XZ
     this.skyMat = new THREE.MeshBasicMaterial({
       map: makeSkyTexture(LIGHTING_PRESETS[0]),
@@ -152,32 +195,118 @@ export class AtmosphereController {
 
   cyclePreset() {
     this.presetIdx = (this.presetIdx + 1) % LIGHTING_PRESETS.length;
+    const kf = CYCLE_KEYFRAMES.find((k) => k.presetIdx === this.presetIdx);
+    if (kf) this.dayPhase = kf.phase;
     this.applyPreset(this.presetIdx);
+    this._lastSkyPhase = this.dayPhase;
     return this.currentPreset.name;
+  }
+
+  toggleAutoCycle() {
+    this.autoCycle = !this.autoCycle;
+    return this.autoCycle;
+  }
+
+  _updateTimeLabel() {
+    // Map dayPhase 0..1 to 12:00 PM -> 12:00 AM -> 12:00 PM
+    const hours24 = (12 + this.dayPhase * 24) % 24;
+    const h = Math.floor(hours24);
+    const m = Math.floor((hours24 - h) * 60);
+    const suffix = h >= 12 ? 'PM' : 'AM';
+    const h12 = h % 12 === 0 ? 12 : h % 12;
+    this.timeLabel = `${String(h12).padStart(2, '0')}:${String(m).padStart(2, '0')} ${suffix}`;
+  }
+
+  _sampleCycle(phase) {
+    const p = ((phase % 1) + 1) % 1;
+    let a = CYCLE_KEYFRAMES[0];
+    let b = CYCLE_KEYFRAMES[1];
+    for (let i = 0; i < CYCLE_KEYFRAMES.length - 1; i++) {
+      if (p >= CYCLE_KEYFRAMES[i].phase && p <= CYCLE_KEYFRAMES[i + 1].phase) {
+        a = CYCLE_KEYFRAMES[i];
+        b = CYCLE_KEYFRAMES[i + 1];
+        break;
+      }
+    }
+    const span = Math.max(0.0001, b.phase - a.phase);
+    const rawT = (p - a.phase) / span;
+    const t = rawT * rawT * (3 - 2 * rawT); // smoothstep
+
+    const pa = LIGHTING_PRESETS[a.presetIdx];
+    const pb = LIGHTING_PRESETS[b.presetIdx];
+    const nightFactor = lerp(a.nightFactor, b.nightFactor, t);
+
+    return {
+      name: t < 0.5 ? pa.name : pb.name,
+      presetIdx: t < 0.5 ? a.presetIdx : b.presetIdx,
+      skyTop: lerpCssColor(pa.skyTop, pb.skyTop, t),
+      skyMid: lerpCssColor(pa.skyMid, pb.skyMid, t),
+      skyHorizon: lerpCssColor(pa.skyHorizon, pb.skyHorizon, t),
+      fogColor: lerpColorHex(pa.fogColor, pb.fogColor, t),
+      fogDensity: lerp(pa.fogDensity, pb.fogDensity, t),
+      sunColor: lerpColorHex(pa.sunColor, pb.sunColor, t),
+      sunIntensity: lerp(pa.sunIntensity, pb.sunIntensity, t),
+      sunPos: [
+        lerp(pa.sunPos[0], pb.sunPos[0], t),
+        lerp(pa.sunPos[1], pb.sunPos[1], t),
+        lerp(pa.sunPos[2], pb.sunPos[2], t),
+      ],
+      hemiSky: lerpColorHex(pa.hemiSky, pb.hemiSky, t),
+      hemiGround: lerpColorHex(pa.hemiGround, pb.hemiGround, t),
+      hemiIntensity: lerp(pa.hemiIntensity, pb.hemiIntensity, t),
+      exposure: lerp(pa.exposure, pb.exposure, t),
+      headlightsOn: nightFactor >= 0.45,
+      nightFactor,
+    };
+  }
+
+  _applySampledState(s, updateSkyTexture) {
+    if (updateSkyTexture) {
+      const oldMap = this.skyMat.map;
+      this.skyMat.map = makeSkyTexture(s);
+      this.skyMat.needsUpdate = true;
+      if (oldMap && oldMap.dispose) oldMap.dispose();
+    }
+
+    if (this.scene.fog) {
+      this.scene.fog.color.setHex(s.fogColor);
+      this.scene.fog.density = s.fogDensity;
+    }
+
+    this.sunLight.color.setHex(s.sunColor);
+    this.sunLight.intensity = s.sunIntensity;
+    this.sunPosOffset = s.sunPos;
+
+    this.hemiLight.color.setHex(s.hemiSky);
+    this.hemiLight.groundColor.setHex(s.hemiGround);
+    this.hemiLight.intensity = s.hemiIntensity;
+
+    this.renderer.toneMappingExposure = s.exposure;
+    this.nightFactor = s.nightFactor;
+    this.presetIdx = s.presetIdx;
+    this._updateTimeLabel();
   }
 
   applyPreset(idx) {
     const p = LIGHTING_PRESETS[idx];
-    this.skyMat.map = makeSkyTexture(p);
-    this.skyMat.needsUpdate = true;
-
-    if (this.scene.fog) {
-      this.scene.fog.color.setHex(p.fogColor);
-      this.scene.fog.density = p.fogDensity;
-    }
-
-    this.sunLight.color.setHex(p.sunColor);
-    this.sunLight.intensity = p.sunIntensity;
-    this.sunPosOffset = p.sunPos;
-
-    this.hemiLight.color.setHex(p.hemiSky);
-    this.hemiLight.groundColor.setHex(p.hemiGround);
-    this.hemiLight.intensity = p.hemiIntensity;
-
-    this.renderer.toneMappingExposure = p.exposure;
+    const kf = CYCLE_KEYFRAMES.find((k) => k.presetIdx === idx);
+    this.nightFactor = kf ? kf.nightFactor : p.headlightsOn ? 1.0 : 0.0;
+    this._applySampledState({ ...p, presetIdx: idx, nightFactor: this.nightFactor }, true);
   }
 
-  update(px, pz) {
+  update(px, pz, dt = 0) {
+    if (this.autoCycle && dt > 0) {
+      this.dayPhase = (this.dayPhase + dt / this.cycleDuration) % 1;
+      const sampled = this._sampleCycle(this.dayPhase);
+      this._skyRefreshTimer += dt;
+      const refreshSky = this._skyRefreshTimer >= 1.5 || Math.abs(this.dayPhase - this._lastSkyPhase) > 0.025;
+      if (refreshSky) {
+        this._skyRefreshTimer = 0;
+        this._lastSkyPhase = this.dayPhase;
+      }
+      this._applySampledState(sampled, refreshSky);
+    }
+
     this.skyDome.position.set(px, 0, pz);
     const [ox, oy, oz] = this.sunPosOffset;
     this.sunLight.position.set(px + ox, oy, pz + oz);

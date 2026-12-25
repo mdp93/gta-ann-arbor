@@ -86,6 +86,25 @@ export const VEHICLE_TYPES = {
     rimColor: 0xd1d5db,
     enginePitch: 1.02,
   },
+  bicycle: {
+    id: 'bicycle',
+    name: 'A2 BIKE LANE CRUISER',
+    bodyStyle: 'scooter',
+    width: 0.85,
+    length: 1.95,
+    height: 1.15,
+    wheelRadius: 0.34,
+    maxSpeed: 24,
+    accel: 18,
+    brake: 32,
+    turnRate: 3.1,
+    mass: 0.28,
+    maxHp: 60,
+    color: 0x10b981,
+    stripeColor: 0xfef08a,
+    rimColor: 0xe2e8f0,
+    enginePitch: 0.4,
+  },
   scooter: {
     id: 'scooter',
     name: 'SPIN E-MOPED',
@@ -1053,10 +1072,11 @@ export class VehicleManager {
   }
 
   pickTrafficType(seed = Math.random()) {
-    if (seed < 0.13) return 'blue_bus';
-    if (seed < 0.24) return 'deli_van';
+    if (seed < 0.16) return 'blue_bus';
+    if (seed < 0.26) return 'deli_van';
     if (seed < 0.39) return 'wolverine_gt';
-    if (seed < 0.47) return 'scooter';
+    if (seed < 0.46) return 'scooter';
+    if (seed < 0.56) return 'bicycle';
     return 'student_car';
   }
 
@@ -1069,9 +1089,9 @@ export class VehicleManager {
 
     let laneOffset = 3.4;
     if (laneStyle === 'bike_ave') {
-      laneOffset = type === 'scooter' ? 6.4 : 3.2;
+      laneOffset = type === 'bicycle' ? 6.9 : type === 'scooter' ? 6.4 : 3.2;
     } else if (laneStyle === '4lane') {
-      laneOffset = type === 'blue_bus' || laneChoice === 'outer' ? 5.4 : 2.3;
+      laneOffset = type === 'blue_bus' || laneChoice === 'outer' ? 5.4 : type === 'bicycle' ? 6.6 : 2.3;
     }
 
     const dx = nb.x - na.x;
@@ -1466,9 +1486,14 @@ export class VehicleManager {
     const grip = this.weatherGrip || 1.0;
     const turboSpeedMult = v.turboLevel ? 1.18 : 1.0;
     const turboAccelMult = v.turboLevel ? 1.25 : 1.0;
-    let maxSpd = spec.maxSpeed * turboSpeedMult;
-    let accel = spec.accel * turboAccelMult * (0.85 + 0.15 * grip);
-    const effectiveBrake = spec.brake * grip;
+    const isPunctured = (v.puncturedTimer || 0) > 0;
+    if (isPunctured) {
+      v.puncturedTimer = Math.max(0, v.puncturedTimer - dt);
+    }
+    const punctureMult = isPunctured ? 0.5 : 1.0;
+    let maxSpd = spec.maxSpeed * turboSpeedMult * punctureMult;
+    let accel = spec.accel * turboAccelMult * (0.85 + 0.15 * grip) * (isPunctured ? 0.6 : 1.0);
+    const effectiveBrake = spec.brake * grip * (isPunctured ? 0.72 : 1.0);
 
     const boosting = input.sprint && input.forward && v.nos > 4;
     if (boosting) {

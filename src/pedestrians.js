@@ -324,6 +324,30 @@ export class PedestrianManager {
     spawnSocialPed(-287.2, -7.2, Math.PI, 'um_student');
     spawnSocialPed(-141.0, -11.5, Math.PI, 'townie');
 
+    // (J) Extra Hub Crowd Density: Michigan Union, The Diag, Main Street & The Big House
+    const extraHubWalkers = [
+      // Michigan Union plaza
+      { x: -13.5, z: 90, r: 10, count: 4, kinds: ['um_student', 'varsity', 'professor'] },
+      // The Diag high-traffic heart
+      { x: 62.5, z: 58, r: 22, count: 6, kinds: ['um_student', 'varsity', 'skater', 'jogger', 'professor'] },
+      // Downtown Main Street corridor
+      { x: -210, z: -20, r: 16, count: 5, kinds: ['townie', 'um_student', 'professor', 'jogger'] },
+      // The Big House tailgate/forecourt
+      { x: -42, z: 278, r: 18, count: 5, kinds: ['varsity', 'um_student', 'marching_band', 'townie'] },
+    ];
+    for (const hub of extraHubWalkers) {
+      for (let i = 0; i < hub.count; i++) {
+        const ang = (i / hub.count) * Math.PI * 2 + Math.random() * 0.5;
+        const dist = 3.5 + Math.random() * (hub.r - 3.5);
+        const px = hub.x + Math.cos(ang) * dist;
+        const pz = hub.z + Math.sin(ang) * dist;
+        const kind = hub.kinds[i % hub.kinds.length];
+        const ped = this.spawnPed(px, pz, { role: 'civilian', archetypeKind: kind });
+        ped.isPlazaWalker = true;
+        ped.plazaCenter = { x: hub.x, z: hub.z, r: hub.r };
+      }
+    }
+
     // 4. 12 Plump Campus Fox Squirrels (8 on The Diag + 4 on North Campus Grove!)
     const furMat = new THREE.MeshStandardMaterial({ color: 0xa05a26, roughness: 0.82 });
     const bellyMat = new THREE.MeshStandardMaterial({ color: 0xe6b88a, roughness: 0.85 });
