@@ -172,6 +172,13 @@ function chooseDistrictArchetype(x, z) {
     if (r < 0.90) return 'jogger';
     return 'varsity';
   }
+  // Burns Park Residential Neighborhood (Park-goers, joggers, neighbors & students!)
+  if (x > 10 && z >= 238 && z <= 605) {
+    if (r < 0.38) return 'jogger';
+    if (r < 0.70) return 'townie';
+    if (r < 0.88) return 'um_student';
+    return 'professor';
+  }
   // Stadium District & UM Golf Course (Big House & Crisler)
   if (z > 230) {
     if (r < 0.42) return 'varsity';
@@ -331,7 +338,7 @@ export class PedestrianManager {
     spawnSocialPed(-287.2, -7.2, Math.PI, 'um_student');
     spawnSocialPed(-141.0, -11.5, Math.PI, 'townie');
 
-    // (J) Extra Hub Crowd Density: Michigan Union, The Diag, Main Street & The Big House
+    // (J) Extra Hub Crowd Density: Michigan Union, The Diag, Main Street, South U Strip, Burns Park & The Big House
     const extraHubWalkers = [
       // Michigan Union plaza
       { x: -13.5, z: 90, r: 10, count: 4, kinds: ['um_student', 'varsity', 'professor'] },
@@ -339,9 +346,51 @@ export class PedestrianManager {
       { x: 62.5, z: 58, r: 22, count: 6, kinds: ['um_student', 'varsity', 'skater', 'jogger', 'professor'] },
       // Downtown Main Street corridor
       { x: -210, z: -20, r: 16, count: 5, kinds: ['townie', 'um_student', 'professor', 'jogger'] },
+      // Burns Park open lawn, baseball diamond & paved walking paths
+      { x: 180, z: 325, r: 24, count: 6, kinds: ['jogger', 'townie', 'um_student', 'professor'] },
       // The Big House tailgate/forecourt
       { x: -42, z: 278, r: 18, count: 5, kinds: ['varsity', 'um_student', 'marching_band', 'townie'] },
     ];
+
+    // Extra lively sidewalk foot traffic strolling both sides of South University Ave & East U!
+    const southUSidewalkSpawns = [
+      { from: 'sou_eastu', to: 'sou_glen', t: 0.15, side: 1,  kind: 'um_student' },
+      { from: 'sou_eastu', to: 'sou_glen', t: 0.42, side: -1, kind: 'varsity' },
+      { from: 'sou_glen',  to: 'sou_eastu', t: 0.25, side: 1, kind: 'um_student' },
+      { from: 'sou_glen',  to: 'sou_eastu', t: 0.68, side: -1, kind: 'skater' },
+      { from: 'sou_state', to: 'sou_eastu', t: 0.55, side: 1, kind: 'um_student' },
+      { from: 'sou_eastu', to: 'hoo_eastu', t: 0.35, side: -1, kind: 'townie' },
+    ];
+    for (const sw of southUSidewalkSpawns) {
+      const pt = this.computeSidewalkPoint(sw.from, sw.to, sw.t, sw.side);
+      const ped = this.spawnPed(pt.x, pt.z, { role: 'civilian', archetypeKind: sw.kind });
+      ped.swFrom = sw.from;
+      ped.swTo = sw.to;
+      ped.swSide = sw.side;
+      ped.heading = pt.heading;
+    }
+
+    // (K) South University Patio & Storefront Hangout Groups (Good Time Charley's, Rendezvous, Brown Jug, Pizza House) + Burns Park Park-Goers!
+    // Good Time Charley's corner patio crowd
+    spawnSocialPed(139.5, 156.4, 0, 'um_student');
+    spawnSocialPed(142.0, 156.4, Math.PI, 'varsity');
+    spawnSocialPed(144.4, 156.6, -Math.PI * 0.65, 'um_student');
+    // Rendezvous Hookah Lounge & South U Boba storefront crowd
+    spawnSocialPed(196.0, 159.2, Math.PI * 0.35, 'um_student');
+    spawnSocialPed(198.2, 159.4, -Math.PI * 0.65, 'townie');
+    spawnSocialPed(211.5, 159.0, 0, 'um_student');
+    // The Brown Jug & Rick's north South U crowd
+    spawnSocialPed(189.0, 130.0, Math.PI * 0.4, 'varsity');
+    spawnSocialPed(191.5, 130.0, -Math.PI * 0.6, 'um_student');
+    spawnSocialPed(161.0, 130.2, Math.PI / 2, 'um_student');
+    // Burns Park Central Plaza, Ballfield spectators & Pavilion park-goers
+    spawnSocialPed(176.2, 321.5, Math.PI * 0.25, 'townie');
+    spawnSocialPed(178.4, 321.0, -Math.PI * 0.75, 'professor');
+    spawnSocialPed(184.5, 329.2, -Math.PI * 0.25, 'jogger');
+    spawnSocialPed(164.0, 298.5, -Math.PI * 0.4, 'varsity');
+    spawnSocialPed(166.5, 299.0, Math.PI * 0.5, 'um_student');
+    spawnSocialPed(157.5, 353.5, Math.PI, 'townie');
+    spawnSocialPed(159.8, 353.8, -Math.PI * 0.6, 'professor');
     for (const hub of extraHubWalkers) {
       for (let i = 0; i < hub.count; i++) {
         const ang = (i / hub.count) * Math.PI * 2 + Math.random() * 0.5;
@@ -362,6 +411,7 @@ export class PedestrianManager {
       ...Array(8).fill({ cx: 60, cz: 58, span: 34 }),
       ...Array(4).fill({ cx: 65, cz: -415, span: 22 }),
       ...Array(4).fill({ cx: 282, cz: -72, span: 26 }),
+      ...Array(4).fill({ cx: 180, cz: 325, span: 40 }),
     ];
     for (const sc of squirrelCenters) {
       const sq = new THREE.Group();

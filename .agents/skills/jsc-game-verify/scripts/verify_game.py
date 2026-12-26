@@ -79,6 +79,7 @@ MODULES = [
     'northCampus3D.js',
     'downtownAndAmtrak3D.js',
     'southSide3D.js',
+    'burnsPark3D.js',
     'streetscape.js',
     'worldBuilder.js',
     'environment.js',
@@ -593,7 +594,7 @@ for (const c of world.colliders) {
   assert(!overlapsRunway, `Collider '${c.label}' obstructs ARB Runway 06/24!`);
 }
 assert(E.getOffroadSurfaceAt(-162, 472) === 'sand' && E.getOffroadSurfaceAt(-105, 495) === 'golf_turf', 'UM Golf Course off-road surface lookup mismatch');
-for (const [destName, tx, tz] of [['Briarwood Mall', -150, 710], ['ARB Airport', -27, 1054], ['Costco Wholesale', 286, 1012]]) {
+for (const [destName, tx, tz] of [['Briarwood Mall', -150, 710], ['ARB Airport', -27, 1054], ['Costco Wholesale', 286, 1012], ['Burns Park', 180, 325], ['Baldwin & Granger', 365, 510]]) {
   const gps = E.computeGpsPath(10, 52, tx, tz);
   assert(gps.length >= 5, `Expected multi-node GPS route from Diag to ${destName}, got ${gps.length} pts`);
 }

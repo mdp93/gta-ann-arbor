@@ -6,7 +6,7 @@ Concise architectural reference for future sessions. Built as a **zero-build nat
 
 ## 1. Folder & File Map
 
-### `src/` (27 modules)
+### `src/` (28 modules)
 - `src/main.js` — App entry point, Three.js renderer/scene setup, main `animate()` loop, input/camera controller, shop/map modal UI, and HUD updates.
 - `src/worldData.js` — Single source of truth for `WORLD_BOUNDS` (`X: -365..435`, `Z: -620..1180`), Huron River bounds, `HIGHWAY_CORRIDOR_BOUNDS` (`Z: 822..928`), UM Golf off-road surface zones, `NODES`, `ROADS`, `ADJACENCY`, districts, elevation lookup, and `computeGpsPath()`.
 - `src/worldBuilder.js` — Assembles terrain, Huron River Quay barriers, streetscape, landmarks, 10 Unique Stunt Jump ramps, destructible props, `colliders`, and `mapBuildings`.
@@ -18,6 +18,7 @@ Concise architectural reference for future sessions. Built as a **zero-build nat
 - `src/northCampus3D.js` — Procedural 3D models for Huron Towers, Earl V. Moore Music School & pond, Stamps/Taubman, Bursley, Ford Robotics, G.G. Brown, and NCRC.
 - `src/downtownAndAmtrak3D.js` — Procedural 3D models for Downtown Main/Ashley storefronts, First National, Fleetwood Diner, Bill's Beer Garden, AADL, Amtrak Station + train, Gandy Dancer, and Argo Canoe Livery.
 - `src/southSide3D.js` — Procedural 3D models for the South Side expansion: UM Golf Course (drivable rolling fairways, sand bunkers, ponds, flags, golf carts, and Clubhouse), Eisenhower Pkwy & Briarwood Mall (multi-anchor galleria, drift ring road, landscaped parking lots, and light poles), reserved future I-94 ring-highway right-of-way & overpasses (`Z: 822..928`), Ann Arbor Municipal Airport (`ARB` 700m drivable Runway 06/24, taxiways, apron, terminal, rotating-beacon control tower, hangars, and parked prop planes), and Costco Wholesale warehouse + drive-through gas station (`771 Airport Blvd`).
+- `src/burnsPark3D.js` — Procedural 3D models for the South University (South U) corridor (Good Time Charley's with patio deck & string lights, Rendezvous Hookah Lounge, The Brown Jug, upgraded Rick's American Cafe, South U Galleria/boba/ramen/coffee storefronts, student apartments above retail, bike racks, and vintage globe lamps) and the Burns Park neighborhood (Burns Park centerpiece with baseball diamond, paved walking paths, historic Warming House Pavilion, playground, benches, shade trees, and 68 varied procedural Ann Arbor Craftsman, Tudor, Colonial & Foursquare houses with porches, driveways, detached garages, hedges, and fences).
 - `src/streetscape.js` — Builds asphalt roads, lane markings/bike lanes, raised sidewalks, traffic signals, street signs, and intersection geometry.
 - `src/environment.js` — Sky dome, procedural PBR `PMREMGenerator` environment map, and `AtmosphereController` (`Golden Hour`, `Clear Midday`, `Twilight Neon`).
 - `src/weather.js` — `WeatherController` cycling `clear`, `autumn`, `snow` (slick grip + AI snowplows), and `rain` (wet reflective roads + headlights).
@@ -80,7 +81,7 @@ Freely licensed Wikimedia Commons architectural reference and PBR facade photogr
 - **Construction Files**:
   - Primary orchestrator: `src/worldBuilder.js` (`buildAnnArborWorld(scene)`).
   - Shared procedural primitives: `src/architecture3D.js` (`ARCH_MATS`, `getMasonryMaterial`, `build3DArchitecturalWing`).
-  - District/landmark builders: `src/landmarks3D.js`, `src/kerrytown3D.js`, `src/stateStreet3D.js`, `src/medicalAndArb3D.js`, `src/northCampus3D.js`, `src/downtownAndAmtrak3D.js`, `src/southSide3D.js`.
+  - District/landmark builders: `src/landmarks3D.js`, `src/kerrytown3D.js`, `src/stateStreet3D.js`, `src/medicalAndArb3D.js`, `src/northCampus3D.js`, `src/downtownAndAmtrak3D.js`, `src/southSide3D.js`, `src/burnsPark3D.js`.
   - Roads/sidewalks/signs: `src/streetscape.js` driven by `src/worldData.js`.
 - **How `.jpg` Files in `assets/buildings/` Are Mapped to Materials**:
   - `src/photoTextures.js` defines `PHOTO_FACADE_SPECS` (mapping keys like `law_quad_cathedral_window`, `hatcher_single_reading_bay`, `lurie_bronze_chevron`, `michigan_union_ballroom_bay`, `michigan_theater_east_frieze`, `michigan_stadium_scoreboard_m` → `./assets/buildings/*.jpg` with normalized crop rectangles `[u0, v0, u1, v1]`, optional `keystoneTop` rectification, output dimensions, and `surfaceProfile`).

@@ -863,6 +863,8 @@ export function buildRealisticStreetsAndSigns(worldGroup, colliders, props = [])
   addDistrictGuideSign(-98, -238, 0, '↑ BROADWAY BRIDGE', 'TO NORTH CAMPUS & LURIE TOWER');
   addDistrictGuideSign(228, -238, 0, '↑ FULLER RD BRIDGE', 'TO NORTH CAMPUS & BEYSTER EECS');
   addDistrictGuideSign(-12, 226, Math.PI / 2, '↓ STADIUM DISTRICT', 'THE BIG HOUSE • CRISLER • MAIZE N SPRAY');
+  addDistrictGuideSign(138, 157.4, 0, 'SOUTH UNIVERSITY (SOUTH U)', "CHARLEY'S • PIZZA HOUSE • BROWN JUG • RENDEZVOUS");
+  addDistrictGuideSign(138, 252.4, 0, 'BURNS PARK NEIGHBORHOOD', 'BALLFIELD • WELLS ST • GRANGER AVE • BALDWIN');
   addDistrictGuideSign(-12, 436, Math.PI / 2, '↓ UM GOLF & BRIARWOOD', 'EISENHOWER PKWY • MALL RING ROAD');
   addDistrictGuideSign(-12, 788, Math.PI / 2, '↓ AIRPORT & COSTCO', 'S STATE OVERPASS → ARB RUNWAY & COSTCO');
 }

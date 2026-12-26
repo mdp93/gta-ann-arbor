@@ -1188,6 +1188,10 @@ export class VehicleManager {
     this.spawnVehicle('student_car', -155, -37.2, Math.PI / 2, { isParked: true, persistent: true }); // E Liberty St Downtown
     this.spawnVehicle('student_car', -55, 67.2, -Math.PI / 2, { isParked: true, persistent: true }); // E William St near Maynard
     this.spawnVehicle('wolverine_gt', 62, 152.2, Math.PI / 2, { isParked: true, persistent: true }); // South University Ave
+    this.spawnVehicle('scooter', 148, 152.4, Math.PI / 2, { isParked: true, persistent: true });     // South U by Good Time Charley's
+    this.spawnVehicle('student_car', 194, 152.2, Math.PI / 2, { isParked: true, persistent: true }); // South U by Rendezvous / Pizza House
+    this.spawnVehicle('student_car', 180, 247.4, Math.PI / 2, { isParked: true, persistent: true }); // Hill St along Burns Park
+    this.spawnVehicle('student_car', 298, 332.4, Math.PI / 2, { isParked: true, persistent: true }); // Wells St in Burns Park Neighborhood
     this.spawnVehicle('student_car', 127.4, -172, 0, { isParked: true, persistent: true });         // Michigan Medicine E Medical Ctr Dr
     this.spawnVehicle('student_car', 178, -487.2, Math.PI / 2, { isParked: true, persistent: true }); // North Campus Hayward St
     this.spawnVehicle('student_car', -145, 402.6, Math.PI / 2, { isParked: true, persistent: true }); // W Stadium Blvd

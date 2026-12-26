@@ -96,13 +96,20 @@ export const NODES = {
   sou_eastu: { id: 'sou_eastu', x: 120,  z: 145 },
   sou_glen:  { id: 'sou_glen',  x: 240,  z: 145 },
 
-  // Hoover Ave (Z = 240)
+  // Hoover Ave / Hill St (Z = 240)
   hoo_ash:   { id: 'hoo_ash',   x: -300, z: 240 },
   hoo_main:  { id: 'hoo_main',  x: -220, z: 240 },
   hoo_div:   { id: 'hoo_div',   x: -110, z: 240 },
   hoo_state: { id: 'hoo_state', x: 0,    z: 240 },
   hoo_eastu: { id: 'hoo_eastu', x: 120,  z: 240 },
   hoo_glen:  { id: 'hoo_glen',  x: 240,  z: 240 },
+  hoo_bald:  { id: 'hoo_bald',  x: 365,  z: 240 },
+
+  // Burns Park Neighborhood - Wells St (Z = 325, east & west gates of Burns Park)
+  wel_state: { id: 'wel_state', x: 0,    z: 325 },
+  wel_eastu: { id: 'wel_eastu', x: 120,  z: 325 },
+  wel_pack:  { id: 'wel_pack',  x: 240,  z: 325 },
+  wel_bald:  { id: 'wel_bald',  x: 365,  z: 325 },
 
   // Stadium Blvd (Z = 410)
   sta_ash:   { id: 'sta_ash',   x: -300, z: 410 },
@@ -110,6 +117,13 @@ export const NODES = {
   sta_state: { id: 'sta_state', x: 0,    z: 410 },
   sta_ind:   { id: 'sta_ind',   x: 120,  z: 410 },
   sta_stone: { id: 'sta_stone', x: 240,  z: 410 },
+  sta_bald:  { id: 'sta_bald',  x: 365,  z: 410 },
+
+  // Lower Burns Park - Granger Ave (Z = 510)
+  gra_state: { id: 'gra_state', x: 0,    z: 510 },
+  gra_ind:   { id: 'gra_ind',   x: 120,  z: 510 },
+  gra_stone: { id: 'gra_stone', x: 240,  z: 510 },
+  gra_bald:  { id: 'gra_bald',  x: 365,  z: 510 },
 
   // South Side - W & E Eisenhower Pkwy (Z = 615)
   eis_ash:   { id: 'eis_ash',   x: -300, z: 615 },
@@ -199,20 +213,31 @@ export const ROADS = [
   { a: 'sou_main',  b: 'sou_div',   name: 'Packard St',           laneStyle: 'bike_ave', speedLimit: 25 },
   { a: 'sou_div',   b: 'sou_state', name: 'E Madison St',         laneStyle: '2lane',    speedLimit: 25 },
   { a: 'sou_state', b: 'sou_eastu', name: 'South University Ave', laneStyle: 'bike_ave', speedLimit: 25 },
-  { a: 'sou_eastu', b: 'sou_glen',  name: 'Washtenaw Ave',        laneStyle: '4lane',    speedLimit: 35 },
+  { a: 'sou_eastu', b: 'sou_glen',  name: 'South University Ave', laneStyle: 'bike_ave', speedLimit: 25 },
 
-  // East-West: Hoover Ave / Hill St
+  // East-West: Hoover Ave / Hill St / Cambridge Rd
   { a: 'hoo_ash',   b: 'hoo_main',  name: 'W Hoover Ave',         laneStyle: '2lane',    speedLimit: 25 },
   { a: 'hoo_main',  b: 'hoo_div',   name: 'E Hoover Ave',         laneStyle: 'bike_ave', speedLimit: 25 },
   { a: 'hoo_div',   b: 'hoo_state', name: 'E Hoover Ave',         laneStyle: 'bike_ave', speedLimit: 25 },
   { a: 'hoo_state', b: 'hoo_eastu', name: 'Hill St',              laneStyle: '2lane',    speedLimit: 25 },
   { a: 'hoo_eastu', b: 'hoo_glen',  name: 'Hill St',              laneStyle: '2lane',    speedLimit: 25 },
+  { a: 'hoo_glen',  b: 'hoo_bald',  name: 'Cambridge Rd',         laneStyle: '2lane',    speedLimit: 25 },
+
+  // East-West: Wells St (Burns Park Residential Streets flanking Burns Park!)
+  { a: 'wel_state', b: 'wel_eastu', name: 'Wells St',             laneStyle: '2lane',    speedLimit: 25 },
+  { a: 'wel_pack',  b: 'wel_bald',  name: 'Wells St',             laneStyle: '2lane',    speedLimit: 25 },
 
   // East-West: Stadium Blvd
   { a: 'sta_ash',   b: 'sta_main',  name: 'W Stadium Blvd',       laneStyle: '4lane',    speedLimit: 35 },
   { a: 'sta_main',  b: 'sta_state', name: 'E Stadium Blvd',       laneStyle: '4lane',    speedLimit: 35 },
   { a: 'sta_state', b: 'sta_ind',   name: 'E Stadium Blvd',       laneStyle: '4lane',    speedLimit: 35 },
   { a: 'sta_ind',   b: 'sta_stone', name: 'E Stadium Blvd',       laneStyle: '4lane',    speedLimit: 35 },
+  { a: 'sta_stone', b: 'sta_bald',  name: 'E Stadium Blvd',       laneStyle: '2lane',    speedLimit: 30 },
+
+  // East-West: Granger Ave (Lower Burns Park Tree-Lined Residential Corridor)
+  { a: 'gra_state', b: 'gra_ind',   name: 'Granger Ave',          laneStyle: '2lane',    speedLimit: 25 },
+  { a: 'gra_ind',   b: 'gra_stone', name: 'Granger Ave',          laneStyle: '2lane',    speedLimit: 25 },
+  { a: 'gra_stone', b: 'gra_bald',  name: 'Granger Ave',          laneStyle: '2lane',    speedLimit: 25 },
 
   // East-West: W & E Eisenhower Pkwy (Major South Side 4-Lane Arterial!)
   { a: 'eis_ash',   b: 'eis_main',  name: 'W Eisenhower Pkwy',    laneStyle: '4lane',    speedLimit: 40 },
@@ -276,7 +301,8 @@ export const ROADS = [
   { a: 'lib_state', b: 'wil_state', name: 'S State St',           laneStyle: 'bike_ave', speedLimit: 25, hasBusBox: true },
   { a: 'wil_state', b: 'sou_state', name: 'S State St',           laneStyle: 'bike_ave', speedLimit: 25 },
   { a: 'sou_state', b: 'hoo_state', name: 'S State St',           laneStyle: 'bike_ave', speedLimit: 25 },
-  { a: 'hoo_state', b: 'sta_state', name: 'S State St',           laneStyle: '4lane',    speedLimit: 30 },
+  { a: 'hoo_state', b: 'wel_state', name: 'S State St',           laneStyle: '4lane',    speedLimit: 30 },
+  { a: 'wel_state', b: 'sta_state', name: 'S State St',           laneStyle: '4lane',    speedLimit: 30 },
 
   // North-South: East Medical Center Dr / Zina Pitcher / East University Ave
   { a: 'dep_med',   b: 'hur_eastu', name: 'E Medical Center Dr',  laneStyle: '4lane',    speedLimit: 25, hasBusBox: true },
@@ -301,18 +327,27 @@ export const ROADS = [
   { a: 'ell_ash',   b: 'air_west',  name: 'Lohr Rd',              laneStyle: '2lane',    speedLimit: 30 },
   { a: 'ell_main',  b: 'air_term',  name: 'Airport Dr W',         laneStyle: '2lane',    speedLimit: 30 },
   { a: 'sta_main',  b: 'eis_main',  name: 'S Main St',            laneStyle: '4lane',    speedLimit: 35 },
-  { a: 'sta_state', b: 'eis_state', name: 'S State St',           laneStyle: '4lane',    speedLimit: 35, hasBusBox: true },
+  { a: 'sta_state', b: 'gra_state', name: 'S State St',           laneStyle: '4lane',    speedLimit: 35, hasBusBox: true },
+  { a: 'gra_state', b: 'eis_state', name: 'S State St',           laneStyle: '4lane',    speedLimit: 35 },
   { a: 'eis_state', b: 'bri_se',    name: 'S State St',           laneStyle: '4lane',    speedLimit: 35 },
   { a: 'bri_se',    b: 'ell_state', name: 'S State St Overpass',  laneStyle: '4lane',    speedLimit: 40 },
   { a: 'ell_state', b: 'air_state', name: 'S State Rd',           laneStyle: '4lane',    speedLimit: 35 },
-  { a: 'hoo_eastu', b: 'sta_ind',   name: 'S Industrial Hwy',     laneStyle: '2lane',    speedLimit: 30 },
-  { a: 'sta_ind',   b: 'eis_ind',   name: 'S Industrial Hwy',     laneStyle: '2lane',    speedLimit: 30 },
+  { a: 'hoo_eastu', b: 'wel_eastu', name: 'Lincoln Ave',          laneStyle: '2lane',    speedLimit: 25 },
+  { a: 'wel_eastu', b: 'sta_ind',   name: 'Lincoln Ave',          laneStyle: '2lane',    speedLimit: 25 },
+  { a: 'sta_ind',   b: 'gra_ind',   name: 'S Industrial Hwy',     laneStyle: '2lane',    speedLimit: 30 },
+  { a: 'gra_ind',   b: 'eis_ind',   name: 'S Industrial Hwy',     laneStyle: '2lane',    speedLimit: 30 },
   { a: 'eis_ind',   b: 'vic_ind',   name: 'Boardwalk Dr',         laneStyle: '2lane',    speedLimit: 30 },
   { a: 'ell_air',   b: 'cos_sw',    name: 'Airport Blvd',         laneStyle: '4lane',    speedLimit: 35 },
-  { a: 'hoo_glen',  b: 'sta_stone', name: 'Packard St',           laneStyle: 'bike_ave', speedLimit: 30 },
-  { a: 'sta_stone', b: 'eis_stone', name: 'Stone School Rd',      laneStyle: 'bike_ave', speedLimit: 30 },
+  { a: 'hoo_glen',  b: 'wel_pack',  name: 'Packard St',           laneStyle: 'bike_ave', speedLimit: 30 },
+  { a: 'wel_pack',  b: 'sta_stone', name: 'Packard St',           laneStyle: 'bike_ave', speedLimit: 30 },
+  { a: 'sta_stone', b: 'gra_stone', name: 'Stone School Rd',      laneStyle: 'bike_ave', speedLimit: 30 },
+  { a: 'gra_stone', b: 'eis_stone', name: 'Stone School Rd',      laneStyle: 'bike_ave', speedLimit: 30 },
   { a: 'eis_stone', b: 'vic_stone', name: 'Stone School Rd',      laneStyle: 'bike_ave', speedLimit: 30 },
   { a: 'vic_stone', b: 'ell_stone', name: 'Stone School Overpass',laneStyle: '4lane',    speedLimit: 35 },
+  { a: 'hoo_bald',  b: 'wel_bald',  name: 'Baldwin Ave',          laneStyle: '2lane',    speedLimit: 25 },
+  { a: 'wel_bald',  b: 'sta_bald',  name: 'Baldwin Ave',          laneStyle: '2lane',    speedLimit: 25 },
+  { a: 'sta_bald',  b: 'gra_bald',  name: 'Baldwin Ave',          laneStyle: '2lane',    speedLimit: 25 },
+  { a: 'gra_bald',  b: 'eis_platt', name: 'Baldwin / Platt Rd',   laneStyle: '2lane',    speedLimit: 30 },
   { a: 'eis_platt', b: 'vic_platt', name: 'Platt Rd',             laneStyle: '4lane',    speedLimit: 35 },
   { a: 'ell_platt', b: 'cos_se',    name: 'Platt Rd S',           laneStyle: '4lane',    speedLimit: 35 },
 ];
@@ -380,12 +415,13 @@ export const DISTRICTS = [
   { name: 'MICHIGAN MEDICINE MEDICAL CENTER',  minX: 10,   maxX: 252, minZ: -265, maxZ: -45 },
   { name: 'DOWNTOWN — MAIN & ASHLEY ST',       minX: -365, maxX: -125,minZ: -135, maxZ: 240 },
   { name: 'STATE STREET & NICKELS',            minX: -145, maxX: 5,   minZ: -135, maxZ: 155 },
-  { name: 'CENTRAL CAMPUS — THE DIAG',         minX: 5,    maxX: 135, minZ: -45,  maxZ: 145 },
-  { name: 'SOUTH UNIVERSITY & LAW QUAD',       minX: 5,    maxX: 250, minZ: 145,  maxZ: 255 },
-  { name: 'NICHOLS ARBORETUM (THE ARB)',       minX: 250,  maxX: 435, minZ: -265, maxZ: 265 },
-  { name: 'STADIUM DISTRICT — BIG HOUSE',      minX: -280, maxX: 40,  minZ: 240,  maxZ: 424 },
+  { name: 'CENTRAL CAMPUS — THE DIAG',         minX: 5,    maxX: 112, minZ: -45,  maxZ: 145 },
+  { name: 'SOUTH UNIVERSITY (SOUTH U)',        minX: 112,  maxX: 250, minZ: 68,   maxZ: 238 },
+  { name: 'SOUTH UNIVERSITY & LAW QUAD',       minX: 5,    maxX: 112, minZ: 145,  maxZ: 238 },
+  { name: 'NICHOLS ARBORETUM (THE ARB)',       minX: 250,  maxX: 435, minZ: -265, maxZ: 238 },
+  { name: 'STADIUM DISTRICT — BIG HOUSE',      minX: -280, maxX: 8,   minZ: 240,  maxZ: 424 },
   { name: 'UM GOLF COURSE & CLUBHOUSE',        minX: -365, maxX: 15,  minZ: 424,  maxZ: 605 },
-  { name: 'PACKARD & SOUTH INDUSTRIAL',        minX: 15,   maxX: 435, minZ: 265,  maxZ: 605 },
+  { name: 'BURNS PARK NEIGHBORHOOD',           minX: 8,    maxX: 435, minZ: 238,  maxZ: 605 },
   { name: 'EISENHOWER & BRIARWOOD MALL',       minX: -365, maxX: 435, minZ: 605,  maxZ: 822 },
   { name: 'I-94 RING HIGHWAY CORRIDOR',        minX: -365, maxX: 435, minZ: 822,  maxZ: 928 },
   { name: 'COSTCO WHOLESALE & AIRPORT BLVD',   minX: 112,  maxX: 435, minZ: 928,  maxZ: 1090 },

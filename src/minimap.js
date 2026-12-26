@@ -35,6 +35,8 @@ const TIER1_LANDMARK_PATTERNS = [
   'First National',
   'Kerrytown Market',
   'UM Golf Course',
+  'Burns Park',
+  "Good Time Charley's",
   'Briarwood Mall',
   'Municipal Airport',
   'ARB Runway',
@@ -882,8 +884,10 @@ export class MinimapRenderer {
       { name: 'MICHIGAN MEDICINE', wx: 225, wz: -185 },
       { name: 'DOWNTOWN MAIN ST', wx: -235, wz: -10 },
       { name: 'THE DIAG & CENTRAL CAMPUS', wx: 60, wz: 54 },
+      { name: 'SOUTH UNIVERSITY', wx: 178, wz: 152 },
       { name: 'NICHOLS ARBORETUM', wx: 342, wz: 10 },
       { name: 'STADIUM DISTRICT', wx: -92, wz: 268 },
+      { name: 'BURNS PARK', wx: 180, wz: 325 },
       { name: 'UM GOLF COURSE', wx: -112, wz: 512 },
       { name: 'BRIARWOOD MALL', wx: -150, wz: 662 },
       { name: 'FUTURE I-94 CORRIDOR', wx: 120, wz: 875 },
@@ -911,6 +915,9 @@ export class MinimapRenderer {
       { name: 'S ASHLEY ST', wx: -295, wz: 98, minZoom: 1.6 },
       { name: 'S STATE ST', wx: 0, wz: -45, minZoom: 1.15 },
       { name: 'SOUTH UNIVERSITY', wx: 118, wz: 145, minZoom: 1.4 },
+      { name: 'WELLS ST', wx: 298, wz: 325, minZoom: 1.55 },
+      { name: 'GRANGER AVE', wx: 180, wz: 510, minZoom: 1.5 },
+      { name: 'BALDWIN AVE', wx: 365, wz: 365, minZoom: 1.55 },
       { name: 'W STADIUM BLVD', wx: -165, wz: 390, minZoom: 1.0 },
       { name: 'FULLER / HURON PKWY', wx: 240, wz: -300, minZoom: 1.35 },
       { name: 'W EISENHOWER PKWY', wx: -155, wz: 615, minZoom: 1.0 },
@@ -980,7 +987,7 @@ export class MinimapRenderer {
     // Nichols Arboretum lush green reserve highlight on east side
     if (detailed) {
       ctx.fillStyle = '#183622';
-      ctx.fillRect(245 * scale, -245 * scale, 210 * scale, 490 * scale);
+      ctx.fillRect(245 * scale, -245 * scale, 210 * scale, 475 * scale);
     }
 
     // Huron River + subtle shoreline border
@@ -1001,13 +1008,32 @@ export class MinimapRenderer {
       RIVER_HALF_WIDTH * 2 * scale
     );
 
-    // The Diag, North Campus Grove & South Side UM Golf Course highlights
+    // The Diag, North Campus Grove, Burns Park & South Side UM Golf Course highlights
     ctx.fillStyle = '#254f2c';
     ctx.fillRect(10 * scale, -18 * scale, 100 * scale, 150 * scale);
+    ctx.fillRect(134 * scale, 254 * scale, 92 * scale, 142 * scale); // Burns Park
     ctx.fillRect(-206 * scale, 425 * scale, 192 * scale, 174 * scale);
     ctx.fillRect(-286 * scale, 425 * scale, 52 * scale, 174 * scale);
     if (detailed) {
       ctx.fillRect(27 * scale, -469 * scale, 116 * scale, 78 * scale);
+
+      // Burns Park baseball infield diamond & paved cross-paths on Full Map
+      ctx.fillStyle = '#b99364';
+      ctx.beginPath();
+      ctx.moveTo(160 * scale, 272 * scale);
+      ctx.lineTo(182 * scale, 272 * scale);
+      ctx.lineTo(182 * scale, 294 * scale);
+      ctx.lineTo(160 * scale, 294 * scale);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(226, 232, 240, 0.35)';
+      ctx.lineWidth = Math.max(1, 2.2 * scale);
+      ctx.beginPath();
+      ctx.moveTo(134 * scale, 325 * scale);
+      ctx.lineTo(226 * scale, 325 * scale);
+      ctx.moveTo(180 * scale, 254 * scale);
+      ctx.lineTo(180 * scale, 396 * scale);
+      ctx.stroke();
 
       // UM Golf Course sand bunkers & water hazards
       ctx.fillStyle = '#d6bc8b';

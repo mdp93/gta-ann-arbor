@@ -105,6 +105,7 @@ import {
   buildCostcoWarehouse3D,
   buildCostcoGasStation3D,
 } from './southSide3D.js';
+import { buildSouthUAndBurnsParkDistrict3D } from './burnsPark3D.js';
 
 export function makeLabelTexture(text, {
   bg = '#00274c',
@@ -554,20 +555,7 @@ export function buildAnnArborWorld(scene) {
     label: 'Ross School of Business', minimapColor: '#c2410c',
   });
 
-  // South U & East U Campus Strip
-  add3DBuilding({
-    x: 155, z: 112, w: 26, d: 22, h: 13.5,
-    wallMat: historicBrownBrickMat,
-    label: "Rick's American Cafe",
-    signText: "RICK'S AMERICAN CAFE",
-    signBg: '#0b2919',
-    signFg: '#4ade80',
-    signFace: 'west',
-    hasStorefront: true,
-    awningColor: 0x15803d,
-    minimapColor: '#16a34a',
-  });
-
+  // South U & East U Campus Strip (Pizza House preserved at exact venue footprint; surrounding South U & Burns Park built via burnsPark3D.js!)
   add3DBuilding({
     x: 168, z: 178, w: 32, d: 22, h: 17.5,
     wallMat: collegiateBrickMat,
@@ -579,6 +567,16 @@ export function buildAnnArborWorld(scene) {
     hasStorefront: true,
     awningColor: 0x991b1b,
     minimapColor: '#7c2d12',
+  });
+
+  buildSouthUAndBurnsParkDistrict3D({
+    worldGroup,
+    placeLandmark3D,
+    colliders,
+    mapBuildings,
+    props,
+    animated,
+    makeLabelTexture,
   });
 
   add3DBuilding({
@@ -1354,7 +1352,7 @@ export function buildAnnArborWorld(scene) {
   buildNicholsArboretumExpansion3D(worldGroup, makeLabelTexture);
 
   for (let tx = 265; tx <= 418; tx += 22) {
-    for (let tz = -225; tz <= 225; tz += 24) {
+    for (let tz = -225; tz <= 214; tz += 24) {
       if (Math.hypot(tx - 295, tz - 45) < 28) continue;   // Arb Overlook Gazebo
       if (Math.hypot(tx - 282, tz - (-72)) < 30) continue; // Peony Garden
       if (Math.hypot(tx - 348, tz - 122) < 32) continue;   // Dow Prairie & Amphitheater
