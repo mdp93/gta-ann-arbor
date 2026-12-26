@@ -208,5 +208,75 @@
     "source_title": "File:Michigan Theater at Night, Ann Arbor, Michigan.JPG",
     "source_url": "https://commons.wikimedia.org/wiki/File:Michigan_Theater_at_Night,_Ann_Arbor,_Michigan.JPG",
     "license": "CC BY 3.0"
+  },
+  "law_quad_wing": {
+    "label": "Law Quadrangle (Lawyers Club Collegiate Gothic Wing & Oriels)",
+    "file": "./assets/buildings/law_quad_wing.jpg",
+    "source_title": "File:University of Michigan August 2013 213 (Lawyers Club).jpg",
+    "source_url": "https://commons.wikimedia.org/wiki/File:University_of_Michigan_August_2013_213_(Lawyers_Club).jpg",
+    "license": "CC BY-SA 4.0"
+  },
+  "law_quad_arch": {
+    "label": "Law Quadrangle (Lawyers Club Gothic Gatehouse Archway & Turrets)",
+    "file": "./assets/buildings/law_quad_arch.jpg",
+    "source_title": "File:University of Michigan August 2013 215 (Law Quadrangle).jpg",
+    "source_url": "https://commons.wikimedia.org/wiki/File:University_of_Michigan_August_2013_215_(Law_Quadrangle).jpg",
+    "license": "CC BY-SA 4.0"
+  },
+  "law_quad_portal": {
+    "label": "Law Quadrangle (Cook Legal Research Gothic Entrance Portal & Tracery)",
+    "file": "./assets/buildings/law_quad_portal.jpg",
+    "source_title": "File:University of Michigan August 2013 219 (Law Library).jpg",
+    "source_url": "https://commons.wikimedia.org/wiki/File:University_of_Michigan_August_2013_219_(Law_Library).jpg",
+    "license": "CC BY-SA 4.0"
+  },
+  "law_quad_cathedral": {
+    "label": "Law Quadrangle (Cook Legal Research Pinnacled Towers & Great Gothic Window)",
+    "file": "./assets/buildings/law_quad_cathedral.jpg",
+    "source_title": "File:University of Michigan August 2013 220 (Law Library).jpg",
+    "source_url": "https://commons.wikimedia.org/wiki/File:University_of_Michigan_August_2013_220_(Law_Library).jpg",
+    "license": "CC BY-SA 4.0"
+  },
+  "hatcher_library_facade": {
+    "label": "Hatcher Graduate Library (Albert Kahn North Ortho Facade & Medallions)",
+    "file": "./assets/buildings/hatcher_library_facade.jpg",
+    "source_title": "File:Hatcher Graduate Library, University of Michigan, University Avenue, Ann Arbor, MI - 54380288967.jpg",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Hatcher_Graduate_Library,_University_of_Michigan,_University_Avenue,_Ann_Arbor,_MI_-_54380288967.jpg",
+    "license": "CC BY-SA 2.0"
+  },
+  "hatcher_library_plaza": {
+    "label": "Hatcher Graduate Library (Diag Steps, Cheek Walls & Herringbone Brick Plaza)",
+    "file": "./assets/buildings/hatcher_library_plaza.jpg",
+    "source_title": "File:Hatcher Graduate Library, University of Michigan, University Avenue, Ann Arbor, MI.jpg",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Hatcher_Graduate_Library,_University_of_Michigan,_University_Avenue,_Ann_Arbor,_MI.jpg",
+    "license": "CC BY-SA 2.0"
+  },
+  "hatcher_library_south": {
+    "label": "Hatcher Graduate Library (8-Story South Stack Tower & Ribbon Windows)",
+    "file": "./assets/buildings/hatcher_library_south.jpg",
+    "source_title": "File:Hatcher Graduate Library, University of Michigan, University Avenue, Ann Arbor, MI - 54381552020.jpg",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Hatcher_Graduate_Library,_University_of_Michigan,_University_Avenue,_Ann_Arbor,_MI_-_54381552020.jpg",
+    "license": "CC BY-SA 2.0"
+  },
+  "lurie_tower_front": {
+    "label": "Lurie Bell Tower (North Campus Diag Axial Elevation & Breezeway Base)",
+    "file": "./assets/buildings/lurie_tower_front.jpg",
+    "source_title": "File:University of Michigan August 2013 033 (Lurie Tower).jpg",
+    "source_url": "https://commons.wikimedia.org/wiki/File:University_of_Michigan_August_2013_033_(Lurie_Tower).jpg",
+    "license": "CC BY-SA 4.0"
+  },
+  "lurie_tower_belfry": {
+    "label": "Lurie Bell Tower (Cantilevered Deck, Precast Belfry Fins & Stepped Brick Tiers)",
+    "file": "./assets/buildings/lurie_tower_belfry.jpg",
+    "source_title": "File:Lurie Bell Tower, University of Michigan, Ann Arbor.JPG",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Lurie_Bell_Tower,_University_of_Michigan,_Ann_Arbor.JPG",
+    "license": "CC BY 3.0"
+  },
+  "lurie_tower_detail": {
+    "label": "Lurie Bell Tower (Riveted Bronze & Precast Chevron Cladding Detail)",
+    "file": "./assets/buildings/lurie_tower_detail.jpg",
+    "source_title": "File:Facade detail on the Lurie Bell Tower (51708453856).jpg",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Facade_detail_on_the_Lurie_Bell_Tower_(51708453856).jpg",
+    "license": "CC BY 2.0"
   }
 }

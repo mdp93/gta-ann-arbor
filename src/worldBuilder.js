@@ -428,7 +428,7 @@ export function buildAnnArborWorld(scene) {
     label: 'Angell Hall', minimapColor: '#cbd5e1',
   });
 
-  placeLandmark3D(buildHatcherLibrary3D(makeLabelTexture), {
+  placeLandmark3D(buildHatcherLibrary3D(makeLabelTexture, animated), {
     x: 62, z: 115, w: 38, d: 20, h: 34,
     label: 'Hatcher Library', minimapColor: '#991b1b',
   });
@@ -502,12 +502,12 @@ export function buildAnnArborWorld(scene) {
     minimapColor: '#9a3412',
   });
 
-  placeLandmark3D(buildLawQuadReadingRoom3D(makeLabelTexture), {
+  placeLandmark3D(buildLawQuadReadingRoom3D(makeLabelTexture, animated), {
     x: 56, z: 196, w: 58, d: 16, h: 26,
     label: 'Law Quad Reading Room', minimapColor: '#cbd5e1',
   });
 
-  placeLandmark3D(buildLawyersClubTower3D(), {
+  placeLandmark3D(buildLawyersClubTower3D(animated), {
     x: 24, z: 176, w: 13, d: 24, h: 28,
     label: 'Lawyers Club Tower', minimapColor: '#cbd5e1',
   });
@@ -1088,7 +1088,7 @@ export function buildAnnArborWorld(scene) {
   grove.position.set(85, 0.04, -430);
   worldGroup.add(grove);
 
-  placeLandmark3D(buildLurieTower3D(), {
+  placeLandmark3D(buildLurieTower3D(makeLabelTexture, animated), {
     x: 95, z: -430, w: 10.5, d: 12.0, h: 56,
     label: 'Lurie Bell Tower', minimapColor: '#facc15',
   });

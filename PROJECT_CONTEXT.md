@@ -11,7 +11,7 @@ Concise architectural reference for future sessions. Built as a **zero-build nat
 - `src/worldData.js` — Single source of truth for `WORLD_BOUNDS`, Huron River bounds, `NODES`, `ROADS`, `ADJACENCY`, districts, elevation lookup, and `computeGpsPath()`.
 - `src/worldBuilder.js` — Assembles terrain, Huron River Quay barriers, streetscape, landmarks, 10 Unique Stunt Jump ramps, destructible props, `colliders`, and `mapBuildings`.
 - `src/architecture3D.js` — Shared procedural 3D architectural materials (`ARCH_MATS`), masonry texture generator, and recessed-glass/cornice wing builder (`build3DArchitecturalWing`).
-- `src/landmarks3D.js` — Native 3D hero models for core UM landmarks (Michigan Stadium / The Big House, Michigan Union, Angell Hall, Hatcher, Burton Tower, Law Quad, Ross, Hill, Yost, Lurie, Beyster, Duderstadt).
+- `src/landmarks3D.js` — Native 3D + hybrid photo-facade PBR hero models for core UM landmarks (Michigan Stadium / The Big House, Michigan Union, Law Quad & Lawyers Club Gatehouse, Hatcher Graduate Library North & South, Lurie Bell Tower with 60-bell belfry & twilight uplighting, Angell Hall, Burton Tower, Ross, Hill, Yost, Beyster, Duderstadt).
 - `src/kerrytown3D.js` — Procedural 3D models for Kerrytown Market, Zingerman's Deli, Hands-On Museum, Braun Court, and courtyard details.
 - `src/stateStreet3D.js` — Native 3D models for State Street & Liberty corridor (Michigan Theater with polychrome diamond tile friezes, neon blade sign, marquee, and ticket booth, plus State Theatre, Literati, Bivouac, Graffiti Alley, Kelsey, UMMA).
 - `src/medicalAndArb3D.js` — Procedural 3D models for Michigan Medicine (UH, Mott, Frankel CVC skybridge, Rogel, Kahn, Power Center), North Quad, enhanced Rackham, and Nichols Arboretum.
@@ -34,11 +34,11 @@ Concise architectural reference for future sessions. Built as a **zero-build nat
 - `src/audio.js` — Zero-dependency WebAudio `SoundEngine` (engine RPM, sirens, crashes, SFX, and 3 procedural synth radio stations).
 - `src/photoTextures.js` — Active hybrid photo-facade PBR loader (`PHOTO_FACADE_SPECS`, `getPhotoFacadeMaterial`, `createPhotoFacadePanel`) mapping perspective-rectified, aspect-fitted Wikimedia Commons facade crops onto recessed 3D panels with synthesized glass/stone/brick roughness, bump, and twilight-emissive maps (with instant procedural fallbacks).
 
-### `assets/buildings/` (31 files)
+### `assets/buildings/` (41 files)
 Freely licensed Wikimedia Commons architectural reference and PBR facade photographs loaded at runtime by `src/photoTextures.js`:
 - Core landmark elevations (`20` files): `angell_hall.jpg`, `beyster_eecs.jpg`, `burton_tower.jpg`, `crisler_center.jpg`, `duderstadt.jpg`, `hatcher_library.jpg`, `hill_auditorium.jpg`, `kerrytown.jpg`, `law_quad.jpg`, `lurie_tower.jpg`, `main_street.jpg`, `michigan_stadium.jpg`, `michigan_theater.jpg`, `michigan_union.jpg`, `nickels_arcade.jpg`, `ross_business.jpg`, `tower_plaza.jpg`, `um_hospital.jpg`, `yost_arena.jpg`, `zingermans.jpg`.
-- High-resolution multi-angle facade, detail, scoreboard, portal & night-marquee photographs (`10` files): `michigan_stadium_aerial.jpg`, `michigan_stadium_colonnade.jpg`, `michigan_stadium_facade.jpg`, `michigan_stadium_scoreboard.jpg`, `michigan_union_ballroom.jpg`, `michigan_union_front.jpg`, `michigan_union_night.jpg`, `michigan_theater_entrance.jpg`, `michigan_theater_facade.jpg`, `michigan_theater_marquee.jpg`.
-- `manifest.json` — Attribution manifest listing Wikimedia Commons source titles, URLs, and CC/PD licenses for all 30 photographs.
+- High-resolution multi-angle facade, Collegiate Gothic stonework/tracery, reading-room/stack-tower, carillon-belfry, scoreboard, portal & night-marquee photographs (`20` files): `hatcher_library_facade.jpg`, `hatcher_library_plaza.jpg`, `hatcher_library_south.jpg`, `law_quad_arch.jpg`, `law_quad_cathedral.jpg`, `law_quad_portal.jpg`, `law_quad_wing.jpg`, `lurie_tower_belfry.jpg`, `lurie_tower_detail.jpg`, `lurie_tower_front.jpg`, `michigan_stadium_aerial.jpg`, `michigan_stadium_colonnade.jpg`, `michigan_stadium_facade.jpg`, `michigan_stadium_scoreboard.jpg`, `michigan_theater_entrance.jpg`, `michigan_theater_facade.jpg`, `michigan_theater_marquee.jpg`, `michigan_union_ballroom.jpg`, `michigan_union_front.jpg`, `michigan_union_night.jpg`.
+- `manifest.json` — Attribution manifest listing Wikimedia Commons source titles, URLs, and CC/PD licenses for all 40 photographs.
 
 ---
 
@@ -81,7 +81,7 @@ Freely licensed Wikimedia Commons architectural reference and PBR facade photogr
   - District/landmark builders: `src/landmarks3D.js`, `src/kerrytown3D.js`, `src/stateStreet3D.js`, `src/medicalAndArb3D.js`, `src/northCampus3D.js`, `src/downtownAndAmtrak3D.js`.
   - Roads/sidewalks/signs: `src/streetscape.js` driven by `src/worldData.js`.
 - **How `.jpg` Files in `assets/buildings/` Are Mapped to Materials**:
-  - `src/photoTextures.js` defines `PHOTO_FACADE_SPECS` (mapping keys like `michigan_union_ballroom_bay`, `michigan_theater_east_frieze`, `michigan_stadium_scoreboard_m` → `./assets/buildings/*.jpg` with normalized crop rectangles `[u0, v0, u1, v1]`, optional `keystoneTop` rectification, output dimensions, and `surfaceProfile`).
+  - `src/photoTextures.js` defines `PHOTO_FACADE_SPECS` (mapping keys like `law_quad_cathedral_window`, `hatcher_single_reading_bay`, `lurie_bronze_chevron`, `michigan_union_ballroom_bay`, `michigan_theater_east_frieze`, `michigan_stadium_scoreboard_m` → `./assets/buildings/*.jpg` with normalized crop rectangles `[u0, v0, u1, v1]`, optional `keystoneTop` rectification, output dimensions, and `surfaceProfile`).
   - `getPhotoFacadeMaterial(photoKey, fallbackMat, options)` clones `fallbackMat` immediately so rendering never blocks or breaks offline/in headless JSC, deduplicates HTTP image loads per URL, aspect-fits/rectifies the cropped facade, and synthesizes per-pixel `bumpMap`, `roughnessMap` (smooth reflective window glass vs. matte brick/carved stone/glazed tile), and optional `emissiveMap` for twilight/night window & marquee glow.
   - `createPhotoFacadePanel(photoKey, fallbackMat, opts)` mounts a recessed PBR photo-facade slab inside projecting 3D stone/brick jamb pilasters, header lintels, and sills (`landmarks3D.js` and `stateStreet3D.js`).
 - **Bounding Boxes & Collision Registration**:

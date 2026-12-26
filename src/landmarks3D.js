@@ -5,7 +5,7 @@ import {
   createPitchedRoofMesh,
   build3DArchitecturalWing,
 } from './architecture3D.js';
-import { getPhotoFacadeMaterial } from './photoTextures.js';
+import { getPhotoFacadeMaterial, createPhotoFacadePanel } from './photoTextures.js';
 
 let _gltfLoaderPromise = null;
 
@@ -74,6 +74,9 @@ function swapWithLandmarkGltf(group, url, targetW, targetD, targetH) {
 }
 
 const UM_RED_BRICK = getMasonryMaterial('#7d2f24', '#521c15', { style: 'brick', repeatX: 3, repeatY: 3 });
+const HATCHER_KAHN_BRICK = getMasonryMaterial('#7a2d23', '#4e1a13', { style: 'brick', repeatX: 4, repeatY: 4 });
+const LAW_SEAM_GRANITE = getMasonryMaterial('#8d7e6a', '#645746', { style: 'limestone', repeatX: 3, repeatY: 3 });
+const LURIE_SALMON_BRICK = getMasonryMaterial('#c89375', '#996a50', { style: 'brick', repeatX: 4, repeatY: 4 });
 const BUFF_BRICK = getMasonryMaterial('#b59b7c', '#8a7358', { style: 'brick', repeatX: 3, repeatY: 3 });
 const SALMON_BRICK = getMasonryMaterial('#a85d48', '#7a3f2e', { style: 'brick', repeatX: 3, repeatY: 3 });
 const TERRACOTTA_ROSS = getMasonryMaterial('#b34b2c', '#7d2f18', { style: 'terracotta', repeatX: 2, repeatY: 3 });
@@ -828,142 +831,1156 @@ export function buildMichiganUnion3D(makeSign, animatedList) {
   return g;
 }
 
-// 4. MICHIGAN LAW QUADRANGLE — Cook Legal Research Gothic Cathedral Hall + Twin Lawyers Club Gatehouse Towers!
-export function buildLawQuadReadingRoom3D(makeSign) {
+// 4. MICHIGAN LAW QUADRANGLE — Hybrid 3D + Photo-Facade PBR Collegiate Gothic U-Shaped Courtyard Wings,
+//    W.W. Cook Legal Research Cathedral Nave, Pinnacled Corner Bell Towers, Steep Slate Roofs with Dormers,
+//    Pointed-Gothic Leaded-Glass Lancet Windows, Open-Arched Cloister Walkways & Manicured Central Lawn/Paths!
+function buildGothicPinnacleSpire(height = 3.8, baseW = 1.08) {
+  const pin = new THREE.Group();
+  const shaftH = height * 0.44;
+  const shaft = new THREE.Mesh(new THREE.BoxGeometry(baseW, shaftH, baseW), ARCH_MATS.limestoneLight);
+  shaft.position.y = shaftH * 0.5;
+  shaft.castShadow = true;
+  const collar = new THREE.Mesh(new THREE.BoxGeometry(baseW * 1.18, 0.22, baseW * 1.18), ARCH_MATS.limestoneLight);
+  collar.position.y = shaftH + 0.1;
+  const spireH = height * 0.52;
+  const spire = new THREE.Mesh(new THREE.ConeGeometry(baseW * 0.68, spireH, 4), ARCH_MATS.limestoneLight);
+  spire.rotation.y = Math.PI / 4;
+  spire.position.y = shaftH + 0.2 + spireH * 0.5;
+  spire.castShadow = true;
+  const finial = new THREE.Mesh(new THREE.SphereGeometry(baseW * 0.16, 6, 6), ARCH_MATS.limestoneLight);
+  finial.position.y = shaftH + 0.24 + spireH;
+  pin.add(shaft, collar, spire, finial);
+  return pin;
+}
+
+function buildGothicSlateDormer(wallMat, glassMat) {
+  const dormer = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.BoxGeometry(2.35, 2.05, 2.4), wallMat);
+  body.castShadow = true;
+  const gableFace = createPitchedRoofMesh(2.45, 0.36, 1.35, ARCH_MATS.limestoneLight, false);
+  gableFace.position.set(0, 1.02, 1.12);
+  const slateCap = createPitchedRoofMesh(2.3, 2.55, 1.28, ARCH_MATS.slateRoof, false);
+  slateCap.position.set(0, 1.02, 0);
+  const win = buildGothicMullionWindowBay({
+    w: 1.72, h: 1.45, cols: 3, rows: 2, glassMat,
+  });
+  win.position.set(0, 0.05, 1.24);
+  const finial = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.65, 4), ARCH_MATS.limestoneLight);
+  finial.rotation.y = Math.PI / 4;
+  finial.position.set(0, 2.62, 1.15);
+  dormer.add(body, gableFace, slateCap, win, finial);
+  return dormer;
+}
+
+function buildTudorChimneyStack(wallMat, h = 4.6) {
+  const stack = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.BoxGeometry(1.75, h, 1.15), wallMat);
+  body.position.y = h * 0.5;
+  body.castShadow = true;
+  const cap = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.36, 1.42), ARCH_MATS.limestoneLight);
+  cap.position.y = h + 0.16;
+  stack.add(body, cap);
+  for (const px of [-0.52, 0, 0.52]) {
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.19, 0.78, 8), ARCH_MATS.redTileRoof);
+    pot.position.set(px, h + 0.72, 0);
+    stack.add(pot);
+  }
+  return stack;
+}
+
+export function buildLawQuadReadingRoom3D(makeSign, animatedList) {
   const g = new THREE.Group();
 
-  const hall = build3DArchitecturalWing({
-    w: 58, d: 15.5, h: 19.5,
-    wallMat: getPhotoFacadeMaterial('law_quad', ARCH_MATS.limestone),
-    trimMat: ARCH_MATS.limestoneLight,
-    glassMat: ARCH_MATS.warmWindowGlass,
-    baysX: 9, baysZ: 3, stories: 1,
-    groundHeight: 4.2,
-    pierWidth: 1.3,
-    pierDepth: 0.65,
-    archedTopWindows: true,
-    roofType: 'gable_ew',
-    roofHeight: 5.8,
+  const seamStonePhotoMat = getPhotoFacadeMaterial('law_quad_turret_stone', LAW_SEAM_GRANITE, {
+    repeatX: 2,
+    repeatY: 2,
   });
-  g.add(hall);
+  const lawLeadedGlassMat = new THREE.MeshStandardMaterial({
+    color: 0x1a3044,
+    emissive: 0xf4b659,
+    emissiveIntensity: 0.22,
+    roughness: 0.13,
+    metalness: 0.52,
+  });
+  const photoMats = [];
 
-  // Rhythmic Gothic Stepped Exterior Limestone Buttresses + Carved Pinnacles + Copper Fleche Spire!
-  for (let bx = -25.5; bx <= 25.5; bx += 6.375) {
-    for (const sz of [-1, 1]) {
-      const bLower = new THREE.Mesh(new THREE.BoxGeometry(1.35, 13, 2.2), ARCH_MATS.limestone);
-      bLower.position.set(bx, 6.5, sz * 8.4);
-      bLower.castShadow = true;
-      const bUpper = new THREE.Mesh(new THREE.BoxGeometry(1.05, 8.5, 1.4), ARCH_MATS.limestoneLight);
-      bUpper.position.set(bx, 16.5, sz * 8.1);
-      const pinnacle = new THREE.Mesh(new THREE.ConeGeometry(0.85, 3.8, 4), ARCH_MATS.limestoneLight);
-      pinnacle.rotation.y = Math.PI / 4;
-      pinnacle.position.set(bx, 22.6, sz * 8.1);
-      g.add(bLower, bUpper, pinnacle);
+  // (A) W.W. Cook Legal Research Cathedral Central Nave (x = -17.5..+17.5, d = 14.8, wall h = 19.6m, ridge y = 26.6m)
+  const naveCore = new THREE.Mesh(new THREE.BoxGeometry(35.2, 19.6, 14.6), seamStonePhotoMat);
+  naveCore.position.y = 9.8;
+  naveCore.castShadow = true;
+  naveCore.receiveShadow = true;
+  g.add(naveCore);
+
+  const navePlinth = new THREE.Mesh(new THREE.BoxGeometry(35.8, 3.3, 15.2), ARCH_MATS.limestone);
+  navePlinth.position.y = 1.65;
+  navePlinth.castShadow = true;
+  navePlinth.receiveShadow = true;
+  const naveWaterTable = new THREE.Mesh(new THREE.BoxGeometry(36.2, 0.36, 15.55), ARCH_MATS.limestoneLight);
+  naveWaterTable.position.y = 3.42;
+  g.add(navePlinth, naveWaterTable);
+
+  // Steeply Pitched Mottled Slate Cathedral Roof + Verdigris Copper Ridge Cresting & 2-Stage Octagonal Copper Fleche Spire!
+  const naveRoof = createPitchedRoofMesh(35.0, 14.5, 6.8, ARCH_MATS.slateRoof, true);
+  naveRoof.position.y = 19.65;
+  g.add(naveRoof);
+
+  const copperRidge = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 35.4, 8), ARCH_MATS.copperPatina);
+  copperRidge.rotation.z = Math.PI / 2;
+  copperRidge.position.set(0, 26.52, 0);
+  g.add(copperRidge);
+
+  const flecheGroup = new THREE.Group();
+  flecheGroup.position.set(0, 26.2, 0);
+  const flecheBase = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.32, 1.8, 8), ARCH_MATS.copperPatina);
+  flecheBase.position.y = 0.9;
+  const flecheLantern = new THREE.Mesh(new THREE.CylinderGeometry(0.82, 0.95, 1.6, 8), ARCH_MATS.darkIron);
+  flecheLantern.position.y = 2.45;
+  for (let a = 0; a < 8; a++) {
+    const ang = (a / 8) * Math.PI * 2;
+    const rib = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.75, 0.14), ARCH_MATS.copperPatina);
+    rib.position.set(Math.cos(ang) * 0.92, 2.45, Math.sin(ang) * 0.92);
+    flecheGroup.add(rib);
+  }
+  const flecheSpire = new THREE.Mesh(new THREE.ConeGeometry(1.05, 4.4, 8), ARCH_MATS.copperPatina);
+  flecheSpire.position.y = 5.4;
+  flecheSpire.castShadow = true;
+  const flecheCross = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 1.1, 6), ARCH_MATS.brassGold);
+  flecheCross.position.y = 7.95;
+  flecheGroup.add(flecheBase, flecheLantern, flecheSpire, flecheCross);
+  g.add(flecheGroup);
+
+  // Pierced Collegiate Gothic Quatrefoil Indiana Limestone Parapet Balustrade + 6 Steep Slate Dormers along the Nave!
+  for (const sz of [-1, 1]) {
+    const eaveCornice = new THREE.Mesh(new THREE.BoxGeometry(35.6, 0.42, 0.65), ARCH_MATS.limestoneLight);
+    eaveCornice.position.set(0, 19.65, sz * 7.42);
+    const parapetRail = new THREE.Mesh(new THREE.BoxGeometry(35.6, 0.24, 0.52), ARCH_MATS.limestoneLight);
+    parapetRail.position.set(0, 20.78, sz * 7.42);
+    g.add(eaveCornice, parapetRail);
+
+    for (let qx = -16.2; qx <= 16.2; qx += 1.35) {
+      const baluster = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.85, 0.34), ARCH_MATS.limestoneLight);
+      baluster.position.set(qx, 20.28, sz * 7.42);
+      g.add(baluster);
+    }
+
+    for (const dx of [-11.6, 0, 11.6]) {
+      const dormer = buildGothicSlateDormer(LAW_SEAM_GRANITE, lawLeadedGlassMat);
+      dormer.position.set(dx, 21.85, sz * 4.55);
+      if (sz < 0) dormer.rotation.y = Math.PI;
+      g.add(dormer);
     }
   }
 
-  // Steep Copper Fleche Spire on Roof Ridge + Arched Gothic Stone Entrance Porch
-  const fleche = new THREE.Mesh(new THREE.ConeGeometry(1.1, 6.5, 8), ARCH_MATS.copperPatina);
-  fleche.position.set(0, 28.5, 0);
-  const porch = new THREE.Mesh(new THREE.BoxGeometry(7.5, 7.5, 3.6), ARCH_MATS.limestone);
-  porch.position.set(-8, 3.75, -9.2);
-  const porchRoof = createPitchedRoofMesh(7.6, 3.8, 2.4, ARCH_MATS.slateRoof, false);
-  porchRoof.position.set(-8, 7.5, -9.2);
-  g.add(fleche, porch, porchRoof);
+  // 7 Stepped 2-Stage Collegiate Gothic Limestone Buttresses + Crocketed Pinnacles framing 6 Monumental Reading Room Lancet Bays!
+  const naveButtressXs = [-17.4, -11.6, -5.8, 0, 5.8, 11.6, 17.4];
+  for (const bx of naveButtressXs) {
+    for (const sz of [-1, 1]) {
+      const lowerStage = new THREE.Mesh(new THREE.BoxGeometry(1.26, 12.2, 1.85), seamStonePhotoMat);
+      lowerStage.position.set(bx, 6.1, sz * 7.95);
+      lowerStage.castShadow = true;
+      lowerStage.receiveShadow = true;
+      const weatherCap1 = createPitchedRoofMesh(1.38, 1.95, 0.65, ARCH_MATS.limestoneLight, true);
+      weatherCap1.position.set(bx, 12.2, sz * 7.95);
 
-  addDimensionalSign(g, makeSign, 'COOK LEGAL RESEARCH • LAW QUAD', {
-    x: 10, y: 5.2, z: -8.3, rotY: Math.PI, w: 16, h: 2.4,
-  });
+      const upperStage = new THREE.Mesh(new THREE.BoxGeometry(1.02, 7.6, 1.22), ARCH_MATS.limestone);
+      upperStage.position.set(bx, 16.0, sz * 7.68);
+      upperStage.castShadow = true;
 
-  return g;
-}
+      const pinnacle = buildGothicPinnacleSpire(4.2, 0.98);
+      pinnacle.position.set(bx, 19.8, sz * 7.68);
+      g.add(lowerStage, weatherCap1, upperStage, pinnacle);
+    }
+  }
 
-export function buildLawyersClubTower3D() {
-  const g = new THREE.Group();
+  const naveBayXs = [-14.5, -8.7, -2.9, 2.9, 8.7, 14.5];
+  for (const bayX of naveBayXs) {
+    for (const sz of [-1, 1]) {
+      // Recessed Hybrid PBR Photo-Facade Stained/Leaded-Glass Gothic Lancet Panel
+      const lancetPanel = createPhotoFacadePanel('law_quad_cathedral_window', LAW_SEAM_GRANITE, {
+        width: 4.15,
+        height: 11.4,
+        recess: 0.24,
+        trimMat: ARCH_MATS.limestoneLight,
+        frameBorder: 0.22,
+        frameDepth: 0.42,
+        hasSill: true,
+        hasHeader: false,
+      });
+      lancetPanel.position.set(bayX, 11.35, sz * 7.32);
+      if (sz < 0) lancetPanel.rotation.y = Math.PI;
+      g.add(lancetPanel);
+      if (lancetPanel.userData.photoMaterial) photoMats.push(lancetPanel.userData.photoMaterial);
 
-  // Twin Octagonal-Turreted Gothic Gatehouse Towers connected over a vaulted Gothic arch!
-  for (const oz of [-7.2, 7.2]) {
-    const t = build3DArchitecturalWing({
-      w: 12.5, d: 9.2, h: 24.5,
-      wallMat: ARCH_MATS.limestone,
-      trimMat: ARCH_MATS.limestoneLight,
-      baysX: 2, baysZ: 2, stories: 4,
-      archedTopWindows: true,
-      roofType: 'hip',
-      roofMat: ARCH_MATS.slateRoof,
-      roofHeight: 3.8,
-    });
-    t.position.z = oz;
-    g.add(t);
+      // 3D Pointed-Gothic Indiana Limestone Arch Hood & Vertical Stone Lancet Tracery Mullions
+      const archHood = new THREE.Mesh(
+        new THREE.TorusGeometry(2.02, 0.17, 8, 16, Math.PI),
+        ARCH_MATS.limestoneLight
+      );
+      archHood.position.set(bayX, 15.1, sz * 7.45);
+      if (sz < 0) archHood.rotation.y = Math.PI;
+      g.add(archHood);
 
-    for (const cx of [-5.8, 5.8]) {
-      for (const cz of [-4.2, 4.2]) {
-        const spirelet = new THREE.Mesh(new THREE.ConeGeometry(1.1, 4.2, 6), ARCH_MATS.copperPatina);
-        spirelet.position.set(cx, 27.2, oz + cz);
-        g.add(spirelet);
+      for (const mx of [-0.72, 0.72]) {
+        const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.15, 11.0, 0.22), ARCH_MATS.limestoneLight);
+        mullion.position.set(bayX + mx, 11.2, sz * 7.22);
+        g.add(mullion);
+      }
+      for (const ty of [8.2, 11.4, 14.4]) {
+        const saddleBar = new THREE.Mesh(new THREE.BoxGeometry(4.0, 0.08, 0.16), ARCH_MATS.darkIron);
+        saddleBar.position.set(bayX, ty, sz * 7.18);
+        g.add(saddleBar);
       }
     }
   }
 
-  // Connecting Upper Bridge Archway between the twin Gothic Towers
-  const bridge = build3DArchitecturalWing({
-    w: 10.5, d: 6.0, h: 14.5,
-    wallMat: ARCH_MATS.limestone,
-    baysX: 2, baysZ: 2, stories: 2,
-    groundHeight: 6.5,
-    roofType: 'gable_ns',
-    roofHeight: 3.4,
+  // (B) Twin Pinnacled Cook Legal Research Square Cathedral Towers (x = ±20.3, w = 5.6, d = 15.6, h = 25.0m + 4.2m Pinnacles!)
+  for (const sx of [-1, 1]) {
+    const tx = sx * 20.3;
+    const towerGroup = new THREE.Group();
+    towerGroup.position.set(tx, 0, 0);
+    g.add(towerGroup);
+
+    const tBody = new THREE.Mesh(new THREE.BoxGeometry(5.5, 25.0, 15.4), seamStonePhotoMat);
+    tBody.position.y = 12.5;
+    tBody.castShadow = true;
+    tBody.receiveShadow = true;
+    towerGroup.add(tBody);
+
+    for (const by of [3.42, 13.8, 19.6, 24.8]) {
+      const belt = new THREE.Mesh(new THREE.BoxGeometry(5.85, 0.3, 15.75), ARCH_MATS.limestoneLight);
+      belt.position.y = by;
+      towerGroup.add(belt);
+    }
+
+    // Recessed Gothic Belfry Louvered Stone Tracery Panels on North & South Upper Tower Faces
+    for (const sz of [-1, 1]) {
+      const belfryPanel = createPhotoFacadePanel('law_quad_belfry_tracery', ARCH_MATS.limestone, {
+        width: 3.1,
+        height: 4.1,
+        recess: 0.18,
+        trimMat: ARCH_MATS.limestoneLight,
+        frameBorder: 0.2,
+        frameDepth: 0.34,
+      });
+      belfryPanel.position.set(0, 22.1, sz * 7.72);
+      if (sz < 0) belfryPanel.rotation.y = Math.PI;
+      towerGroup.add(belfryPanel);
+
+      // Stepped Corner Buttresses & 4 Tall Carved Indiana Limestone Corner Pinnacles!
+      for (const cx of [-2.55, 2.55]) {
+        const cButtress = new THREE.Mesh(new THREE.BoxGeometry(0.92, 25.2, 0.96), ARCH_MATS.limestone);
+        cButtress.position.set(cx, 12.6, sz * 7.55);
+        cButtress.castShadow = true;
+        const tPin = buildGothicPinnacleSpire(4.3, 0.96);
+        tPin.position.set(cx, 25.0, sz * 7.55);
+        towerGroup.add(cButtress, tPin);
+      }
+    }
+  }
+
+  // (C) West & East Collegiate Gothic U-Shaped Courtyard End-Wings (x = ±25.9, w = 5.8, d = 15.8, h = 16.8m + Steep Slate Roofs)
+  for (const sx of [-1, 1]) {
+    const wx = sx * 25.9;
+    const endWing = new THREE.Mesh(new THREE.BoxGeometry(5.8, 16.8, 15.6), seamStonePhotoMat);
+    endWing.position.set(wx, 8.4, 0);
+    endWing.castShadow = true;
+    endWing.receiveShadow = true;
+
+    const endPlinth = new THREE.Mesh(new THREE.BoxGeometry(6.15, 3.2, 15.95), ARCH_MATS.limestone);
+    endPlinth.position.set(wx, 1.6, 0);
+    const endRoof = createPitchedRoofMesh(5.7, 15.5, 4.9, ARCH_MATS.slateRoof, false);
+    endRoof.position.set(wx, 16.85, 0);
+    g.add(endWing, endPlinth, endRoof);
+
+    const chim = buildTudorChimneyStack(LAW_SEAM_GRANITE, 4.8);
+    chim.position.set(wx - sx * 1.4, 18.8, 3.6);
+    g.add(chim);
+
+    // Outer Street/East-West Elevation: Monumental Recessed Collegiate Gothic Stacks & Leaded Oriel Panels!
+    for (const pz of [-3.9, 3.9]) {
+      const wingPanel = createPhotoFacadePanel('law_quad_stacks_wing', LAW_SEAM_GRANITE, {
+        width: 5.8,
+        height: 11.6,
+        recess: 0.18,
+        trimMat: ARCH_MATS.limestoneLight,
+        frameBorder: 0.2,
+        frameDepth: 0.32,
+      });
+      wingPanel.position.set(wx + sx * 2.92, 9.6, pz);
+      wingPanel.rotation.y = sx > 0 ? Math.PI / 2 : -Math.PI / 2;
+      g.add(wingPanel);
+      if (wingPanel.userData.photoMaterial) photoMats.push(wingPanel.userData.photoMaterial);
+    }
+
+    // North & South Gable Parapets + Recessed Leaded-Glass Bay-Window Oriel Panels
+    for (const sz of [-1, 1]) {
+      const gableCoping = createPitchedRoofMesh(6.05, 0.42, 5.15, ARCH_MATS.limestoneLight, false);
+      gableCoping.position.set(wx, 16.9, sz * 7.82);
+      const finial = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.95, 4), ARCH_MATS.limestoneLight);
+      finial.rotation.y = Math.PI / 4;
+      finial.position.set(wx, 22.35, sz * 7.82);
+      g.add(gableCoping, finial);
+
+      const orielPanel = createPhotoFacadePanel('law_quad_wing_oriel', ARCH_MATS.limestoneLight, {
+        width: 3.6,
+        height: 8.6,
+        recess: 0.14,
+        trimMat: ARCH_MATS.limestoneLight,
+        frameBorder: 0.22,
+        frameDepth: 0.55,
+      });
+      orielPanel.position.set(wx, 8.2, sz * 7.98);
+      if (sz < 0) orielPanel.rotation.y = Math.PI;
+      g.add(orielPanel);
+      if (orielPanel.userData.photoMaterial) photoMats.push(orielPanel.userData.photoMaterial);
+    }
+  }
+
+  // (D) Open-Arched Collegiate Gothic Cloister Walkways (North Nave Front z = -9.4 + East U-Courtyard Cloister Return x = +25.4, z = -8..-21.5!)
+  const addCloisterArcadeRun = (startX, startZ, endX, endZ, hasUpperDormers = false) => {
+    const dx = endX - startX;
+    const dz = endZ - startZ;
+    const len = Math.hypot(dx, dz);
+    const rotY = Math.atan2(dx, dz);
+    const midX = (startX + endX) * 0.5;
+    const midZ = (startZ + endZ) * 0.5;
+
+    const arcade = new THREE.Group();
+    arcade.position.set(midX, 0, midZ);
+    arcade.rotation.y = rotY;
+
+    const walkDeck = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.2, len + 0.6), ARCH_MATS.limestone);
+    walkDeck.position.y = 0.1;
+    walkDeck.receiveShadow = true;
+    arcade.add(walkDeck);
+
+    const upperFrieze = new THREE.Mesh(new THREE.BoxGeometry(3.1, 1.05, len + 0.4), seamStonePhotoMat);
+    upperFrieze.position.y = 4.25;
+    upperFrieze.castShadow = true;
+    const coping = new THREE.Mesh(new THREE.BoxGeometry(3.35, 0.22, len + 0.6), ARCH_MATS.limestoneLight);
+    coping.position.y = 4.86;
+    const slateRoof = createPitchedRoofMesh(3.1, len + 0.3, hasUpperDormers ? 2.65 : 1.75, ARCH_MATS.slateRoof, false);
+    slateRoof.position.y = 4.95;
+    arcade.add(upperFrieze, coping, slateRoof);
+
+    const bays = Math.max(2, Math.round(len / 3.4));
+    for (let i = 0; i <= bays; i++) {
+      const bz = -len * 0.5 + (i / bays) * len;
+      for (const px of [-1.28, 1.28]) {
+        const pier = new THREE.Mesh(new THREE.BoxGeometry(0.56, 3.85, 0.58), ARCH_MATS.limestoneLight);
+        pier.position.set(px, 1.95, bz);
+        pier.castShadow = true;
+        arcade.add(pier);
+      }
+      if (i < bays) {
+        const bayMidZ = bz + (len / bays) * 0.5;
+        const archR = Math.max(0.75, (len / bays - 0.58) * 0.48);
+        for (const px of [-1.28, 1.28]) {
+          const arch = new THREE.Mesh(
+            new THREE.TorusGeometry(archR, 0.12, 8, 14, Math.PI),
+            ARCH_MATS.limestoneLight
+          );
+          arch.rotation.y = Math.PI / 2;
+          arch.position.set(px, 2.95, bayMidZ);
+          arcade.add(arch);
+        }
+        if (i % 2 === 1) {
+          const lantern = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.42, 0.26), ARCH_MATS.warmWindowGlass);
+          lantern.position.set(0, 3.55, bayMidZ);
+          arcade.add(lantern);
+        }
+      }
+    }
+
+    if (hasUpperDormers) {
+      for (const dzOff of [-len * 0.24, len * 0.24]) {
+        const cDormer = buildGothicSlateDormer(LAW_SEAM_GRANITE, lawLeadedGlassMat);
+        cDormer.scale.set(0.68, 0.68, 0.68);
+        cDormer.position.set(-0.75, 5.85, dzOff);
+        cDormer.rotation.y = -Math.PI / 2;
+        arcade.add(cDormer);
+      }
+    }
+    g.add(arcade);
+  };
+
+  // Cloister arcade flanking the Grand North Entrance Porch + East U-Shaped Courtyard Cloister Return Wing!
+  addCloisterArcadeRun(-21.5, -9.35, -9.8, -9.35, false);
+  addCloisterArcadeRun(2.2, -9.35, 22.8, -9.35, false);
+  addCloisterArcadeRun(25.4, -8.4, 25.4, -21.8, true);
+
+  // (E) Grand Sculpted Gothic North Courtyard Entrance Porch (x = -3.8, z = -9.6) with Carved Stone Tracery & Wrought-Iron Sconces!
+  const porchGroup = new THREE.Group();
+  porchGroup.position.set(-3.8, 0, -9.55);
+  g.add(porchGroup);
+
+  const porchBody = new THREE.Mesh(new THREE.BoxGeometry(7.2, 7.6, 3.5), seamStonePhotoMat);
+  porchBody.position.y = 3.8;
+  porchBody.castShadow = true;
+  porchBody.receiveShadow = true;
+  const porchGable = createPitchedRoofMesh(7.35, 3.65, 2.55, ARCH_MATS.slateRoof, false);
+  porchGable.position.y = 7.65;
+  const porchCoping = createPitchedRoofMesh(7.55, 0.42, 2.72, ARCH_MATS.limestoneLight, false);
+  porchCoping.position.set(0, 7.68, -1.78);
+  porchGroup.add(porchBody, porchGable, porchCoping);
+
+  const portalPanel = createPhotoFacadePanel('law_quad_portal_tracery', ARCH_MATS.limestoneLight, {
+    width: 4.35,
+    height: 5.9,
+    recess: 0.28,
+    trimMat: ARCH_MATS.limestoneLight,
+    frameBorder: 0.28,
+    frameDepth: 0.46,
+    hasSill: false,
+    hasHeader: true,
   });
-  bridge.position.y = 6.5;
-  g.add(bridge);
+  portalPanel.position.set(0, 3.15, -1.76);
+  portalPanel.rotation.y = Math.PI;
+  porchGroup.add(portalPanel);
+  if (portalPanel.userData.photoMaterial) photoMats.push(portalPanel.userData.photoMaterial);
+
+  for (const [rad, tube, zOff] of [[2.22, 0.2, -1.96], [1.92, 0.14, -1.86]]) {
+    const pArch = new THREE.Mesh(new THREE.TorusGeometry(rad, tube, 8, 18, Math.PI), ARCH_MATS.limestoneLight);
+    pArch.position.set(0, 4.15, zOff);
+    porchGroup.add(pArch);
+  }
+
+  for (const sx of [-1, 1]) {
+    const pPier = new THREE.Mesh(new THREE.BoxGeometry(1.15, 7.8, 1.05), ARCH_MATS.limestoneLight);
+    pPier.position.set(sx * 3.25, 3.9, -1.65);
+    pPier.castShadow = true;
+    const pPin = buildGothicPinnacleSpire(2.6, 0.78);
+    pPin.position.set(sx * 3.25, 7.8, -1.65);
+
+    // Glowing Twin Wrought-Iron Gothic Multi-Lantern Wall Sconces (from law_quad_portal.jpg!)
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.65), ARCH_MATS.darkIron);
+    arm.position.set(sx * 3.15, 3.15, -2.35);
+    const lantern = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.18, 0.68, 6), ARCH_MATS.warmWindowGlass);
+    lantern.position.set(sx * 3.15, 3.55, -2.58);
+    const lCap = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.34, 6), ARCH_MATS.darkIron);
+    lCap.position.set(sx * 3.15, 4.02, -2.58);
+    porchGroup.add(pPier, pPin, arm, lantern, lCap);
+  }
+
+  for (let st = 0; st < 4; st++) {
+    const stepD = 1.9 - st * 0.4;
+    const step = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.18, stepD), ARCH_MATS.limestoneLight);
+    step.position.set(0, 0.16 + st * 0.18, -1.9 - stepD * 0.5);
+    step.receiveShadow = true;
+    porchGroup.add(step);
+  }
+
+  const lawPorchLight = new THREE.PointLight(0xffc978, 0.55, 18, 1.8);
+  lawPorchLight.position.set(0, 4.3, -3.2);
+  porchGroup.add(lawPorchLight);
+
+  // (F) Manicured Central Law Quad Courtyard Lawn, Intersecting Limestone Flagstone Walkways & Stone Benches!
+  const lawQuadLawnMat = new THREE.MeshStandardMaterial({ color: 0x366d39, roughness: 0.9 });
+  const flagstoneMat = getMasonryMaterial('#c8c1b2', '#9e9788', { style: 'limestone', repeatX: 6, repeatY: 6 });
+
+  const courtyardTurf = new THREE.Mesh(new THREE.BoxGeometry(47.0, 0.05, 24.4), lawQuadLawnMat);
+  courtyardTurf.position.set(-0.2, 0.03, -23.2);
+  courtyardTurf.receiveShadow = true;
+  g.add(courtyardTurf);
+
+  // Cloister Promenade Terrace (passes cleanly beneath (56, 182) -> local (0, -14.0) rifle pickup)
+  const cloisterParvis = new THREE.Mesh(new THREE.BoxGeometry(46.6, 0.08, 3.8), flagstoneMat);
+  cloisterParvis.position.set(-0.2, 0.11, -13.1);
+  cloisterParvis.receiveShadow = true;
+  g.add(cloisterParvis);
+
+  // Axial North-South Flagstone Path (from South U at z = -35.4 through (0, -28) drop-off to Cloister Parvis)
+  const nsPath = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.085, 23.8), flagstoneMat);
+  nsPath.position.set(0, 0.115, -23.5);
+  nsPath.receiveShadow = true;
+  g.add(nsPath);
+
+  // East-West Flagstone Path connecting Lawyers Club Archway (world z = 176 -> local z = -20.0) across the Quad!
+  const ewPath = new THREE.Mesh(new THREE.BoxGeometry(48.0, 0.085, 3.6), flagstoneMat);
+  ewPath.position.set(-1.0, 0.115, -20.0);
+  ewPath.receiveShadow = true;
+  g.add(ewPath);
+
+  // Twin Diagonal X-Walkways & Octagonal Flagstone Crossroads Medallion inside the Courtyard
+  for (const diagAng of [0.88, -0.88]) {
+    const dWalk = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.08, 31.5), flagstoneMat);
+    dWalk.position.set(-0.5, 0.11, -23.2);
+    dWalk.rotation.y = diagAng;
+    dWalk.receiveShadow = true;
+    g.add(dWalk);
+  }
+  const crossPlaza = new THREE.Mesh(new THREE.CylinderGeometry(4.4, 4.5, 0.09, 8), ARCH_MATS.limestoneLight);
+  crossPlaza.position.set(0, 0.12, -20.0);
+  crossPlaza.receiveShadow = true;
+  g.add(crossPlaza);
+
+  // Low Carved Indiana Limestone Courtyard Benches flanking the Cloister Parvis (clear of central paths!)
+  for (const bx of [-12.5, 11.5]) {
+    const benchTop = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.14, 0.68), ARCH_MATS.limestoneLight);
+    benchTop.position.set(bx, 0.56, -14.6);
+    for (const lx of [-1.05, 1.05]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.48, 0.58), ARCH_MATS.limestone);
+      leg.position.set(bx + lx, 0.28, -14.6);
+      g.add(leg);
+    }
+    g.add(benchTop);
+  }
+
+  addDimensionalSign(g, makeSign, 'W.W. COOK LEGAL RESEARCH • LAW QUAD', {
+    x: 9.8, y: 5.5, z: -11.05, rotY: Math.PI, w: 15.6, h: 2.1, bg: '#1e293b', fg: '#f8fafc',
+  });
+
+  if (animatedList) {
+    animatedList.push({
+      update(t, dt, nightFactor = 0.2) {
+        lawPorchLight.intensity = 0.2 + nightFactor * 1.45;
+        lawLeadedGlassMat.emissiveIntensity = 0.12 + nightFactor * 0.58;
+        for (const pm of photoMats) {
+          pm.emissiveIntensity = 0.1 + nightFactor * 0.46;
+        }
+      },
+    });
+  }
 
   return g;
 }
 
-// 5. HARLAN HATCHER GRADUATE LIBRARY — Albert Kahn Ornate North Reading Hall + Stepped 8-Story South Stack Tower!
-export function buildHatcherLibrary3D(makeSign) {
+export function buildLawyersClubTower3D(animatedList) {
   const g = new THREE.Group();
 
-  const kahnNorth = build3DArchitecturalWing({
-    w: 38, d: 13, h: 19.5,
-    wallMat: getPhotoFacadeMaterial('hatcher_library', UM_RED_BRICK),
-    trimMat: ARCH_MATS.limestoneLight,
-    baysX: 7, baysZ: 3, stories: 2,
-    groundHeight: 5.2,
-    pierWidth: 1.25,
-    pierDepth: 0.55,
-    roofType: 'flat_cornice',
+  const turretStoneMat = getPhotoFacadeMaterial('law_quad_turret_stone', LAW_SEAM_GRANITE, {
+    repeatX: 1,
+    repeatY: 2,
   });
-  kahnNorth.position.z = -3.5;
-  g.add(kahnNorth);
+  const clubGlassMat = new THREE.MeshStandardMaterial({
+    color: 0x1a3044,
+    emissive: 0xf4b659,
+    emissiveIntensity: 0.22,
+    roughness: 0.13,
+    metalness: 0.52,
+  });
+  const clubPhotoMats = [];
 
-  // 3D Carved White Limestone Circular Medallions & Covered Diag Entrance Steps on North Face (-Z)
-  for (let mx = -14; mx <= 14; mx += 5.6) {
-    const medallion = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 0.35, 16), ARCH_MATS.limestoneLight);
-    medallion.rotation.x = Math.PI / 2;
-    medallion.position.set(mx, 6.4, -10.15);
-    g.add(medallion);
+  // (A) North & South Collegiate Gothic Lawyers Club Dormitory Wings (z = ±8.3, w = 11.4, d = 7.3, h = 16.4m + Steep Slate Roofs)
+  for (const sz of [-1, 1]) {
+    const wz = sz * 8.3;
+    const wingCore = new THREE.Mesh(new THREE.BoxGeometry(11.4, 16.4, 7.3), turretStoneMat);
+    wingCore.position.set(0, 8.2, wz);
+    wingCore.castShadow = true;
+    wingCore.receiveShadow = true;
+
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(11.8, 2.8, 7.7), ARCH_MATS.limestone);
+    plinth.position.set(0, 1.4, wz);
+    const roof = createPitchedRoofMesh(11.2, 7.2, 5.1, ARCH_MATS.slateRoof, false);
+    roof.position.set(0, 16.45, wz);
+    const endGable = createPitchedRoofMesh(11.55, 0.42, 5.3, ARCH_MATS.limestoneLight, false);
+    endGable.position.set(0, 16.5, wz + sz * 3.65);
+    g.add(wingCore, plinth, roof, endGable);
+
+    const chim = buildTudorChimneyStack(LAW_SEAM_GRANITE, 4.5);
+    chim.position.set(-2.4, 18.6, wz + sz * 1.4);
+    g.add(chim);
+
+    // State St (-X) & Courtyard (+X) Elevations: Projecting Leaded-Glass Oriel Bay Panels + Roof Dormers + Quatrefoil Parapet!
+    for (const sx of [-1, 1]) {
+      const eaveRail = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.78, 7.2), ARCH_MATS.limestoneLight);
+      eaveRail.position.set(sx * 5.65, 16.75, wz);
+      g.add(eaveRail);
+
+      const bayPanel = createPhotoFacadePanel(
+        sx > 0 ? 'law_quad_wing_oriel' : 'law_quad_wing_bay',
+        LAW_SEAM_GRANITE,
+        {
+          width: 4.8,
+          height: 10.6,
+          recess: 0.16,
+          trimMat: ARCH_MATS.limestoneLight,
+          frameBorder: 0.22,
+          frameDepth: sx > 0 ? 0.52 : 0.34,
+        }
+      );
+      bayPanel.position.set(sx * 5.74, 8.8, wz);
+      bayPanel.rotation.y = sx > 0 ? Math.PI / 2 : -Math.PI / 2;
+      g.add(bayPanel);
+      if (bayPanel.userData.photoMaterial) clubPhotoMats.push(bayPanel.userData.photoMaterial);
+
+      const dormer = buildGothicSlateDormer(LAW_SEAM_GRANITE, clubGlassMat);
+      dormer.scale.set(0.84, 0.84, 0.84);
+      dormer.position.set(sx * 3.3, 18.25, wz);
+      dormer.rotation.y = sx > 0 ? Math.PI / 2 : -Math.PI / 2;
+      g.add(dormer);
+    }
   }
-  const steps = new THREE.Mesh(new THREE.BoxGeometry(16, 1.4, 3.6), ARCH_MATS.limestone);
-  steps.position.set(0, 0.7, -11.4);
-  g.add(steps);
 
-  // 8-Story Mid-Century South Book-Stack High-Rise Tower!
-  const southStacks = build3DArchitecturalWing({
-    w: 26, d: 11, h: 33.5,
-    wallMat: UM_RED_BRICK,
-    trimMat: ARCH_MATS.limestone,
-    baysX: 8, baysZ: 3, stories: 7,
-    groundHeight: 4.5,
-    roofType: 'flat_cornice',
-    rooftopUnits: true,
-  });
-  southStacks.position.z = 4.5;
-  g.add(southStacks);
+  // (B) Central Twin-Turreted Gothic Gatehouse Tower & Rib-Vaulted Walkthrough Archway (z = -4.6..+4.6, h = 26.8m)
+  // Flanking Solid Arch Piers (leaving central z = -2.35..+2.35, y = 0..6.3m open as the vaulted Gothic portal!)
+  for (const sz of [-1, 1]) {
+    const archPier = new THREE.Mesh(new THREE.BoxGeometry(11.6, 6.6, 2.35), ARCH_MATS.limestone);
+    archPier.position.set(0, 3.3, sz * 3.52);
+    archPier.castShadow = true;
+    archPier.receiveShadow = true;
+    g.add(archPier);
+  }
 
-  addDimensionalSign(g, makeSign, 'HATCHER GRADUATE LIBRARY', {
-    x: 0, y: 4.6, z: -10.25, rotY: Math.PI, w: 18, h: 2.3,
+  const archFloor = new THREE.Mesh(new THREE.BoxGeometry(13.2, 0.18, 4.9), ARCH_MATS.limestoneLight);
+  archFloor.position.set(0, 0.09, 0);
+  archFloor.receiveShadow = true;
+  g.add(archFloor);
+
+  // Vaulted Gothic Ceiling Soffit & Hanging Wrought-Iron Gatehouse Lantern inside the Portal!
+  const vaultBarrel = new THREE.Mesh(
+    new THREE.CylinderGeometry(2.35, 2.35, 11.6, 14, 1, false, 0, Math.PI),
+    ARCH_MATS.limestone
+  );
+  vaultBarrel.rotation.z = Math.PI / 2;
+  vaultBarrel.position.set(0, 4.15, 0);
+  g.add(vaultBarrel);
+
+  for (const rx of [-4.2, -1.4, 1.4, 4.2]) {
+    const vaultRib = new THREE.Mesh(new THREE.TorusGeometry(2.32, 0.12, 6, 14, Math.PI), ARCH_MATS.limestoneLight);
+    vaultRib.rotation.y = Math.PI / 2;
+    vaultRib.position.set(rx, 4.15, 0);
+    g.add(vaultRib);
+  }
+
+  const gateChain = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.1, 6), ARCH_MATS.darkIron);
+  gateChain.position.set(0, 5.85, 0);
+  const gateLantern = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.24, 0.85, 6), ARCH_MATS.warmWindowGlass);
+  gateLantern.position.set(0, 4.95, 0);
+  const gateLight = new THREE.PointLight(0xffc978, 0.5, 14, 1.8);
+  gateLight.position.set(0, 4.5, 0);
+  g.add(gateChain, gateLantern, gateLight);
+
+  // Upper Gatehouse Tower Block spanning above the Vaulted Arch (y = 6.5..26.6m)
+  const upperTower = new THREE.Mesh(new THREE.BoxGeometry(10.8, 20.1, 9.2), turretStoneMat);
+  upperTower.position.set(0, 16.55, 0);
+  upperTower.castShadow = true;
+  upperTower.receiveShadow = true;
+  g.add(upperTower);
+
+  for (const by of [6.6, 15.2, 21.2, 26.5]) {
+    const belt = new THREE.Mesh(new THREE.BoxGeometry(11.3, 0.32, 9.6), ARCH_MATS.limestoneLight);
+    belt.position.set(0, by, 0);
+    g.add(belt);
+  }
+
+  // State St (-X) & Courtyard (+X) Gatehouse Faces: Concentric Gothic Archivolts, Heraldic Medallions & Cantilevered Limestone Oriel!
+  for (const sx of [-1, 1]) {
+    for (const [rad, tube, xOff] of [[2.38, 0.22, sx * 5.92], [2.08, 0.15, sx * 5.82]]) {
+      const archRing = new THREE.Mesh(new THREE.TorusGeometry(rad, tube, 8, 18, Math.PI), ARCH_MATS.limestoneLight);
+      archRing.rotation.y = Math.PI / 2;
+      archRing.position.set(xOff, 4.05, 0);
+      g.add(archRing);
+    }
+
+    // Carved Heraldic Cartouche Shields flanking the Arch Spandrels (from law_quad_arch.jpg!)
+    for (const sz of [-1, 1]) {
+      const shield = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.24, 12), ARCH_MATS.limestoneLight);
+      shield.rotation.z = Math.PI / 2;
+      shield.scale.set(1, 1, 1.32);
+      shield.position.set(sx * 5.88, 5.55, sz * 2.38);
+      g.add(shield);
+    }
+
+    // Cantilevered Carved Indiana Limestone Bay-Window Oriel directly above the Arch (y = 6.8..14.8m)
+    const orielCorbel = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 1.35, 1.05, 4), ARCH_MATS.limestoneLight);
+    orielCorbel.rotation.y = Math.PI / 4;
+    orielCorbel.position.set(sx * 5.55, 7.15, 0);
+    g.add(orielCorbel);
+
+    const gateOrielPanel = createPhotoFacadePanel('law_quad_gate_oriel', ARCH_MATS.limestoneLight, {
+      width: 4.8,
+      height: 6.8,
+      recess: 0.14,
+      trimMat: ARCH_MATS.limestoneLight,
+      frameBorder: 0.24,
+      frameDepth: 0.62,
+    });
+    gateOrielPanel.position.set(sx * 5.72, 11.1, 0);
+    gateOrielPanel.rotation.y = sx > 0 ? Math.PI / 2 : -Math.PI / 2;
+    g.add(gateOrielPanel);
+    if (gateOrielPanel.userData.photoMaterial) clubPhotoMats.push(gateOrielPanel.userData.photoMaterial);
+
+    // Upper Belfry Louvered Gothic Tracery Pairs (y = 16.5..24.8m)
+    for (const bz of [-1.75, 1.75]) {
+      const belfryWin = createPhotoFacadePanel('law_quad_belfry_tracery', ARCH_MATS.limestone, {
+        width: 2.35,
+        height: 4.8,
+        recess: 0.18,
+        trimMat: ARCH_MATS.limestoneLight,
+        frameBorder: 0.18,
+        frameDepth: 0.32,
+      });
+      belfryWin.position.set(sx * 5.42, 20.6, bz);
+      belfryWin.rotation.y = sx > 0 ? Math.PI / 2 : -Math.PI / 2;
+      g.add(belfryWin);
+    }
+  }
+
+  // 4 Full-Height Octagonal Seam-Face Granite & Limestone-Quoined Gatehouse Turrets + Copper Spirelets!
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      const tx = sx * 4.85;
+      const tz = sz * 4.15;
+      const turret = new THREE.Mesh(new THREE.CylinderGeometry(1.48, 1.56, 27.6, 8), turretStoneMat);
+      turret.position.set(tx, 13.8, tz);
+      turret.castShadow = true;
+      turret.receiveShadow = true;
+      g.add(turret);
+
+      // Alternating 3D White Indiana Limestone Quoin Rings & Stringcourses on the Octagonal Turrets
+      for (let qy = 1.6; qy <= 26.8; qy += 2.8) {
+        const quoinCollar = new THREE.Mesh(new THREE.CylinderGeometry(1.56, 1.56, 0.34, 8), ARCH_MATS.limestoneLight);
+        quoinCollar.position.set(tx, qy, tz);
+        g.add(quoinCollar);
+      }
+
+      const turretCap = new THREE.Mesh(new THREE.CylinderGeometry(1.68, 1.58, 0.65, 8), ARCH_MATS.limestoneLight);
+      turretCap.position.set(tx, 27.8, tz);
+      const spirelet = new THREE.Mesh(new THREE.ConeGeometry(1.32, 3.6, 8), ARCH_MATS.copperPatina);
+      spirelet.position.set(tx, 29.9, tz);
+      spirelet.castShadow = true;
+      g.add(turretCap, spirelet);
+    }
+  }
+
+  if (animatedList) {
+    animatedList.push({
+      update(t, dt, nightFactor = 0.2) {
+        gateLight.intensity = 0.22 + nightFactor * 1.35;
+        clubGlassMat.emissiveIntensity = 0.12 + nightFactor * 0.55;
+        for (const pm of clubPhotoMats) {
+          pm.emissiveIntensity = 0.1 + nightFactor * 0.45;
+        }
+      },
+    });
+  }
+
+  return g;
+}
+
+// 5. HARLAN HATCHER GRADUATE LIBRARY — Hybrid 3D + Photo-Facade PBR Albert Kahn 1920 Neoclassical North Reading Room,
+//    7 Double-Height Arched Reading Windows with Juliet Grilles, Carved Limestone Medallions & "LIBRARY" Tablet,
+//    Terracotta Diamond Frieze, Bracketed Copper/Tile Roofline, Iconic Diag Plaza Steps & 8-Story Stepped South Stack Tower!
+export function buildHatcherLibrary3D(makeSign, animatedList) {
+  const g = new THREE.Group();
+
+  const hatcherGlassMat = new THREE.MeshStandardMaterial({
+    color: 0x183854,
+    emissive: 0xf6c168,
+    emissiveIntensity: 0.2,
+    roughness: 0.09,
+    metalness: 0.62,
   });
+  const bronzeFrameMat = new THREE.MeshStandardMaterial({
+    color: 0x27302c,
+    roughness: 0.36,
+    metalness: 0.72,
+  });
+  const hatcherPhotoMats = [];
+
+  // (A) Albert Kahn 1920 Neoclassical North Reading Room Building (z = -4.2, w = 37.6, d = 11.4, h = 19.8m; Diag face at z = -9.9)
+  const northZ = -4.2;
+  const northCore = new THREE.Mesh(new THREE.BoxGeometry(37.4, 19.6, 11.2), HATCHER_KAHN_BRICK);
+  northCore.position.set(0, 9.8, northZ);
+  northCore.castShadow = true;
+  northCore.receiveShadow = true;
+  g.add(northCore);
+
+  // Cut Indiana Limestone Ground Plinth & Molded Water-Table Belt
+  const northPlinth = new THREE.Mesh(new THREE.BoxGeometry(37.8, 1.55, 11.6), ARCH_MATS.limestone);
+  northPlinth.position.set(0, 0.775, northZ);
+  northPlinth.receiveShadow = true;
+  const northSillCourse = new THREE.Mesh(new THREE.BoxGeometry(38.0, 0.28, 11.8), ARCH_MATS.limestoneLight);
+  northSillCourse.position.set(0, 1.62, northZ);
+  const secondFloorBelt = new THREE.Mesh(new THREE.BoxGeometry(37.9, 0.32, 11.7), ARCH_MATS.limestoneLight);
+  secondFloorBelt.position.set(0, 8.22, northZ);
+  g.add(northPlinth, northSillCourse, secondFloorBelt);
+
+  // East & West Flemish-Bond Brick Corner Pavilions with Limestone Quoins & Flanking Casements (x = ±16.25)
+  for (const sx of [-1, 1]) {
+    const cornerPav = new THREE.Mesh(new THREE.BoxGeometry(4.9, 19.6, 11.5), HATCHER_KAHN_BRICK);
+    cornerPav.position.set(sx * 16.3, 9.8, northZ);
+    cornerPav.castShadow = true;
+    g.add(cornerPav);
+
+    for (let qy = 2.2; qy <= 16.2; qy += 1.4) {
+      const quoin = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.65, 0.28), ARCH_MATS.limestone);
+      quoin.position.set(sx * 18.55, qy, -9.98);
+      g.add(quoin);
+    }
+
+    // Outer Corner Pavilion Ground & Upper Windows on Diag Face
+    const cornerGroundWin = createPhotoFacadePanel('hatcher_ground_window', HATCHER_KAHN_BRICK, {
+      width: 2.35,
+      height: 3.55,
+      recess: 0.18,
+      trimMat: ARCH_MATS.limestoneLight,
+      frameBorder: 0.16,
+      frameDepth: 0.28,
+    });
+    cornerGroundWin.position.set(sx * 16.1, 3.65, -9.92);
+    cornerGroundWin.rotation.y = Math.PI;
+    g.add(cornerGroundWin);
+    if (cornerGroundWin.userData.photoMaterial) hatcherPhotoMats.push(cornerGroundWin.userData.photoMaterial);
+  }
+
+  // 8 Deep 3D Red-Brick Classical Pilasters with Carved Terracotta Rosette Capitals framing 7 Monumental Reading Room Bays!
+  const pilasterXs = [-13.3, -9.5, -5.7, -1.9, 1.9, 5.7, 9.5, 13.3];
+  for (const px of pilasterXs) {
+    const pilaster = new THREE.Mesh(new THREE.BoxGeometry(1.02, 14.9, 0.68), HATCHER_KAHN_BRICK);
+    pilaster.position.set(px, 9.1, -9.92);
+    pilaster.castShadow = true;
+    pilaster.receiveShadow = true;
+
+    const capBase = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.55, 0.82), ARCH_MATS.limestone);
+    capBase.position.set(px, 16.32, -9.96);
+    const rosette = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.18, 10), ARCH_MATS.limestoneLight);
+    rosette.rotation.x = Math.PI / 2;
+    rosette.position.set(px, 16.32, -10.38);
+    g.add(pilaster, capBase, rosette);
+  }
+
+  // 7 Symmetrical Monumental Bays on the Diag North Elevation (z = -9.9):
+  //   - Upper Double-Height Arched/Segmental Reading Room Windows + 3D Bronze Mullions + Wrought-Iron Juliet Grilles
+  //   - Mid Spandrels: 6 Carved Printer's-Mark Circular Limestone Medallions + Central Carved "LIBRARY" Stone Tablet
+  //   - Ground Level: 3 Central Tall Bronze/Glass Entrance Portals + 4 Flanking Multi-Pane Reading Windows
+  const bayXs = [-11.4, -7.6, -3.8, 0, 3.8, 7.6, 11.4];
+  for (let i = 0; i < bayXs.length; i++) {
+    const bx = bayXs[i];
+    const isCenterThree = Math.abs(i - 3) <= 1;
+    const isExactCenter = i === 3;
+
+    // 1. Grand Double-Height Reading Room Window Panel (y = 8.45..16.05m)
+    const readPanel = createPhotoFacadePanel('hatcher_single_reading_bay', hatcherGlassMat, {
+      width: 2.68,
+      height: 7.45,
+      recess: 0.24,
+      trimMat: ARCH_MATS.limestoneLight,
+      frameBorder: 0.14,
+      frameDepth: 0.28,
+      hasSill: true,
+      hasHeader: false,
+    });
+    readPanel.position.set(bx, 12.22, -9.85);
+    readPanel.rotation.y = Math.PI;
+    g.add(readPanel);
+    if (readPanel.userData.photoMaterial) hatcherPhotoMats.push(readPanel.userData.photoMaterial);
+
+    // 3D Segmental/Round Neoclassical Arch Crown + Limestone Keystone over Each Reading Room Window!
+    const winArch = new THREE.Mesh(
+      new THREE.TorusGeometry(1.32, 0.16, 8, 16, Math.PI),
+      ARCH_MATS.limestoneLight
+    );
+    winArch.position.set(bx, 15.32, -9.95);
+    winArch.scale.set(1.0, 0.52, 1.0);
+    const keystone = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.48, 0.42), ARCH_MATS.limestoneLight);
+    keystone.position.set(bx, 16.02, -10.02);
+    g.add(winArch, keystone);
+
+    // 3D Dark-Bronze Multi-Pane Muntin Grid & Black Wrought-Iron Juliet Balcony Grille at Sill!
+    for (const mx of [-0.45, 0.45]) {
+      const vMul = new THREE.Mesh(new THREE.BoxGeometry(0.08, 7.25, 0.14), bronzeFrameMat);
+      vMul.position.set(bx + mx, 12.2, -9.76);
+      g.add(vMul);
+    }
+    for (const hy of [10.3, 12.2, 14.1]) {
+      const hMul = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.07, 0.12), bronzeFrameMat);
+      hMul.position.set(bx, hy, -9.76);
+      g.add(hMul);
+    }
+    const julietTop = new THREE.Mesh(new THREE.BoxGeometry(2.66, 0.08, 0.18), ARCH_MATS.darkIron);
+    julietTop.position.set(bx, 9.25, -9.96);
+    g.add(julietTop);
+    for (let jx = -1.15; jx <= 1.15; jx += 0.38) {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.72, 0.08), ARCH_MATS.darkIron);
+      bar.position.set(bx + jx, 8.88, -9.96);
+      g.add(bar);
+    }
+
+    // 2. Spandrel Panel (y = 5.85..8.0m): Central "LIBRARY" Limestone Tablet vs. Circular Carved Printer's Medallions
+    const spandrelPanel = createPhotoFacadePanel(
+      isExactCenter ? 'hatcher_library_tablet' : 'hatcher_single_medallion',
+      HATCHER_KAHN_BRICK,
+      {
+        width: 2.58,
+        height: 1.95,
+        recess: 0.1,
+        trimMat: ARCH_MATS.limestoneLight,
+        frameBorder: 0.12,
+        frameDepth: 0.22,
+      }
+    );
+    spandrelPanel.position.set(bx, 6.92, -9.86);
+    spandrelPanel.rotation.y = Math.PI;
+    g.add(spandrelPanel);
+
+    if (isExactCenter) {
+      const tabletRelief = new THREE.Mesh(new THREE.BoxGeometry(2.25, 1.32, 0.16), ARCH_MATS.limestoneLight);
+      tabletRelief.position.set(bx, 6.92, -9.95);
+      g.add(tabletRelief);
+    } else {
+      const medRelief = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.68, 0.18, 16), ARCH_MATS.limestoneLight);
+      medRelief.rotation.x = Math.PI / 2;
+      medRelief.position.set(bx, 6.92, -9.95);
+      g.add(medRelief);
+    }
+
+    // 3. Ground-Floor Triple Bronze-and-Glass Diag Portals (center 3 bays) & Multi-Pane Reading Windows (outer 4 bays)
+    const groundPanel = createPhotoFacadePanel(
+      isCenterThree ? 'hatcher_single_door' : 'hatcher_ground_window',
+      hatcherGlassMat,
+      {
+        width: 2.58,
+        height: isCenterThree ? 4.05 : 3.65,
+        recess: isCenterThree ? 0.34 : 0.2,
+        trimMat: isCenterThree ? bronzeFrameMat : ARCH_MATS.limestoneLight,
+        frameBorder: 0.16,
+        frameDepth: 0.34,
+        hasSill: !isCenterThree,
+        hasHeader: true,
+      }
+    );
+    groundPanel.position.set(bx, isCenterThree ? 3.58 : 3.68, -9.86);
+    groundPanel.rotation.y = Math.PI;
+    g.add(groundPanel);
+    if (groundPanel.userData.photoMaterial) hatcherPhotoMats.push(groundPanel.userData.photoMaterial);
+  }
+
+  // East & West Side Elevations of Hatcher North Wing (x = ±18.75)
+  for (const sx of [-1, 1]) {
+    for (const szOff of [-6.8, -1.6]) {
+      const sideWin = createPhotoFacadePanel('hatcher_single_reading_bay', hatcherGlassMat, {
+        width: 3.2,
+        height: 7.3,
+        recess: 0.2,
+        trimMat: ARCH_MATS.limestoneLight,
+        frameBorder: 0.16,
+        frameDepth: 0.28,
+      });
+      sideWin.position.set(sx * 18.72, 12.2, szOff);
+      sideWin.rotation.y = sx > 0 ? Math.PI / 2 : -Math.PI / 2;
+      g.add(sideWin);
+      if (sideWin.userData.photoMaterial) hatcherPhotoMats.push(sideWin.userData.photoMaterial);
+    }
+  }
+
+  // Polychrome Terracotta Diamond Frieze, Bracketed Neoclassical Cornice, Verdigris Copper Cresting & Hipped Tile/Slate Roof!
+  const diamondFriezeMat = getPhotoFacadeMaterial('hatcher_diamond_frieze', HATCHER_KAHN_BRICK, {
+    targetAspect: 16.0,
+  });
+  const northFrieze = new THREE.Mesh(new THREE.BoxGeometry(36.8, 1.32, 0.26), diamondFriezeMat);
+  northFrieze.position.set(0, 17.35, -9.86);
+  g.add(northFrieze);
+
+  for (const sx of [-1, 1]) {
+    const sideFrieze = new THREE.Mesh(new THREE.BoxGeometry(0.26, 1.32, 11.0), diamondFriezeMat);
+    sideFrieze.position.set(sx * 18.66, 17.35, northZ);
+    g.add(sideFrieze);
+  }
+
+  const lowerArchitrave = new THREE.Mesh(new THREE.BoxGeometry(38.1, 0.32, 11.85), ARCH_MATS.limestone);
+  lowerArchitrave.position.set(0, 16.62, northZ);
+  const upperCornice = new THREE.Mesh(new THREE.BoxGeometry(38.9, 0.78, 12.65), HATCHER_KAHN_BRICK);
+  upperCornice.position.set(0, 19.25, northZ);
+  upperCornice.castShadow = true;
+  const copperCrest = new THREE.Mesh(new THREE.BoxGeometry(39.15, 0.48, 12.9), ARCH_MATS.copperPatina);
+  copperCrest.position.set(0, 19.85, northZ);
+  g.add(lowerArchitrave, upperCornice, copperCrest);
+
+  // 28 Sculpted 3D Modillion Cornice Brackets under the Overhanging Eave
+  for (let mx = -18.0; mx <= 18.0; mx += 1.38) {
+    for (const sz of [-1, 1]) {
+      const modillion = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.56, 0.58), ARCH_MATS.limestone);
+      modillion.position.set(mx, 18.68, northZ + sz * 5.95);
+      g.add(modillion);
+    }
+  }
+
+  // Low-Sloped Clay-Tile / Slate Hipped Roof + Copper Ridge Cap over Hatcher North Hall (matching hatcher_aug2013_157.jpg!)
+  const hipRoof = new THREE.Mesh(new THREE.ConeGeometry(24.2, 2.75, 4), ARCH_MATS.redTileRoof);
+  hipRoof.rotation.y = Math.PI / 4;
+  hipRoof.scale.set(38.4 / 34.2, 1, 12.2 / 34.2);
+  hipRoof.position.set(0, 21.45, northZ);
+  hipRoof.castShadow = true;
+  const hipRidge = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 25.5, 8), ARCH_MATS.copperPatina);
+  hipRidge.rotation.z = Math.PI / 2;
+  hipRidge.position.set(0, 22.72, northZ);
+  g.add(hipRoof, hipRidge);
+
+  // (B) Iconic Diag Plaza Steps, Herringbone Brick Forecourt, Cheek-Wall Pedestals, Arts & Crafts Lanterns & 5-Globe Lamps!
+  const diagPaverMat = getMasonryMaterial('#8d4131', '#5c261b', { style: 'brick', repeatX: 10, repeatY: 4 });
+  const forecourt = new THREE.Mesh(new THREE.BoxGeometry(35.0, 0.06, 4.6), diagPaverMat);
+  forecourt.position.set(0, 0.16, -12.3);
+  forecourt.receiveShadow = true;
+  g.add(forecourt);
+
+  // Lower Broad 3-Step Limestone Diag Terrace + Upper 4-Step Entrance Staircase (y = 0.18..1.55m)
+  for (let s = 0; s < 3; s++) {
+    const dStep = 4.1 - s * 0.55;
+    const step = new THREE.Mesh(new THREE.BoxGeometry(26.4, 0.18, dStep), ARCH_MATS.limestoneLight);
+    step.position.set(0, 0.25 + s * 0.18, -10.0 - dStep * 0.5);
+    step.receiveShadow = true;
+    g.add(step);
+  }
+  for (let s = 0; s < 4; s++) {
+    const dStep = 2.4 - s * 0.44;
+    const step = new THREE.Mesh(new THREE.BoxGeometry(13.2, 0.21, dStep), ARCH_MATS.limestoneLight);
+    step.position.set(0, 0.8 + s * 0.21, -10.0 - dStep * 0.5);
+    step.receiveShadow = true;
+    g.add(step);
+  }
+
+  // 4 Brushed Dark-Bronze Stair Handrails
+  for (const rx of [-5.8, -1.9, 1.9, 5.8]) {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 3.8), bronzeFrameMat);
+    rail.position.set(rx, 1.48, -12.0);
+    rail.rotation.x = 0.34;
+    const postLo = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.88, 0.12), bronzeFrameMat);
+    postLo.position.set(rx, 0.68, -13.75);
+    const postHi = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.82, 0.12), bronzeFrameMat);
+    postHi.position.set(rx, 1.55, -10.35);
+    g.add(rail, postLo, postHi);
+  }
+
+  // Flanking Buff-Limestone Cheek Walls, Terrace Railings, Kahn Lattice-Bronze Pedestal Lanterns & 5-Globe Heritage Lamps!
+  for (const sx of [-1, 1]) {
+    // Raised Side Terrace Wall + Wrought-Iron Balustrade
+    const sideTerrace = new THREE.Mesh(new THREE.BoxGeometry(6.4, 1.25, 2.2), ARCH_MATS.limestone);
+    sideTerrace.position.set(sx * 10.2, 0.78, -11.0);
+    const ironRail = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.55, 0.08), ARCH_MATS.darkIron);
+    ironRail.position.set(sx * 10.2, 1.68, -11.95);
+    g.add(sideTerrace, ironRail);
+
+    // Inner Cheek-Wall Pedestal + Albert Kahn Pyramidal Bronze Arts & Crafts Lantern (visible in hatcher_library_facade.jpg!)
+    const innerPed = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.68, 1.35), ARCH_MATS.limestone);
+    innerPed.position.set(sx * 6.95, 0.98, -11.85);
+    innerPed.castShadow = true;
+    const kahnFrame = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.92, 4), bronzeFrameMat);
+    kahnFrame.rotation.y = Math.PI / 4;
+    kahnFrame.position.set(sx * 6.95, 2.28, -11.85);
+    const kahnGlass = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.48, 8), ARCH_MATS.warmWindowGlass);
+    kahnGlass.position.set(sx * 6.95, 2.86, -11.85);
+    const kahnCap = new THREE.Mesh(new THREE.ConeGeometry(0.25, 0.22, 8), bronzeFrameMat);
+    kahnCap.position.set(sx * 6.95, 3.2, -11.85);
+    g.add(innerPed, kahnFrame, kahnGlass, kahnCap);
+
+    // Outer Diag Plaza Pedestal + 5-Globe UM Heritage Cast-Iron Cluster Streetlamp!
+    const outerPed = new THREE.Mesh(new THREE.BoxGeometry(1.35, 1.15, 1.35), ARCH_MATS.limestone);
+    outerPed.position.set(sx * 13.6, 0.72, -13.55);
+    const lampCluster = new THREE.Group();
+    lampCluster.position.set(sx * 13.6, 1.3, -13.55);
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.16, 2.75, 8), ARCH_MATS.darkIron);
+    post.position.y = 1.38;
+    const barA = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.1, 0.12), ARCH_MATS.darkIron);
+    barA.position.y = 2.55;
+    const barB = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.1, 0.95), ARCH_MATS.darkIron);
+    barB.position.y = 2.55;
+    lampCluster.add(post, barA, barB);
+    for (const [gx, gy, gz] of [[0, 2.95, 0], [0.44, 2.74, 0], [-0.44, 2.74, 0], [0, 2.74, 0.44], [0, 2.74, -0.44]]) {
+      const globe = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 8), ARCH_MATS.warmWindowGlass);
+      globe.position.set(gx, gy, gz);
+      lampCluster.add(globe);
+    }
+    g.add(outerPed, lampCluster);
+  }
+
+  const hatcherPorchLight = new THREE.PointLight(0xffcf82, 0.6, 20, 1.8);
+  hatcherPorchLight.position.set(0, 4.6, -12.0);
+  g.add(hatcherPorchLight);
+
+  // (C) 8-Story Stepped Hatcher South Stack Tower, Recessed Ribbon Windows, Skybridge Connector & Copper Penthouse!
+  //     (Modeled directly from hatcher_library_south.jpg, z = +1.4..+9.9, h = 33.8m)
+  const bridgeNeck = new THREE.Mesh(new THREE.BoxGeometry(22.0, 16.8, 2.2), ARCH_MATS.blueCurtainGlass);
+  bridgeNeck.position.set(0, 9.6, 1.8);
+  g.add(bridgeNeck);
+
+  // Main Stepped East/Center 8-Story Red-Brick Stack Volume (x = +2.8, w = 21.6, d = 8.2, h = 33.6m)
+  const southMain = new THREE.Mesh(new THREE.BoxGeometry(21.6, 33.6, 8.2), SALMON_BRICK);
+  southMain.position.set(2.8, 16.8, 5.7);
+  southMain.castShadow = true;
+  southMain.receiveShadow = true;
+  g.add(southMain);
+
+  // Stepped West Brick Stair/Elevator Core Wing (x = -11.4, w = 5.4, d = 7.6, h = 30.8m) + Vertical Glass Reveal Slot!
+  const southWestCore = new THREE.Mesh(new THREE.BoxGeometry(5.4, 30.8, 7.6), SALMON_BRICK);
+  southWestCore.position.set(-11.4, 15.4, 5.6);
+  southWestCore.castShadow = true;
+  const verticalGlassSlot = new THREE.Mesh(new THREE.BoxGeometry(1.6, 29.4, 7.2), ARCH_MATS.blueCurtainGlass);
+  verticalGlassSlot.position.set(-8.35, 15.5, 5.6);
+  g.add(southWestCore, verticalGlassSlot);
+
+  // Recessed Hatcher South Photo-Facade Stack Panels on Upper North (Diag-visible!) & South Faces
+  for (const sz of [-1, 1]) {
+    const stackPanel = createPhotoFacadePanel('hatcher_south_stacks', SALMON_BRICK, {
+      width: 19.6,
+      height: 15.8,
+      recess: 0.16,
+      trimMat: ARCH_MATS.limestoneLight,
+      frameBorder: 0.18,
+      frameDepth: 0.3,
+    });
+    stackPanel.position.set(2.8, 22.0, 5.7 + sz * 4.12);
+    if (sz < 0) stackPanel.rotation.y = Math.PI;
+    g.add(stackPanel);
+    if (stackPanel.userData.photoMaterial) hatcherPhotoMats.push(stackPanel.userData.photoMaterial);
+  }
+
+  // 3D Recessed Dark-Bronze Ribbon Window Bands + Crisp White Limestone Sill/Lintel Courses across Stories 2..7!
+  for (let st = 0; st < 6; st++) {
+    const ry = 6.2 + st * 3.85;
+    const ribbonGlass = new THREE.Mesh(new THREE.BoxGeometry(21.76, 1.32, 8.34), hatcherGlassMat);
+    ribbonGlass.position.set(2.8, ry, 5.7);
+    const sillBand = new THREE.Mesh(new THREE.BoxGeometry(21.92, 0.22, 8.5), ARCH_MATS.limestoneLight);
+    sillBand.position.set(2.8, ry - 0.75, 5.7);
+    const lintelBand = new THREE.Mesh(new THREE.BoxGeometry(21.92, 0.22, 8.5), ARCH_MATS.limestoneLight);
+    lintelBand.position.set(2.8, ry + 0.75, 5.7);
+    g.add(ribbonGlass, sillBand, lintelBand);
+  }
+
+  // Cantilevered Top Brick Attic Fascia + Sloped Copper/Crimson Standing-Seam Penthouse Cap (from hatcher_library_south.jpg!)
+  const atticCrown = new THREE.Mesh(new THREE.BoxGeometry(22.2, 3.6, 8.7), SALMON_BRICK);
+  atticCrown.position.set(2.8, 31.8, 5.7);
+  atticCrown.castShadow = true;
+  const atticUndersill = new THREE.Mesh(new THREE.BoxGeometry(22.3, 0.32, 8.8), ARCH_MATS.limestoneLight);
+  atticUndersill.position.set(2.8, 29.9, 5.7);
+  const copperRoofMat = new THREE.MeshStandardMaterial({ color: 0xa64b46, roughness: 0.38, metalness: 0.54 });
+  const standingSeamPenthouse = new THREE.Mesh(new THREE.CylinderGeometry(8.6, 10.2, 1.85, 4), copperRoofMat);
+  standingSeamPenthouse.rotation.y = Math.PI / 4;
+  standingSeamPenthouse.scale.set(1.38, 1, 0.54);
+  standingSeamPenthouse.position.set(2.8, 34.5, 5.7);
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.1, 4.4, 6), ARCH_MATS.steelMullion);
+  mast.position.set(2.8, 37.4, 5.7);
+  g.add(atticCrown, atticUndersill, standingSeamPenthouse, mast);
+
+  // South University (+Z) Ground-Floor Limestone Entrance Loggia Colonnade
+  const southLoggiaGlass = new THREE.Mesh(new THREE.BoxGeometry(17.5, 4.0, 0.5), ARCH_MATS.warmWindowGlass);
+  southLoggiaGlass.position.set(2.8, 2.1, 9.55);
+  g.add(southLoggiaGlass);
+  for (let cx = -5.6; cx <= 11.2; cx += 4.2) {
+    const col = new THREE.Mesh(new THREE.BoxGeometry(0.85, 4.2, 0.85), ARCH_MATS.limestoneLight);
+    col.position.set(cx, 2.1, 9.85);
+    g.add(col);
+  }
+
+  addDimensionalSign(g, makeSign, 'HARLAN HATCHER GRADUATE LIBRARY', {
+    x: 0, y: 5.55, z: -10.35, rotY: Math.PI, w: 17.5, h: 1.85, bg: '#00274c', fg: '#ffcb05',
+  });
+  addDimensionalSign(g, makeSign, 'HATCHER SOUTH • GRADUATE LIBRARY', {
+    x: 2.8, y: 4.55, z: 10.05, rotY: 0, w: 15.5, h: 1.65, bg: '#7a2d23', fg: '#f8fafc',
+  });
+
+  if (animatedList) {
+    animatedList.push({
+      update(t, dt, nightFactor = 0.2) {
+        hatcherPorchLight.intensity = 0.22 + nightFactor * 1.5;
+        hatcherGlassMat.emissiveIntensity = 0.1 + nightFactor * 0.52;
+        for (const pm of hatcherPhotoMats) {
+          pm.emissiveIntensity = 0.08 + nightFactor * 0.45;
+        }
+      },
+    });
+  }
 
   return g;
 }
@@ -1315,69 +2332,433 @@ export function buildKerrytownMarket3D(makeSign) {
   return g;
 }
 
-// 12. LURIE BELL TOWER — Charles Moore's Postmodern Twin-Base Brick Pavilions, Flared Concrete Corbel & Stepped Belfry Fins!
-export function buildLurieTower3D() {
+// 12. ANN & ROBERT H. LURIE BELL TOWER — Hybrid 3D + Photo-Facade PBR Charles Moore 1996 Carillon Landmark:
+//     Walkthrough Breezeway Base Pavilions, Slender Salmon-Buff Brick & Limestone Shaft, Recessed Vertical Window/Chevron Slots,
+//     Cantilevered Flared Observation Deck, Arched Open-Air Belfry with 9 Hanging Bronze Bells, Stepped Copper Spire Cap &
+//     Warm Twilight / Night Architectural Uplighting!
+export function buildLurieTower3D(makeSign, animatedList) {
   const g = new THREE.Group();
 
-  // Twin Battered Salmon-Brick Base Pavilions with Sloped Dark-Slate Collars
-  for (const sx of [-3.6, 3.6]) {
-    const base = new THREE.Mesh(new THREE.BoxGeometry(4.8, 10.5, 9.2), SALMON_BRICK);
-    base.position.set(sx, 5.25, 0);
-    base.castShadow = true;
-    const collar = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.8, 3.6, 4), ARCH_MATS.slateRoof);
-    collar.rotation.y = Math.PI / 4;
-    collar.scale.set(0.95, 1, 1.7);
-    collar.position.set(sx, 12.3, 0);
-    g.add(base, collar);
+  const lurieBrickPhotoMat = getPhotoFacadeMaterial('lurie_pure_brick', LURIE_SALMON_BRICK, {
+    repeatX: 1,
+    repeatY: 2,
+  });
+  const lurieChevronMetalMat = getPhotoFacadeMaterial('lurie_bronze_chevron', ARCH_MATS.bronze);
+
+  // Warm-washed precast limestone material for cantilevered observation deck, vertical belfry fins & crown cage
+  const lurieUplightPrecastMat = new THREE.MeshStandardMaterial({
+    color: 0xeae5dc,
+    emissive: 0xffb357,
+    emissiveIntensity: 0.04,
+    roughness: 0.56,
+    metalness: 0.06,
+  });
+  const lurieUplightBrickMat = lurieBrickPhotoMat.clone ? lurieBrickPhotoMat.clone() : lurieBrickPhotoMat;
+  if (lurieUplightBrickMat !== lurieBrickPhotoMat && lurieUplightBrickMat.emissive) {
+    lurieUplightBrickMat.emissive.setHex(0xff9f43);
+    lurieUplightBrickMat.emissiveIntensity = 0.02;
   }
 
-  // Central Salmon-Brick Shaft + Recessed Black-and-White Chevron Acoustic Channel
-  const shaft = new THREE.Mesh(new THREE.BoxGeometry(7.6, 38, 7.6), SALMON_BRICK);
-  shaft.position.y = 19.0;
-  shaft.castShadow = true;
-  const darkChannel = new THREE.Mesh(new THREE.BoxGeometry(1.3, 36, 8.0), ARCH_MATS.darkIron);
-  darkChannel.position.y = 19.0;
-  g.add(shaft, darkChannel);
+  const lurieSlotGlowMat = new THREE.MeshStandardMaterial({
+    color: 0x16293d,
+    emissive: 0xffbe63,
+    emissiveIntensity: 0.16,
+    roughness: 0.12,
+    metalness: 0.55,
+  });
+  const lurieOculusMat = new THREE.MeshStandardMaterial({
+    color: 0xfff3d1,
+    emissive: 0xffbf5e,
+    emissiveIntensity: 0.35,
+    roughness: 0.18,
+    metalness: 0.25,
+  });
+  const darkMansardMat = new THREE.MeshStandardMaterial({
+    color: 0x262322,
+    roughness: 0.52,
+    metalness: 0.38,
+  });
 
-  for (let cy = 15; cy <= 33; cy += 1.8) {
-    const chev = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.55, 8.12), ARCH_MATS.precastWhite);
-    chev.position.y = cy;
-    g.add(chev);
+  // (A) Octagonal Herringbone Brick Plaza Plinth & 4 Recessed Ground Brass Architectural Uplight Pods
+  const basePaverMat = getMasonryMaterial('#8e4434', '#5c281c', { style: 'brick', repeatX: 6, repeatY: 6 });
+  const octPlinth = new THREE.Mesh(new THREE.CylinderGeometry(7.2, 7.45, 0.16, 8), basePaverMat);
+  octPlinth.rotation.y = Math.PI / 8;
+  octPlinth.position.y = 0.11;
+  octPlinth.receiveShadow = true;
+  const octRim = new THREE.Mesh(new THREE.CylinderGeometry(7.48, 7.56, 0.12, 8), ARCH_MATS.limestoneLight);
+  octRim.rotation.y = Math.PI / 8;
+  octRim.position.y = 0.08;
+  g.add(octPlinth, octRim);
+
+  for (const [ux, uz] of [[-4.7, -5.8], [4.7, -5.8], [-4.7, 5.8], [4.7, 5.8]]) {
+    const housing = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 0.18, 10), ARCH_MATS.bronze);
+    housing.position.set(ux, 0.22, uz);
+    const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.21, 10), lurieOculusMat);
+    lens.position.set(ux, 0.23, uz);
+    g.add(housing, lens);
   }
 
-  // Dramatic 45° Flared White Precast-Concrete Cantilevered Corbel Shelf (y = 33..37)!
-  const corbel = new THREE.Mesh(new THREE.CylinderGeometry(7.2, 4.8, 4.0, 4), ARCH_MATS.precastWhite);
-  corbel.rotation.y = Math.PI / 4;
-  corbel.position.y = 35.2;
-  corbel.castShadow = true;
-  g.add(corbel);
+  // (B) Twin Asymmetric Postmodern Salmon-Buff Brick Base Pavilions Framing the Central Walkthrough Breezeway (y = 0..14.4m)!
+  //     Left (-X) & Right (+X) pavilions leave x = -1.55..+1.55, y = 0..9.3m open as the iconic breezeway portal!
+  const pavSpecs = [
+    { sx: -1, x: -3.35, hWall: 9.75, collarH: 4.55 },
+    { sx:  1, x:  3.35, hWall: 9.35, collarH: 4.15 },
+  ];
+  for (const pv of pavSpecs) {
+    const pavWall = new THREE.Mesh(new THREE.BoxGeometry(3.55, pv.hWall, 10.4), lurieBrickPhotoMat);
+    pavWall.position.set(pv.x, pv.hWall * 0.5, 0);
+    pavWall.castShadow = true;
+    pavWall.receiveShadow = true;
 
-  // Upper Bell Chamber Dark Louver Core + Stepped White Concrete Vertical Belfry Fins!
-  const belfryDark = new THREE.Mesh(new THREE.BoxGeometry(7.0, 13.5, 7.0), ARCH_MATS.darkIron);
-  belfryDark.position.y = 43.8;
-  g.add(belfryDark);
+    const stoneSockle = new THREE.Mesh(new THREE.BoxGeometry(3.7, 0.55, 10.55), ARCH_MATS.limestone);
+    stoneSockle.position.set(pv.x, 0.32, 0);
+    g.add(pavWall, stoneSockle);
 
-  for (const rot of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
-    const face = new THREE.Group();
-    face.rotation.y = rot;
-    for (const [fx, fh] of [[-2.4, 11.5], [-0.9, 13.2], [0.9, 13.2], [2.4, 11.5]]) {
-      const fin = new THREE.Mesh(new THREE.BoxGeometry(0.95, fh, 1.35), ARCH_MATS.precastWhite);
-      fin.position.set(fx, 37.2 + fh / 2, 3.85);
-      fin.castShadow = true;
-      face.add(fin);
+    // Horizontal Darker-Brick Reveal Courses & Small Square Postmodern Window Niches (matching lurie_tower_belfry.jpg!)
+    for (const ry of [2.8, 5.4, 7.9]) {
+      const band = new THREE.Mesh(new THREE.BoxGeometry(3.62, 0.16, 10.46), darkMansardMat);
+      band.position.set(pv.x, ry, 0);
+      g.add(band);
     }
-    g.add(face);
+
+    for (const sz of [-1, 1]) {
+      // Recessed Oak/Bronze Carillonneur Entrance Door on Front/Back Pavilion Faces
+      const doorRecess = new THREE.Mesh(new THREE.BoxGeometry(1.15, 2.55, 0.24), ARCH_MATS.mahoganyWood);
+      doorRecess.position.set(pv.x, 1.45, sz * 5.14);
+      const doorLintel = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.24, 0.36), ARCH_MATS.limestoneLight);
+      doorLintel.position.set(pv.x, 2.82, sz * 5.18);
+      g.add(doorRecess, doorLintel);
+
+      for (const nx of [-0.68, 0.68]) {
+        const niche = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.95, 0.24), lurieSlotGlowMat);
+        niche.position.set(pv.x + nx, 8.55, sz * 5.14);
+        const sill = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.14, 0.34), ARCH_MATS.limestoneLight);
+        sill.position.set(pv.x + nx, 8.02, sz * 5.18);
+        g.add(niche, sill);
+      }
+    }
+
+    // Battered Truncated-Pyramid Dark-Slate / Bronze Mansard Collar atop Each Base Pavilion
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(1.95, 2.65, pv.collarH, 4), darkMansardMat);
+    collar.rotation.y = Math.PI / 4;
+    collar.scale.set(0.96, 1, 2.55);
+    collar.position.set(pv.x, pv.hWall + pv.collarH * 0.5, 0);
+    collar.castShadow = true;
+    const collarCap = new THREE.Mesh(new THREE.BoxGeometry(2.75, 0.24, 7.1), ARCH_MATS.limestoneLight);
+    collarCap.position.set(pv.x, pv.hWall + pv.collarH + 0.1, 0);
+    g.add(collar, collarCap);
   }
 
-  // Open White-Steel Grid Pyramidal Crown!
-  const crownGlass = new THREE.Mesh(new THREE.BoxGeometry(7.4, 2.8, 7.4), ARCH_MATS.blueCurtainGlass);
-  crownGlass.position.y = 51.5;
-  const pyramid = new THREE.Mesh(new THREE.ConeGeometry(5.6, 3.8, 4), ARCH_MATS.precastWhite);
-  pyramid.rotation.y = Math.PI / 4;
-  pyramid.position.y = 54.8;
-  g.add(crownGlass, pyramid);
+  // Breezeway Soffit Lintel Ceiling at y = 9.4m + Axial Striped Riveted-Bronze & Precast Columns inside the Portal!
+  const breezewayFloor = new THREE.Mesh(new THREE.BoxGeometry(3.3, 0.16, 10.6), ARCH_MATS.limestoneLight);
+  breezewayFloor.position.set(0, 0.14, 0);
+  breezewayFloor.receiveShadow = true;
+  const breezewayCeiling = new THREE.Mesh(new THREE.BoxGeometry(3.3, 0.65, 8.4), ARCH_MATS.limestone);
+  breezewayCeiling.position.set(0, 9.45, 0);
+  g.add(breezewayFloor, breezewayCeiling);
 
-  return swapWithLandmarkGltf(g, './assets/models/lurie_tower.glb', 10.5, 12.0, 56);
+  for (const pz of [-3.95, 3.95]) {
+    const portalPillar = new THREE.Mesh(new THREE.BoxGeometry(0.92, 9.3, 0.92), lurieChevronMetalMat);
+    portalPillar.position.set(0, 4.65, pz);
+    portalPillar.castShadow = true;
+    g.add(portalPillar);
+    for (let sy = 1.1; sy <= 8.6; sy += 1.5) {
+      const stoneStripe = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.52, 0.98), lurieUplightPrecastMat);
+      stoneStripe.position.set(0, sy, pz);
+      g.add(stoneStripe);
+    }
+  }
+
+  // (C) Tall Slender Salmon-Buff Brick & Limestone Carillon Shaft + Recessed Vertical Window & Chevron Slots (y = 9.5..33.8m)
+  //     Split into Left & Right brick piers framing a genuine deeply recessed 1.32m central vertical window/chevron channel!
+  for (const sx of [-1, 1]) {
+    const shaftHalf = new THREE.Mesh(new THREE.BoxGeometry(3.04, 24.4, 7.6), lurieBrickPhotoMat);
+    shaftHalf.position.set(sx * 2.18, 21.6, 0);
+    shaftHalf.castShadow = true;
+    shaftHalf.receiveShadow = true;
+    g.add(shaftHalf);
+
+    // Subtle Indiana Limestone Corner Trim Strips along the Slender Shaft
+    for (const sz of [-1, 1]) {
+      const cornerTrim = new THREE.Mesh(new THREE.BoxGeometry(0.28, 24.4, 0.28), ARCH_MATS.limestone);
+      cornerTrim.position.set(sx * 3.62, 21.6, sz * 3.72);
+      g.add(cornerTrim);
+    }
+  }
+
+  // Recessed Photo-Facade Salmon-Brick Shaft Panels on Upper North/South Flanking Wings & East/West Sides
+  for (const sz of [-1, 1]) {
+    for (const sx of [-1, 1]) {
+      const shaftPanel = createPhotoFacadePanel('lurie_pure_brick', lurieBrickPhotoMat, {
+        width: 2.35,
+        height: 18.2,
+        recess: 0.06,
+        trimMat: null,
+        frameBorder: 0,
+      });
+      shaftPanel.position.set(sx * 2.22, 23.4, sz * 3.81);
+      if (sz < 0) shaftPanel.rotation.y = Math.PI;
+      g.add(shaftPanel);
+    }
+  }
+
+  // Crisp Horizontal Masonry Shadow-Reveal Courses every 3.6m up the Shaft
+  for (let jy = 13.4; jy <= 31.4; jy += 3.6) {
+    const joint = new THREE.Mesh(new THREE.BoxGeometry(7.48, 0.14, 7.68), darkMansardMat);
+    joint.position.y = jy;
+    g.add(joint);
+  }
+
+  // Deeply Recessed Central Vertical Window & Riveted-Bronze/Precast Chevron Acoustic Slot (North & South Faces, y = 9.6..33.8m)
+  const innerGlassCore = new THREE.Mesh(new THREE.BoxGeometry(1.36, 24.2, 6.75), lurieSlotGlowMat);
+  innerGlassCore.position.y = 21.7;
+  g.add(innerGlassCore);
+
+  for (let cy = 10.6; cy <= 33.0; cy += 1.72) {
+    const isWhite = Math.round((cy - 10.6) / 1.72) % 2 === 0;
+    const chevBlock = new THREE.Mesh(
+      new THREE.BoxGeometry(1.22, 0.72, 7.42),
+      isWhite ? lurieUplightPrecastMat : lurieChevronMetalMat
+    );
+    chevBlock.position.y = cy;
+    chevBlock.castShadow = true;
+    g.add(chevBlock);
+  }
+
+  // East & West Narrow Recessed Vertical Stairwell Window Slots with Bronze Transom Bars
+  for (const sx of [-1, 1]) {
+    const sideSlotGlass = new THREE.Mesh(new THREE.BoxGeometry(0.24, 19.6, 0.76), lurieSlotGlowMat);
+    sideSlotGlass.position.set(sx * 3.62, 22.8, 0);
+    g.add(sideSlotGlass);
+    for (let ty = 14.5; ty <= 31.0; ty += 2.75) {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.14, 0.86), ARCH_MATS.limestoneLight);
+      bar.position.set(sx * 3.68, ty, 0);
+      g.add(bar);
+    }
+  }
+
+  // (D) Dramatic 45° Flared White Precast-Limestone Cantilevered Observation Deck (y = 33.6..37.4m) + 4 Glowing Soffit Oculi!
+  const corbelCone = new THREE.Mesh(new THREE.CylinderGeometry(6.55, 4.95, 3.2, 4), lurieUplightPrecastMat);
+  corbelCone.rotation.y = Math.PI / 4;
+  corbelCone.scale.set(0.92, 1, 1.12);
+  corbelCone.position.y = 35.2;
+  corbelCone.castShadow = true;
+  corbelCone.receiveShadow = true;
+
+  const deckSlab = new THREE.Mesh(new THREE.BoxGeometry(8.55, 0.72, 10.4), lurieUplightPrecastMat);
+  deckSlab.position.y = 37.05;
+  deckSlab.castShadow = true;
+  const deckCoping = new THREE.Mesh(new THREE.BoxGeometry(8.78, 0.24, 10.62), ARCH_MATS.limestoneLight);
+  deckCoping.position.y = 37.48;
+  g.add(corbelCone, deckSlab, deckCoping);
+
+  // Stainless-Steel Cantilevered Observation Deck Perimeter Guardrails & 4 Circular Recessed Soffit Downlights (from lurie_looking_up.jpg!)
+  for (const sz of [-1, 1]) {
+    const railNS = new THREE.Mesh(new THREE.BoxGeometry(8.4, 0.08, 0.08), ARCH_MATS.steelMullion);
+    railNS.position.set(0, 38.22, sz * 5.15);
+    g.add(railNS);
+    for (const ox of [-2.4, -0.8, 0.8, 2.4]) {
+      const oculusRing = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.14, 12), ARCH_MATS.steelMullion);
+      oculusRing.position.set(ox, 35.55, sz * 4.45);
+      const oculusLens = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.16, 12), lurieOculusMat);
+      oculusLens.position.set(ox, 35.54, sz * 4.45);
+      g.add(oculusRing, oculusLens);
+    }
+  }
+  for (const sx of [-1, 1]) {
+    const railEW = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 10.2), ARCH_MATS.steelMullion);
+    railEW.position.set(sx * 4.2, 38.22, 0);
+    g.add(railEW);
+  }
+
+  // (E) Arched Open-Air Belfry / Bell Chamber (y = 37.5..50.6m) with Visible 60-Bell Bronze Carillon & Dark Interior Depth!
+  //     Deep recessed dark acoustic core (w = 3.6, d = 3.6) leaves an open 2.0m perimeter gallery so hanging bells & sky depth show!
+  const acousticCore = new THREE.Mesh(new THREE.BoxGeometry(3.5, 12.8, 3.5), darkMansardMat);
+  acousticCore.position.y = 43.95;
+  g.add(acousticCore);
+
+  // Structural Dark-Steel Carillon Bell-Frame Girders + 9 Visible Hanging 3D Cast-Bronze Carillon Bells (6-Ton Bourdon + 8 Treble Bells)!
+  for (const gy of [42.6, 46.8, 49.6]) {
+    const beamX = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.28, 0.32), ARCH_MATS.darkIron);
+    beamX.position.set(0, gy, 0);
+    const beamZ = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.28, 7.6), ARCH_MATS.darkIron);
+    beamZ.position.set(0, gy, 0);
+    g.add(beamX, beamZ);
+  }
+
+  const bellPlacements = [
+    // Massive central Bourdon & major bass bells visible right through the North/South & East/West open belfry arches
+    [0, 41.2, -2.55, 1.28],
+    [0, 41.2,  2.55, 1.28],
+    [-2.25, 41.5, 0, 1.15],
+    [ 2.25, 41.5, 0, 1.15],
+    // Upper tier mid & treble carillon bells
+    [-1.15, 45.4, -2.45, 0.88],
+    [ 1.15, 45.4, -2.45, 0.88],
+    [-1.15, 45.4,  2.45, 0.88],
+    [ 1.15, 45.4,  2.45, 0.88],
+    [0, 47.9, 0, 1.42],
+  ];
+  for (const [bx, by, bz, bScale] of bellPlacements) {
+    const bellGroup = new THREE.Group();
+    bellGroup.position.set(bx, by, bz);
+    const yoke = new THREE.Mesh(new THREE.BoxGeometry(0.85 * bScale, 0.26 * bScale, 0.35 * bScale), ARCH_MATS.darkIron);
+    yoke.position.y = 0.88 * bScale;
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.34 * bScale, 0.72 * bScale, 1.32 * bScale, 14), ARCH_MATS.bronze);
+    body.castShadow = true;
+    const soundBow = new THREE.Mesh(new THREE.TorusGeometry(0.7 * bScale, 0.08 * bScale, 8, 16), ARCH_MATS.brassGold);
+    soundBow.rotation.x = Math.PI / 2;
+    soundBow.position.y = -0.62 * bScale;
+    const clapper = new THREE.Mesh(new THREE.SphereGeometry(0.16 * bScale, 8, 8), ARCH_MATS.brassGold);
+    clapper.position.y = -0.74 * bScale;
+    bellGroup.add(yoke, body, soundBow, clapper);
+    g.add(bellGroup);
+  }
+
+  // North (-Z) & South (+Z) Belfry Faces: 3 Towering White Precast-Limestone Vertical Fins framing 4 Arched Open-Air Bell Slots!
+  const belfryLouverMat = getPhotoFacadeMaterial('lurie_belfry_louvers', ARCH_MATS.limestone);
+  for (const sz of [-1, 1]) {
+    for (const fx of [-1.82, 0, 1.82]) {
+      const finH = fx === 0 ? 13.3 : 12.8;
+      const fin = new THREE.Mesh(new THREE.BoxGeometry(0.88, finH, 1.55), lurieUplightPrecastMat);
+      fin.position.set(fx, 37.55 + finH * 0.5, sz * 4.15);
+      fin.castShadow = true;
+      fin.receiveShadow = true;
+      g.add(fin);
+    }
+
+    // Outer Corner Brick/Limestone Belfry Jamb Piers + 4 Arched Open-Air Belfry Slot Crowns & Acoustic Louver Tie-Bars
+    for (const cx of [-3.35, 3.35]) {
+      const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.78, 12.6, 1.15), lurieBrickPhotoMat);
+      jamb.position.set(cx, 43.85, sz * 3.72);
+      jamb.castShadow = true;
+      g.add(jamb);
+    }
+
+    for (const slotX of [-2.58, -0.91, 0.91, 2.58]) {
+      const slotArch = new THREE.Mesh(
+        new THREE.TorusGeometry(0.52, 0.12, 8, 14, Math.PI),
+        lurieUplightPrecastMat
+      );
+      slotArch.position.set(slotX, 49.55, sz * 4.12);
+      if (sz < 0) slotArch.rotation.y = Math.PI;
+      g.add(slotArch);
+
+      for (let ly = 39.2; ly <= 48.8; ly += 1.6) {
+        const louver = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.1, 0.36), ARCH_MATS.darkIron);
+        louver.position.set(slotX, ly, sz * 3.88);
+        louver.rotation.x = sz * 0.35;
+        g.add(louver);
+      }
+    }
+
+    // Subtle Inner Belfry Spandrel Backing Band using Real Lurie Belfry Photo Texture
+    const upperSpandrel = new THREE.Mesh(new THREE.BoxGeometry(6.5, 1.65, 0.24), belfryLouverMat);
+    upperSpandrel.position.set(0, 49.75, sz * 3.35);
+    g.add(upperSpandrel);
+  }
+
+  // East (+X) & West (-X) Belfry Faces: 3-Stage Stepped Salmon-Buff Brick Vertical Buttress Tiers (from lurie_tower_belfry.jpg!)
+  for (const sx of [-1, 1]) {
+    for (const bz of [-2.35, 2.35]) {
+      const tier1 = new THREE.Mesh(new THREE.BoxGeometry(1.15, 5.2, 1.42), lurieBrickPhotoMat);
+      tier1.position.set(sx * 3.55, 40.15, bz);
+      tier1.castShadow = true;
+      const cap1 = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.2, 1.52), ARCH_MATS.limestoneLight);
+      cap1.position.set(sx * 3.55, 42.8, bz);
+
+      const tier2 = new THREE.Mesh(new THREE.BoxGeometry(0.92, 4.2, 1.2), lurieBrickPhotoMat);
+      tier2.position.set(sx * 3.38, 44.95, bz);
+      tier2.castShadow = true;
+      const cap2 = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.2, 1.3), ARCH_MATS.limestoneLight);
+      cap2.position.set(sx * 3.38, 47.1, bz);
+
+      const tier3 = new THREE.Mesh(new THREE.BoxGeometry(0.72, 3.3, 0.98), lurieBrickPhotoMat);
+      tier3.position.set(sx * 3.22, 48.8, bz);
+      g.add(tier1, cap1, tier2, cap2, tier3);
+    }
+
+    // Central Arched Open-Air Bell Opening on East & West Faces
+    const sideArch = new THREE.Mesh(new THREE.TorusGeometry(1.45, 0.16, 8, 16, Math.PI), ARCH_MATS.limestoneLight);
+    sideArch.rotation.y = Math.PI / 2;
+    sideArch.position.set(sx * 3.35, 48.7, 0);
+    g.add(sideArch);
+  }
+
+  // (F) Open-Grid White Precast/Steel Lantern Crown & Stepped Verdigris-Copper Pyramidal Spire Cap (y = 50.5..57.6m)!
+  const belfryCornice = new THREE.Mesh(new THREE.BoxGeometry(7.15, 0.42, 7.65), lurieUplightPrecastMat);
+  belfryCornice.position.y = 50.65;
+  const lanternGlassCore = new THREE.Mesh(new THREE.BoxGeometry(5.6, 2.55, 5.8), lurieSlotGlowMat);
+  lanternGlassCore.position.y = 52.1;
+  g.add(belfryCornice, lanternGlassCore);
+
+  // Open 4x2 White Architectural Grid Frame around all 4 Faces of the Lantern Crown
+  for (const rot of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
+    const cageFace = new THREE.Group();
+    cageFace.rotation.y = rot;
+    const zFace = rot % Math.PI === 0 ? 3.55 : 3.35;
+    const span = rot % Math.PI === 0 ? 6.6 : 7.0;
+    for (let i = 0; i <= 4; i++) {
+      const postX = -span * 0.5 + (i / 4) * span;
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.26, 2.65, 0.28), lurieUplightPrecastMat);
+      post.position.set(postX, 52.15, zFace);
+      cageFace.add(post);
+    }
+    for (const barY of [52.1, 53.38]) {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(span + 0.26, 0.24, 0.3), lurieUplightPrecastMat);
+      bar.position.set(0, barY, zFace);
+      cageFace.add(bar);
+    }
+    g.add(cageFace);
+  }
+
+  // Stepped Spire Collar + Verdigris Green Copper Pyramidal Spire Cap & Bronze Lightning Finial!
+  const spireStep1 = new THREE.Mesh(new THREE.BoxGeometry(7.05, 0.34, 7.45), ARCH_MATS.limestoneLight);
+  spireStep1.position.y = 53.55;
+  const spireStep2 = new THREE.Mesh(new THREE.BoxGeometry(6.35, 0.32, 6.75), lurieUplightPrecastMat);
+  spireStep2.position.y = 53.88;
+  const copperSpire = new THREE.Mesh(new THREE.ConeGeometry(4.65, 2.55, 4), ARCH_MATS.copperPatina);
+  copperSpire.rotation.y = Math.PI / 4;
+  copperSpire.scale.set(0.96, 1, 1.02);
+  copperSpire.position.y = 55.3;
+  copperSpire.castShadow = true;
+  const finialOrb = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), ARCH_MATS.brassGold);
+  finialOrb.position.y = 56.65;
+  const finialRod = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.08, 1.25, 6), ARCH_MATS.brassGold);
+  finialRod.position.y = 57.25;
+  g.add(spireStep1, spireStep2, copperSpire, finialOrb, finialRod);
+
+  if (makeSign) {
+    addDimensionalSign(g, makeSign, 'ANN & ROBERT H. LURIE TOWER', {
+      x: 3.35, y: 4.15, z: 5.38, rotY: 0, w: 3.35, h: 0.92, bg: '#00274c', fg: '#ffcb05',
+    });
+  }
+
+  // (G) Tasteful Warm Architectural Uplighting at Twilight / Night (North Campus Skyline Beacon!)
+  const belfryLanternLight = new THREE.PointLight(0xffb347, 0.15, 32, 1.55);
+  belfryLanternLight.position.set(0, 44.2, 0);
+  const corbelUplight = new THREE.PointLight(0xffcf82, 0.1, 34, 1.65);
+  corbelUplight.position.set(0, 32.4, 0);
+  g.add(belfryLanternLight, corbelUplight);
+
+  if (animatedList) {
+    animatedList.push({
+      update(t, dt, nightFactor = 0.2) {
+        const uplightCurve = Math.max(0, Math.min(1, (nightFactor - 0.08) / 0.85));
+        const bellPulse = 0.96 + Math.sin(t * 1.4) * 0.04;
+        belfryLanternLight.intensity = uplightCurve * 2.55 * bellPulse;
+        corbelUplight.intensity = uplightCurve * 1.95;
+        lurieUplightPrecastMat.emissiveIntensity = 0.02 + uplightCurve * 0.24;
+        lurieSlotGlowMat.emissiveIntensity = 0.08 + uplightCurve * 0.72;
+        lurieOculusMat.emissiveIntensity = 0.18 + uplightCurve * 1.15;
+        if (lurieUplightBrickMat !== lurieBrickPhotoMat) {
+          lurieUplightBrickMat.emissiveIntensity = uplightCurve * 0.1;
+        }
+      },
+    });
+  }
+
+  return g;
 }
 
 // 13. BOB & BETTY BEYSTER BUILDING (CSE / EECS) — Piloti Colonnade, 3D White Precast Eggcrate Brise-Soleil & Twin-Heart Sculpture!
