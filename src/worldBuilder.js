@@ -363,7 +363,7 @@ export function buildAnnArborWorld(scene) {
   colliders.push({ minX: B.minX, maxX: B.maxX, minZ: B.maxZ, maxZ: B.maxZ + 20, height: 30, label: 'South Border' });
 
   // 2. LANE-MARKED STREETS, GREEN BIKE LANES, RAISED SIDEWALKS & STREET SIGNS
-  buildRealisticStreetsAndSigns(worldGroup, colliders);
+  buildRealisticStreetsAndSigns(worldGroup, colliders, props);
 
   // UM Blue Bus Shelters
   function addBusShelter(x, z, rotY = 0) {
@@ -1340,8 +1340,8 @@ export function buildAnnArborWorld(scene) {
         p.mesh.position.z += p.vz * dt;
         p.vy -= 26 * dt;
         if (p.mesh.position.y > 0.25) {
-          p.mesh.rotation.x += 5 * dt;
-          p.mesh.rotation.z += 4 * dt;
+          p.mesh.rotation.x += (p.rotSpeedX || 5) * dt;
+          p.mesh.rotation.z += (p.rotSpeedZ || 4) * dt;
         } else {
           p.mesh.position.y = 0.25;
           p.vx *= 0.85;
@@ -1352,7 +1352,7 @@ export function buildAnnArborWorld(scene) {
           p.knocked = false;
           p.timer = 0;
           p.mesh.position.set(p.origX, p.baseY, p.origZ);
-          p.mesh.rotation.set(0, 0, 0);
+          p.mesh.rotation.set(0, p.origRotY || 0, 0);
         }
       }
     },

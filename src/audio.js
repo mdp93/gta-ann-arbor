@@ -324,6 +324,36 @@ export class SoundEngine {
     this.tone(85, 0.16, 'sawtooth', 0.2 * intensity);
   }
 
+  playSignClang(intensity = 0.6) {
+    if (!this.ready) return;
+    const t0 = this.ctx.currentTime;
+    const vol = Math.min(0.32, 0.12 + intensity * 0.18);
+    // Hollow metallic post clang with resonant ring overtones
+    this.tone(420, 0.16, 'triangle', vol * 0.9, t0);
+    this.tone(980, 0.22, 'sine', vol * 0.55, t0);
+    this.tone(1520, 0.14, 'sine', vol * 0.3, t0 + 0.01);
+    this.noise(0.08, vol * 0.65, 1850);
+  }
+
+  playCurbThump(intensity = 0.5) {
+    if (!this.ready) return;
+    const t0 = this.ctx.currentTime;
+    const vol = Math.min(0.26, 0.09 + intensity * 0.14);
+    // Short low rubbery suspension thump
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(115, t0);
+    osc.frequency.exponentialRampToValueAtTime(42, t0 + 0.085);
+    g.gain.setValueAtTime(vol, t0);
+    g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.095);
+    osc.connect(g);
+    g.connect(this.master);
+    osc.start(t0);
+    osc.stop(t0 + 0.11);
+    this.noise(0.055, vol * 0.35, 340);
+  }
+
   playExplosion() {
     this.noise(0.65, 0.55, 240);
     this.tone(55, 0.48, 'sawtooth', 0.35);

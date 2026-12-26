@@ -5,6 +5,8 @@ import {
   ADJACENCY,
   RIVER_Z,
   RIVER_HALF_WIDTH,
+  SIDEWALK_HEIGHT,
+  getSurfaceElevation,
   isInHuronRiver,
   findNearestNode,
 } from './worldData.js';
@@ -1761,21 +1763,72 @@ export class VehicleManager {
       }
     }
 
-    // Smash street props
-    if (Math.abs(v.speed) > 6) {
+    // Raised sidewalk / curb elevation & suspension bump feedback
+    const surfY = getSurfaceElevation(v.x, v.z);
+    const onSidewalk = surfY >= SIDEWALK_HEIGHT - 0.02;
+    const prevOnSidewalk = v.onSidewalk ?? false;
+    v.onSidewalk = onSidewalk;
+
+    if (v.curbLift === undefined) v.curbLift = 0;
+    const targetLift = v.y <= 0.05 && onSidewalk ? Math.max(0, SIDEWALK_HEIGHT - 0.1) : 0;
+    v.curbLift += (targetLift - v.curbLift) * Math.min(1, 18 * dt);
+
+    if (v.y <= 0.05 && onSidewalk !== prevOnSidewalk) {
+      const spd = Math.abs(v.speed);
+      if (spd > 5) {
+        const bumpIntensity = Math.min(1, spd / 42);
+        v.bodyPitch += (onSidewalk ? -0.055 : 0.045) * (0.5 + bumpIntensity * 0.6);
+        if (isPlayer) {
+          this.audio.playCurbThump(bumpIntensity);
+        }
+      }
+    }
+    if (isPlayer && v.y <= 0.05 && onSidewalk && Math.abs(v.speed) > 10) {
+      // Subtle extra rolling resistance on concrete sidewalk vs smooth asphalt
+      v.speed *= Math.max(0.92, 1 - 0.35 * dt);
+    }
+
+    // Smash street props & collide with heavy signal masts
+    if (Math.abs(v.speed) > 1) {
       for (const p of this.world.props) {
         if (p.knocked) continue;
-        if (Math.hypot(v.x - p.x, v.z - p.z) < r + 0.7) {
-          p.knocked = true;
-          p.vx = fx * Math.max(14, Math.abs(v.speed) * 0.7) + (Math.random() - 0.5) * 6;
-          p.vz = fz * Math.max(14, Math.abs(v.speed) * 0.7) + (Math.random() - 0.5) * 6;
-          p.vy = 8 + Math.random() * 6;
-          if (isPlayer) this.audio.playCrash(0.22);
+        const propR = p.radius || 0.7;
+        const dx = v.x - p.x;
+        const dz = v.z - p.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist < r + propR) {
+          if (p.heavy) {
+            const d = dist || 0.001;
+            const nx = dx / d;
+            const nz = dz / d;
+            v.x = p.x + nx * (r + propR + 0.05);
+            v.z = p.z + nz * (r + propR + 0.05);
+            if (isPlayer && Math.abs(v.speed) > 14) {
+              this.audio.playCrash(Math.min(0.75, Math.abs(v.speed) / 55));
+              this.damageVehicle(v, (Math.abs(v.speed) - 12) * 0.25, false);
+            }
+            v.speed *= 0.48;
+          } else if (Math.abs(v.speed) > 6) {
+            p.knocked = true;
+            p.vx = fx * Math.max(14, Math.abs(v.speed) * 0.7) + (Math.random() - 0.5) * 6;
+            p.vz = fz * Math.max(14, Math.abs(v.speed) * 0.7) + (Math.random() - 0.5) * 6;
+            p.vy = 8 + Math.random() * 6;
+            if (p.speedMult) {
+              v.speed *= p.speedMult;
+            }
+            if (isPlayer) {
+              if (p.sfx === 'clang') {
+                this.audio.playSignClang(Math.min(1, Math.abs(v.speed) / 45));
+              } else {
+                this.audio.playCrash(0.22);
+              }
+            }
+          }
         }
       }
     }
 
-    v.mesh.position.set(v.x, v.y, v.z);
+    v.mesh.position.set(v.x, v.y + (v.curbLift || 0), v.z);
     v.mesh.rotation.y = v.heading;
   }
 

@@ -349,7 +349,7 @@ const SIGNALIZED_NODES = new Set([
   'bon_beal', 'bon_div', 'bon_glen', 'ply_beal', 'ply_glen',
 ]);
 
-export function buildRealisticStreetsAndSigns(worldGroup, colliders) {
+export function buildRealisticStreetsAndSigns(worldGroup, colliders, props = []) {
   const halfRoad = ROAD_WIDTH / 2; // 8.0
   const swW = SIDEWALK_WIDTH;      // 5.4
   const swH = SIDEWALK_HEIGHT;     // 0.24
@@ -357,12 +357,44 @@ export function buildRealisticStreetsAndSigns(worldGroup, colliders) {
   const baseAsphaltMat = new THREE.MeshStandardMaterial({ color: 0x252932, roughness: 0.84, metalness: 0.08 });
   const swBaseTex = createSidewalkTexture();
   const cornerConcreteMat = new THREE.MeshStandardMaterial({ color: 0xc5c8cf, roughness: 0.86 });
+  const curbFaceMat = new THREE.MeshStandardMaterial({ color: 0x7e8591, roughness: 0.92 });
   const tactileAdaMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.72 });
   const crosswalkWhiteMat = new THREE.MeshBasicMaterial({ color: 0xf1f5f9 });
   const postSteelMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.35, metalness: 0.78 });
+  const flangeMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.7 });
   const bridgeSteelMat = new THREE.MeshStandardMaterial({ color: 0x335374, roughness: 0.38, metalness: 0.72 });
   const bridgeConcreteMat = new THREE.MeshStandardMaterial({ color: 0x9ca3af, roughness: 0.85 });
   const stopSignMat = new THREE.MeshBasicMaterial({ map: makeStopSignTexture(), transparent: true, side: THREE.DoubleSide });
+
+  const registerSignProp = (mesh, x, z, baseY, origRotY = 0, speedMult = 0.92) => {
+    props.push({
+      mesh,
+      x,
+      z,
+      baseY,
+      vx: 0,
+      vy: 0,
+      vz: 0,
+      rotSpeedX: 5.5 + Math.random() * 2.5,
+      rotSpeedZ: 4.0 + Math.random() * 2.5,
+      knocked: false,
+      timer: 0,
+      origX: x,
+      origZ: z,
+      origRotY,
+      kind: 'sign',
+      sfx: 'clang',
+      speedMult,
+      radius: 0.45,
+      heavy: false,
+    });
+  };
+
+  const addPoleFlange = (group, rTop = 0.16, rBot = 0.21, h = 0.12) => {
+    const flange = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBot, h, 8), flangeMat);
+    flange.position.y = h / 2;
+    group.add(flange);
+  };
 
   const bladeTexCache = new Map();
   const getBladeMat = (name) => {
@@ -383,11 +415,12 @@ export function buildRealisticStreetsAndSigns(worldGroup, colliders) {
     pad.receiveShadow = true;
     worldGroup.add(pad);
 
-    // 4 Raised Corner Sidewalk Plazas (5.4 x 5.4 x 0.24)
+    // 4 Raised Corner Sidewalk Plazas (5.4 x 5.4 x 0.24) with distinct darker curb edges
     const cOff = halfRoad + swW / 2; // 10.7
+    const cornerMats = [curbFaceMat, curbFaceMat, cornerConcreteMat, curbFaceMat, curbFaceMat, curbFaceMat];
     for (const sx of [-1, 1]) {
       for (const sz of [-1, 1]) {
-        const corner = new THREE.Mesh(new THREE.BoxGeometry(swW, swH, swW), cornerConcreteMat);
+        const corner = new THREE.Mesh(new THREE.BoxGeometry(swW, swH, swW), cornerMats);
         corner.position.set(node.x + sx * cOff, swH / 2, node.z + sz * cOff);
         corner.receiveShadow = true;
         worldGroup.add(corner);
@@ -458,7 +491,10 @@ export function buildRealisticStreetsAndSigns(worldGroup, colliders) {
 
     // AUTHENTIC ANN ARBOR GREEN STREET-NAME BLADE SIGNS AT EVERY INTERSECTION CORNER!
     const signGroup = new THREE.Group();
-    signGroup.position.set(node.x - (halfRoad + 1.15), swH, node.z - (halfRoad + 1.15));
+    const sx = node.x - (halfRoad + 1.15);
+    const sz = node.z - (halfRoad + 1.15);
+    signGroup.position.set(sx, swH, sz);
+    addPoleFlange(signGroup, 0.16, 0.22, 0.12);
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 3.9, 8), postSteelMat);
     pole.position.y = 1.95;
     signGroup.add(pole);
@@ -482,13 +518,17 @@ export function buildRealisticStreetsAndSigns(worldGroup, colliders) {
       signGroup.add(nsBox);
     }
     worldGroup.add(signGroup);
+    registerSignProp(signGroup, sx, sz, swH, 0, 0.91);
 
     // Opposite SE corner gets a second matching street sign post on major intersections for 360° readability!
     if (SIGNALIZED_NODES.has(nodeId)) {
       const cloneSign = signGroup.clone();
-      cloneSign.position.set(node.x + (halfRoad + 1.15), swH, node.z + (halfRoad + 1.15));
+      const cx2 = node.x + (halfRoad + 1.15);
+      const cz2 = node.z + (halfRoad + 1.15);
+      cloneSign.position.set(cx2, swH, cz2);
       cloneSign.rotation.y = Math.PI;
       worldGroup.add(cloneSign);
+      registerSignProp(cloneSign, cx2, cz2, swH, Math.PI, 0.91);
     } else {
       // Non-signalized intersections get crisp Red Octagonal STOP Signs at the corners!
       for (const [cx, cz, rot] of [
@@ -496,8 +536,11 @@ export function buildRealisticStreetsAndSigns(worldGroup, colliders) {
         [-(halfRoad + 0.95), -(halfRoad + 2.8), Math.PI],
       ]) {
         const sp = new THREE.Group();
-        sp.position.set(node.x + cx, swH, node.z + cz);
+        const px = node.x + cx;
+        const pz = node.z + cz;
+        sp.position.set(px, swH, pz);
         sp.rotation.y = rot;
+        addPoleFlange(sp, 0.13, 0.18, 0.1);
         const sPole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 2.7, 6), postSteelMat);
         sPole.position.y = 1.35;
         sp.add(sPole);
@@ -505,6 +548,7 @@ export function buildRealisticStreetsAndSigns(worldGroup, colliders) {
         oct.position.set(0, 2.55, 0.06);
         sp.add(oct);
         worldGroup.add(sp);
+        registerSignProp(sp, px, pz, swH, rot, 0.93);
       }
     }
   }
@@ -524,7 +568,10 @@ export function buildRealisticStreetsAndSigns(worldGroup, colliders) {
     if (!n) continue;
     const { ewName } = getIntersectionInfo(nid);
     const g = new THREE.Group();
-    g.position.set(n.x + halfRoad + 1.6, swH, n.z - (halfRoad + 1.6));
+    const gx = n.x + halfRoad + 1.6;
+    const gz = n.z - (halfRoad + 1.6);
+    g.position.set(gx, swH, gz);
+    addPoleFlange(g, 0.34, 0.44, 0.2);
     const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 6.8, 10), postSteelMat);
     mast.position.y = 3.4;
     g.add(mast);
@@ -558,6 +605,20 @@ export function buildRealisticStreetsAndSigns(worldGroup, colliders) {
       g.add(lG);
     }
     worldGroup.add(g);
+    // Register heavy signal mast as a solid collision pole
+    props.push({
+      mesh: g,
+      x: gx,
+      z: gz,
+      baseY: swH,
+      origX: gx,
+      origZ: gz,
+      origRotY: 0,
+      knocked: false,
+      heavy: true,
+      radius: 0.48,
+      kind: 'signal_mast',
+    });
   }
 
   // 3. ROAD SEGMENTS WITH FULL LANE TEXTURES + WIDE RAISED 3D SIDEWALKS + SPEED LIMIT SIGNS!
@@ -627,7 +688,7 @@ export function buildRealisticStreetsAndSigns(worldGroup, colliders) {
         const offset = side * (halfRoad + swW / 2);
         const swMesh = new THREE.Mesh(
           new THREE.BoxGeometry(swW, swH, swSegLen),
-          [cornerConcreteMat, cornerConcreteMat, swTopMat, cornerConcreteMat, cornerConcreteMat, cornerConcreteMat]
+          [curbFaceMat, curbFaceMat, swTopMat, curbFaceMat, curbFaceMat, curbFaceMat]
         );
         if (horiz) {
           swMesh.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2;
@@ -660,7 +721,9 @@ export function buildRealisticStreetsAndSigns(worldGroup, colliders) {
         } else {
           spSign.position.set(cx + halfRoad + 1.0, swH, cz);
         }
+        addPoleFlange(spSign, 0.12, 0.16, 0.1);
         worldGroup.add(spSign);
+        registerSignProp(spSign, spSign.position.x, spSign.position.z, swH, spSign.rotation.y, 0.94);
       }
     } else {
       // Steel Arch Huron River Bridges with Raised Pedestrian Sidewalk Decks Inside Steel Guardrails!
