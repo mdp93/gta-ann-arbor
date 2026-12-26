@@ -7,6 +7,7 @@ import {
   RIVER_HALF_WIDTH,
   SIDEWALK_HEIGHT,
   getSurfaceElevation,
+  getOffroadSurfaceAt,
   isInHuronRiver,
   findNearestNode,
 } from './worldData.js';
@@ -933,7 +934,7 @@ export class VehicleManager {
 
     this.weatherGrip = 1.0;
     this.weatherMode = 'clear';
-    this.targetAmbientTraffic = 56;
+    this.targetAmbientTraffic = 64;
     this.trafficStreamTimer = 0;
 
     // Real-time projected headlight spotlight for the player's active vehicle!
@@ -1190,13 +1191,22 @@ export class VehicleManager {
     this.spawnVehicle('student_car', 127.4, -172, 0, { isParked: true, persistent: true });         // Michigan Medicine E Medical Ctr Dr
     this.spawnVehicle('student_car', 178, -487.2, Math.PI / 2, { isParked: true, persistent: true }); // North Campus Hayward St
     this.spawnVehicle('student_car', -145, 402.6, Math.PI / 2, { isParked: true, persistent: true }); // W Stadium Blvd
+    // South Side landmark & lot-parked vehicles (UM Golf Course, Briarwood Mall, ARB Airport & Costco Wholesale)
+    this.spawnVehicle('wolverine_gt', -264, 502, 0, { isParked: true, persistent: true });           // UM Golf Course Clubhouse Lot
+    this.spawnVehicle('wolverine_gt', -176, 650, Math.PI / 2, { isParked: true, persistent: true }); // Briarwood Mall Ring Road West
+    this.spawnVehicle('student_car', -122, 650, -Math.PI / 2, { isParked: true, persistent: true }); // Briarwood Mall Ring Road East
+    this.spawnVehicle('vip_limo', -27, 1032.4, Math.PI / 2, { isParked: true, persistent: true });   // ARB Municipal Airport Terminal
+    this.spawnVehicle('deli_van', 216, 1002, Math.PI / 2, { isParked: true, persistent: true });     // Costco Wholesale Loading Canopy
+    this.spawnVehicle('student_car', 202, 1024, Math.PI / 2, { isParked: true, persistent: true });  // Costco Wholesale Customer Lot
 
-    // Distribute 56 moving ambient vehicles evenly across ALL road segments in Ann Arbor (not just the first 22 NODES!)
+    // Distribute moving ambient vehicles evenly across ALL road segments in Ann Arbor (including South Side!)
     const totalRoads = ROADS.length;
+    const gcd = (a, b) => (b === 0 ? a : gcd(b, a % b));
+    let stride = 17;
+    while (gcd(stride, totalRoads) !== 1) stride += 2;
     let spawned = 0;
-    // Prime stride 17 spreads cars uniformly across North Campus, Kerrytown, Downtown Main/Ashley, State/Diag, South U, Med & Stadium
     for (let pass = 0; pass < totalRoads * 2 && spawned < this.targetAmbientTraffic; pass++) {
-      const roadIdx = (pass * 17) % totalRoads;
+      const roadIdx = (pass * stride) % totalRoads;
       const road = ROADS[roadIdx];
       const reverse = pass >= totalRoads || pass % 2 === 1;
       const fromId = reverse ? road.b : road.a;
@@ -1227,7 +1237,7 @@ export class VehicleManager {
       if (v.destroyed) continue;
 
       const dPlayer = Math.hypot(v.x - playerState.x, v.z - playerState.z);
-      if (dPlayer > 290) {
+      if (dPlayer > 315) {
         // Recycle distant off-screen traffic into the active ring around the player!
         this.removeVehicle(v);
         continue;
@@ -1237,7 +1247,7 @@ export class VehicleManager {
 
     if (activeCount >= this.targetAmbientTraffic) return;
 
-    // Candidate road segments 80m–225m around the player (outside direct pop-in view, inside active neighborhood!)
+    // Candidate road segments 80m–260m around the player (outside direct pop-in view, inside active neighborhood!)
     const nearbyRoads = [];
     for (const r of ROADS) {
       const na = NODES[r.a];
@@ -1245,7 +1255,7 @@ export class VehicleManager {
       const mx = (na.x + nb.x) * 0.5;
       const mz = (na.z + nb.z) * 0.5;
       const d = Math.hypot(mx - playerState.x, mz - playerState.z);
-      if (d >= 80 && d <= 235) {
+      if (d >= 80 && d <= 260) {
         nearbyRoads.push(r);
       }
     }
@@ -1576,6 +1586,32 @@ export class VehicleManager {
     let maxSpd = spec.maxSpeed * turboSpeedMult * punctureMult;
     let accel = spec.accel * turboAccelMult * (0.85 + 0.15 * grip) * (isPunctured ? 0.6 : 1.0);
     const effectiveBrake = spec.brake * grip * (isPunctured ? 0.72 : 1.0);
+
+    // Off-road surface drag on UM Golf Course open turf, sand bunkers & shallow water hazards
+    const offroadSurface = v.y <= 0.12 ? getOffroadSurfaceAt(v.x, v.z) : 'normal';
+    if (offroadSurface === 'golf_turf') {
+      maxSpd *= 0.91;
+      v.speed *= Math.max(0.95, 1 - 0.18 * dt);
+    } else if (offroadSurface === 'sand') {
+      maxSpd *= 0.78;
+      v.speed *= Math.max(0.9, 1 - 0.52 * dt);
+      if (Math.abs(v.speed) > 10 && Math.random() < 0.45) {
+        this.emitSmoke(
+          v.x - Math.sin(v.heading) * (spec.length * 0.3),
+          0.22,
+          v.z - Math.cos(v.heading) * (spec.length * 0.3),
+          0xe7cfa1,
+          0.72,
+          0.35
+        );
+      }
+    } else if (offroadSurface === 'water_hazard') {
+      maxSpd *= 0.72;
+      v.speed *= Math.max(0.88, 1 - 0.68 * dt);
+      if (Math.abs(v.speed) > 8 && Math.random() < 0.55) {
+        this.emitSmoke(v.x, 0.28, v.z, 0xbae6fd, 0.8, 0.35);
+      }
+    }
 
     const boosting = input.sprint && input.forward && v.nos > 4;
     if (boosting) {

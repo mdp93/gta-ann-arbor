@@ -347,6 +347,8 @@ const SIGNALIZED_NODES = new Set([
   'hur_state', 'lib_state', 'wil_state', 'sou_state', 'hoo_state', 'sta_state',
   'hur_eastu', 'dep_med', 'sou_eastu',
   'bon_beal', 'bon_div', 'bon_glen', 'ply_beal', 'ply_glen',
+  'eis_main', 'eis_briar', 'eis_state', 'eis_ind', 'eis_stone',
+  'bri_se', 'ell_state', 'ell_air',
 ]);
 
 export function buildRealisticStreetsAndSigns(worldGroup, colliders, props = []) {
@@ -563,6 +565,7 @@ export function buildRealisticStreetsAndSigns(worldGroup, colliders, props = [])
     'lib_main', 'wil_main', 'hur_main', 'sou_main', 'hoo_main',
     'lib_state', 'wil_state', 'sou_state', 'hur_state', 'hoo_state',
     'sou_eastu', 'bon_beal',
+    'eis_main', 'eis_state', 'ell_state',
   ]) {
     const n = NODES[nid];
     if (!n) continue;
@@ -860,4 +863,6 @@ export function buildRealisticStreetsAndSigns(worldGroup, colliders, props = [])
   addDistrictGuideSign(-98, -238, 0, '↑ BROADWAY BRIDGE', 'TO NORTH CAMPUS & LURIE TOWER');
   addDistrictGuideSign(228, -238, 0, '↑ FULLER RD BRIDGE', 'TO NORTH CAMPUS & BEYSTER EECS');
   addDistrictGuideSign(-12, 226, Math.PI / 2, '↓ STADIUM DISTRICT', 'THE BIG HOUSE • CRISLER • MAIZE N SPRAY');
+  addDistrictGuideSign(-12, 436, Math.PI / 2, '↓ UM GOLF & BRIARWOOD', 'EISENHOWER PKWY • MALL RING ROAD');
+  addDistrictGuideSign(-12, 788, Math.PI / 2, '↓ AIRPORT & COSTCO', 'S STATE OVERPASS → ARB RUNWAY & COSTCO');
 }

@@ -4,8 +4,32 @@ export const WORLD_BOUNDS = {
   minX: -365,
   maxX: 435,
   minZ: -620,
-  maxZ: 470,
+  maxZ: 1180,
 };
+
+// Reserved east-west right-of-way south of Briarwood Mall for future I-94 / M-14 / US-23 Ring Highway
+// (Keep free of permanent buildings and tall landmarks)
+export const HIGHWAY_CORRIDOR_BOUNDS = {
+  minX: -365,
+  maxX: 435,
+  minZ: 822,
+  maxZ: 928,
+};
+
+// UM Golf Course sculpted sand bunkers & shallow water hazards for off-road surface drag & spray
+export const UM_GOLF_SAND_ZONES = [
+  { x: -162, z: 472, rx: 12.5, rz: 7.5 },
+  { x: -112, z: 512, rx: 13.0, rz: 8.0 },
+  { x: -62,  z: 468, rx: 11.5, rz: 7.0 },
+  { x: -88,  z: 564, rx: 14.0, rz: 8.0 },
+  { x: -172, z: 558, rx: 12.5, rz: 7.5 },
+  { x: -262, z: 556, rx: 11.5, rz: 7.0 },
+];
+
+export const UM_GOLF_WATER_ZONES = [
+  { x: -140, z: 516, rx: 13.0, rz: 8.5 },
+  { x: -50,  z: 534, rx: 12.0, rz: 8.0 },
+];
 
 export const RIVER_Z = -300;
 export const RIVER_HALF_WIDTH = 33; // Z = -333 to -267
@@ -84,6 +108,40 @@ export const NODES = {
   sta_ash:   { id: 'sta_ash',   x: -300, z: 410 },
   sta_main:  { id: 'sta_main',  x: -220, z: 410 },
   sta_state: { id: 'sta_state', x: 0,    z: 410 },
+  sta_ind:   { id: 'sta_ind',   x: 120,  z: 410 },
+  sta_stone: { id: 'sta_stone', x: 240,  z: 410 },
+
+  // South Side - W & E Eisenhower Pkwy (Z = 615)
+  eis_ash:   { id: 'eis_ash',   x: -300, z: 615 },
+  eis_main:  { id: 'eis_main',  x: -220, z: 615 },
+  eis_briar: { id: 'eis_briar', x: -95,  z: 615 },
+  eis_state: { id: 'eis_state', x: 0,    z: 615 },
+  eis_ind:   { id: 'eis_ind',   x: 120,  z: 615 },
+  eis_stone: { id: 'eis_stone', x: 240,  z: 615 },
+  eis_platt: { id: 'eis_platt', x: 365,  z: 615 },
+
+  // South Side - Briarwood Circle South & Victors Way (Z = 805, north of I-94 Corridor)
+  bri_sw:    { id: 'bri_sw',    x: -300, z: 805 },
+  bri_smid:  { id: 'bri_smid',  x: -95,  z: 805 },
+  bri_se:    { id: 'bri_se',    x: 0,    z: 805 },
+  vic_ind:   { id: 'vic_ind',   x: 120,  z: 805 },
+  vic_stone: { id: 'vic_stone', x: 240,  z: 805 },
+  vic_platt: { id: 'vic_platt', x: 365,  z: 805 },
+
+  // South Side - W & E Ellsworth Rd (Z = 945, south of Reserved I-94 Corridor)
+  ell_ash:   { id: 'ell_ash',   x: -300, z: 945 },
+  ell_main:  { id: 'ell_main',  x: -160, z: 945 },
+  ell_state: { id: 'ell_state', x: 0,    z: 945 },
+  ell_air:   { id: 'ell_air',   x: 120,  z: 945 },
+  ell_stone: { id: 'ell_stone', x: 240,  z: 945 },
+  ell_platt: { id: 'ell_platt', x: 365,  z: 945 },
+
+  // South Side - Airport Dr (Z = 1025) & Airport Blvd / Costco Loop (Z = 1075)
+  air_west:  { id: 'air_west',  x: -300, z: 1025 },
+  air_term:  { id: 'air_term',  x: -160, z: 1025 },
+  air_state: { id: 'air_state', x: 0,    z: 1025 },
+  cos_sw:    { id: 'cos_sw',    x: 120,  z: 1075 },
+  cos_se:    { id: 'cos_se',    x: 365,  z: 1075 },
 };
 
 // laneStyle:
@@ -153,6 +211,35 @@ export const ROADS = [
   // East-West: Stadium Blvd
   { a: 'sta_ash',   b: 'sta_main',  name: 'W Stadium Blvd',       laneStyle: '4lane',    speedLimit: 35 },
   { a: 'sta_main',  b: 'sta_state', name: 'E Stadium Blvd',       laneStyle: '4lane',    speedLimit: 35 },
+  { a: 'sta_state', b: 'sta_ind',   name: 'E Stadium Blvd',       laneStyle: '4lane',    speedLimit: 35 },
+  { a: 'sta_ind',   b: 'sta_stone', name: 'E Stadium Blvd',       laneStyle: '4lane',    speedLimit: 35 },
+
+  // East-West: W & E Eisenhower Pkwy (Major South Side 4-Lane Arterial!)
+  { a: 'eis_ash',   b: 'eis_main',  name: 'W Eisenhower Pkwy',    laneStyle: '4lane',    speedLimit: 40 },
+  { a: 'eis_main',  b: 'eis_briar', name: 'W Eisenhower Pkwy',    laneStyle: '4lane',    speedLimit: 40, hasBusBox: true },
+  { a: 'eis_briar', b: 'eis_state', name: 'W Eisenhower Pkwy',    laneStyle: '4lane',    speedLimit: 40 },
+  { a: 'eis_state', b: 'eis_ind',   name: 'E Eisenhower Pkwy',    laneStyle: '4lane',    speedLimit: 40, hasBusBox: true },
+  { a: 'eis_ind',   b: 'eis_stone', name: 'E Eisenhower Pkwy',    laneStyle: '4lane',    speedLimit: 40 },
+  { a: 'eis_stone', b: 'eis_platt', name: 'E Eisenhower Pkwy',    laneStyle: '4lane',    speedLimit: 40 },
+
+  // East-West: Briarwood Circle South & Victors Way
+  { a: 'bri_sw',    b: 'bri_smid',  name: 'Briarwood Cir',        laneStyle: '4lane',    speedLimit: 35 },
+  { a: 'bri_smid',  b: 'bri_se',    name: 'Briarwood Cir',        laneStyle: '4lane',    speedLimit: 35, hasBusBox: true },
+  { a: 'bri_se',    b: 'vic_ind',   name: 'Victors Way',          laneStyle: '4lane',    speedLimit: 35 },
+  { a: 'vic_ind',   b: 'vic_stone', name: 'Victors Way',          laneStyle: '2lane',    speedLimit: 30 },
+  { a: 'vic_stone', b: 'vic_platt', name: 'Hilton Blvd',          laneStyle: '2lane',    speedLimit: 30 },
+
+  // East-West: W & E Ellsworth Rd (South of Reserved I-94 Highway Corridor)
+  { a: 'ell_ash',   b: 'ell_main',  name: 'W Ellsworth Rd',       laneStyle: '4lane',    speedLimit: 35 },
+  { a: 'ell_main',  b: 'ell_state', name: 'W Ellsworth Rd',       laneStyle: '4lane',    speedLimit: 35 },
+  { a: 'ell_state', b: 'ell_air',   name: 'E Ellsworth Rd',       laneStyle: '4lane',    speedLimit: 40 },
+  { a: 'ell_air',   b: 'ell_stone', name: 'E Ellsworth Rd',       laneStyle: '4lane',    speedLimit: 40 },
+  { a: 'ell_stone', b: 'ell_platt', name: 'E Ellsworth Rd',       laneStyle: '4lane',    speedLimit: 35 },
+
+  // East-West: Airport Dr & Airport Blvd (ARB Terminal & Costco Wholesale Access)
+  { a: 'air_west',  b: 'air_term',  name: 'Airport Dr',           laneStyle: '2lane',    speedLimit: 30 },
+  { a: 'air_term',  b: 'air_state', name: 'Airport Dr',           laneStyle: '4lane',    speedLimit: 30 },
+  { a: 'cos_sw',    b: 'cos_se',    name: 'Airport Blvd',         laneStyle: '4lane',    speedLimit: 35 },
 
   // North-South: Ashley St (West Downtown Ann Arbor Strip!)
   { a: 'dep_ash',   b: 'hur_ash',   name: 'N Ashley St',          laneStyle: '2lane',    speedLimit: 25 },
@@ -197,7 +284,7 @@ export const ROADS = [
   { a: 'nu_eastu',  b: 'sou_eastu', name: 'East University Ave',  laneStyle: 'bike_ave', speedLimit: 25 },
   { a: 'sou_eastu', b: 'hoo_eastu', name: 'East University Ave',  laneStyle: '2lane',    speedLimit: 25 },
 
-  // North-South: Glen / Observatory / Huron Pkwy
+  // North-South: Glen / Observatory / Huron Pkwy / South Side Arterials & Highway Corridor Overpasses
   { a: 'ply_glen',  b: 'hay_glen',  name: 'Nixon Rd',             laneStyle: '4lane',    speedLimit: 35 },
   { a: 'hay_glen',  b: 'bon_glen',  name: 'Fuller Rd',            laneStyle: '4lane',    speedLimit: 35 },
   { a: 'ply_hur',   b: 'hay_hur',   name: 'Huron Pkwy',           laneStyle: '4lane',    speedLimit: 35 },
@@ -206,6 +293,28 @@ export const ROADS = [
   { a: 'hur_glen',  b: 'nu_glen',   name: 'Observatory St',       laneStyle: '2lane',    speedLimit: 25 },
   { a: 'nu_glen',   b: 'sou_glen',  name: 'Observatory St',       laneStyle: '2lane',    speedLimit: 25 },
   { a: 'sou_glen',  b: 'hoo_glen',  name: 'Observatory St',       laneStyle: '2lane',    speedLimit: 25 },
+
+  // North-South: South Side Extensions (Ann Arbor-Saline, S Main, S State, Industrial, Stone School, Platt & Airport)
+  { a: 'sta_ash',   b: 'eis_ash',   name: 'Ann Arbor-Saline Rd',  laneStyle: '4lane',    speedLimit: 35 },
+  { a: 'eis_ash',   b: 'bri_sw',    name: 'Briarwood Cir W',      laneStyle: '4lane',    speedLimit: 35 },
+  { a: 'bri_sw',    b: 'ell_ash',   name: 'Lohr Rd Overpass',     laneStyle: '4lane',    speedLimit: 40 },
+  { a: 'ell_ash',   b: 'air_west',  name: 'Lohr Rd',              laneStyle: '2lane',    speedLimit: 30 },
+  { a: 'ell_main',  b: 'air_term',  name: 'Airport Dr W',         laneStyle: '2lane',    speedLimit: 30 },
+  { a: 'sta_main',  b: 'eis_main',  name: 'S Main St',            laneStyle: '4lane',    speedLimit: 35 },
+  { a: 'sta_state', b: 'eis_state', name: 'S State St',           laneStyle: '4lane',    speedLimit: 35, hasBusBox: true },
+  { a: 'eis_state', b: 'bri_se',    name: 'S State St',           laneStyle: '4lane',    speedLimit: 35 },
+  { a: 'bri_se',    b: 'ell_state', name: 'S State St Overpass',  laneStyle: '4lane',    speedLimit: 40 },
+  { a: 'ell_state', b: 'air_state', name: 'S State Rd',           laneStyle: '4lane',    speedLimit: 35 },
+  { a: 'hoo_eastu', b: 'sta_ind',   name: 'S Industrial Hwy',     laneStyle: '2lane',    speedLimit: 30 },
+  { a: 'sta_ind',   b: 'eis_ind',   name: 'S Industrial Hwy',     laneStyle: '2lane',    speedLimit: 30 },
+  { a: 'eis_ind',   b: 'vic_ind',   name: 'Boardwalk Dr',         laneStyle: '2lane',    speedLimit: 30 },
+  { a: 'ell_air',   b: 'cos_sw',    name: 'Airport Blvd',         laneStyle: '4lane',    speedLimit: 35 },
+  { a: 'hoo_glen',  b: 'sta_stone', name: 'Packard St',           laneStyle: 'bike_ave', speedLimit: 30 },
+  { a: 'sta_stone', b: 'eis_stone', name: 'Stone School Rd',      laneStyle: 'bike_ave', speedLimit: 30 },
+  { a: 'eis_stone', b: 'vic_stone', name: 'Stone School Rd',      laneStyle: 'bike_ave', speedLimit: 30 },
+  { a: 'vic_stone', b: 'ell_stone', name: 'Stone School Overpass',laneStyle: '4lane',    speedLimit: 35 },
+  { a: 'eis_platt', b: 'vic_platt', name: 'Platt Rd',             laneStyle: '4lane',    speedLimit: 35 },
+  { a: 'ell_platt', b: 'cos_se',    name: 'Platt Rd S',           laneStyle: '4lane',    speedLimit: 35 },
 ];
 
 export const ADJACENCY = {};
@@ -274,8 +383,33 @@ export const DISTRICTS = [
   { name: 'CENTRAL CAMPUS — THE DIAG',         minX: 5,    maxX: 135, minZ: -45,  maxZ: 145 },
   { name: 'SOUTH UNIVERSITY & LAW QUAD',       minX: 5,    maxX: 250, minZ: 145,  maxZ: 255 },
   { name: 'NICHOLS ARBORETUM (THE ARB)',       minX: 250,  maxX: 435, minZ: -265, maxZ: 265 },
-  { name: 'STADIUM DISTRICT — BIG HOUSE',      minX: -280, maxX: 40,  minZ: 240,  maxZ: 470 },
+  { name: 'STADIUM DISTRICT — BIG HOUSE',      minX: -280, maxX: 40,  minZ: 240,  maxZ: 424 },
+  { name: 'UM GOLF COURSE & CLUBHOUSE',        minX: -365, maxX: 15,  minZ: 424,  maxZ: 605 },
+  { name: 'PACKARD & SOUTH INDUSTRIAL',        minX: 15,   maxX: 435, minZ: 265,  maxZ: 605 },
+  { name: 'EISENHOWER & BRIARWOOD MALL',       minX: -365, maxX: 435, minZ: 605,  maxZ: 822 },
+  { name: 'I-94 RING HIGHWAY CORRIDOR',        minX: -365, maxX: 435, minZ: 822,  maxZ: 928 },
+  { name: 'COSTCO WHOLESALE & AIRPORT BLVD',   minX: 112,  maxX: 435, minZ: 928,  maxZ: 1090 },
+  { name: 'ANN ARBOR MUNICIPAL AIRPORT (ARB)', minX: -365, maxX: 435, minZ: 928,  maxZ: 1185 },
 ];
+
+export function getOffroadSurfaceAt(x, z) {
+  if (z < 424 || z > 602 || x < -290 || x > -13) return 'normal';
+  for (const b of UM_GOLF_SAND_ZONES) {
+    const nx = (x - b.x) / b.rx;
+    const nz = (z - b.z) / b.rz;
+    if (nx * nx + nz * nz <= 1.0) return 'sand';
+  }
+  for (const w of UM_GOLF_WATER_ZONES) {
+    const nx = (x - w.x) / w.rx;
+    const nz = (z - w.z) / w.rz;
+    if (nx * nx + nz * nz <= 1.0) return 'water_hazard';
+  }
+  // Main Championship Fairways east of S Main St (-206..-14)
+  if (x >= -206.5 && x <= -13.5 && z >= 424 && z <= 601) return 'golf_turf';
+  // Southwest Nine Fairway south of Clubhouse parking lot (-286..-234, z = 526..601)
+  if (x >= -286.5 && x <= -233.5 && z >= 526 && z <= 601) return 'golf_turf';
+  return 'normal';
+}
 
 export function getDistrictAt(x, z) {
   for (const d of DISTRICTS) {

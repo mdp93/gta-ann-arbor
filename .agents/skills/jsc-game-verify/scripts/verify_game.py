@@ -78,6 +78,7 @@ MODULES = [
     'medicalAndArb3D.js',
     'northCampus3D.js',
     'downtownAndAmtrak3D.js',
+    'southSide3D.js',
     'streetscape.js',
     'worldBuilder.js',
     'environment.js',
@@ -577,6 +578,26 @@ const movingRatio = postAmbient.filter((v) => v.speed > 7.5).length / Math.max(1
 const nearDowntown = postAmbient.filter((v) => Math.hypot(v.x - (-220), v.z - 30) < 235).length;
 assert(movingRatio >= 0.82 && nearDowntown >= 12, `Traffic check failed: movingRatio=${movingRatio}, nearDowntown=${nearDowntown}`);
 print(`CHECK 8 PASSED: Traffic smooth (${Math.round(movingRatio*100)}% moving, ${nearDowntown} near Downtown, ${districtsWithTraffic.size} districts).`);
+
+// --- CHECK 8B: South Side Expansion Invariants (Bounds, Highway Corridor, Drivable Runway, GPS Routing & Golf Drag) ---
+assert(E.WORLD_BOUNDS.maxZ >= 1150, 'Expected expanded South Side WORLD_BOUNDS.maxZ >= 1150');
+const hwy = E.HIGHWAY_CORRIDOR_BOUNDS;
+for (const b of world.mapBuildings) {
+  const bMinZ = b.z - b.d / 2;
+  const bMaxZ = b.z + b.d / 2;
+  assert(bMaxZ <= hwy.minZ || bMinZ >= hwy.maxZ, `Building '${b.label}' intrudes into Reserved Highway Corridor (${hwy.minZ}..${hwy.maxZ})`);
+}
+for (const c of world.colliders) {
+  if (c.label.includes('Border')) continue;
+  const overlapsRunway = (-345 < c.maxX && 345 > c.minX && 1126 < c.maxZ && 1154 > c.minZ);
+  assert(!overlapsRunway, `Collider '${c.label}' obstructs ARB Runway 06/24!`);
+}
+assert(E.getOffroadSurfaceAt(-162, 472) === 'sand' && E.getOffroadSurfaceAt(-105, 495) === 'golf_turf', 'UM Golf Course off-road surface lookup mismatch');
+for (const [destName, tx, tz] of [['Briarwood Mall', -150, 710], ['ARB Airport', -27, 1054], ['Costco Wholesale', 286, 1012]]) {
+  const gps = E.computeGpsPath(10, 52, tx, tz);
+  assert(gps.length >= 5, `Expected multi-node GPS route from Diag to ${destName}, got ${gps.length} pts`);
+}
+print('CHECK 8B PASSED: South Side bounds, clear I-94 corridor, obstacle-free 700m ARB Runway, Golf surfaces & GPS routing verified.');
 """
 
 DOM_MOCK = r"""

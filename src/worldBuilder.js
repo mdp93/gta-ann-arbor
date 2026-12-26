@@ -89,6 +89,22 @@ import {
   buildAadlAndBlakeTransit3D,
   buildDowntownUrbanPaving3D,
 } from './downtownAndAmtrak3D.js';
+import {
+  buildUmGolfCourseGrounds3D,
+  buildUmGolfClubhouse3D,
+  buildBriarwoodParkingAndRingRoad3D,
+  buildBriarwoodMall3D,
+  buildEastEisenhowerHotel3D,
+  buildHighwayCorridorRightOfWay3D,
+  buildArbAirfieldRunwayAndTarmac3D,
+  buildArbAirportTerminal3D,
+  buildArbControlTower3D,
+  buildArbHangar3D,
+  buildParkedPropPlane3D,
+  buildCostcoParkingLot3D,
+  buildCostcoWarehouse3D,
+  buildCostcoGasStation3D,
+} from './southSide3D.js';
 
 export function makeLabelTexture(text, {
   bg = '#00274c',
@@ -244,8 +260,11 @@ export function buildAnnArborWorld(scene) {
   northGround.receiveShadow = true;
   worldGroup.add(northGround);
 
-  const southGround = new THREE.Mesh(new THREE.BoxGeometry(1100, 3, 790), grassMat);
-  southGround.position.set(55, -1.5, 129.5);
+  const southNorthEdge = -265.5;
+  const southFarEdge = WORLD_BOUNDS.maxZ + 80;
+  const southDepth = southFarEdge - southNorthEdge;
+  const southGround = new THREE.Mesh(new THREE.BoxGeometry(1160, 3, southDepth), grassMat);
+  southGround.position.set(55, -1.5, (southNorthEdge + southFarEdge) / 2);
   southGround.receiveShadow = true;
   worldGroup.add(southGround);
 
@@ -387,6 +406,7 @@ export function buildAnnArborWorld(scene) {
   addBusShelter(-44, -392, 0);
   addBusShelter(-66, -553, Math.PI);
   addBusShelter(132, -162, -Math.PI / 2);
+  addBusShelter(-132, 626, Math.PI);
 
   // 3. CENTRAL CAMPUS — TRUE 3D MULTI-PART ARCHITECTURAL LANDMARKS!
   const diagLawn = new THREE.Mesh(
@@ -1078,6 +1098,118 @@ export function buildAnnArborWorld(scene) {
     height: 22, label: 'Crisler Center',
   });
   mapBuildings.push({ x: crislerX, z: crislerZ, w: 46, d: 46, color: '#eab308', label: 'Crisler Center' });
+
+  // 7B. SOUTH SIDE EXPANSION — UM GOLF COURSE, EISENHOWER & BRIARWOOD MALL, RESERVED I-94 CORRIDOR, ARB AIRPORT & COSTCO!
+  // (1) UM Golf Course (South & Southwest across from The Big House)
+  buildUmGolfCourseGrounds3D(worldGroup, makeLabelTexture, animated);
+  placeLandmark3D(buildUmGolfClubhouse3D(makeLabelTexture), {
+    x: -260, z: 460, w: 28, d: 18, h: 12,
+    label: 'UM Golf Course Clubhouse', minimapColor: '#15803d', brickPlaza: true,
+  });
+
+  // (2) Eisenhower Pkwy, Briarwood Mall Ring Road & Parking Lots, plus East Eisenhower Commercial Corridor
+  buildBriarwoodParkingAndRingRoad3D(worldGroup, makeLabelTexture, props);
+  placeLandmark3D(buildBriarwoodMall3D(makeLabelTexture), {
+    x: -150, z: 710, w: 148, d: 54, h: 15,
+    label: 'Briarwood Mall', minimapColor: '#0284c7', plazaPad: 3.5,
+  });
+
+  placeLandmark3D(buildEastEisenhowerHotel3D(makeLabelTexture), {
+    x: 60, z: 708, w: 44, d: 22, h: 21,
+    label: 'The Kensington Hotel', minimapColor: '#64748b',
+  });
+
+  add3DBuilding({
+    x: 180, z: 685, w: 46, d: 24, h: 17.5,
+    wallMat: ARCH_MATS.precastWhite,
+    glassMat: ARCH_MATS.blueCurtainGlass,
+    label: 'Boardwalk Tech Plaza',
+    signText: 'BOARDWALK TECH PLAZA',
+    signFace: 'north',
+    hasStorefront: true,
+    minimapColor: '#475569',
+  });
+
+  // (3) Reserved Future Highway Corridor (I-94 / Ring Highway, Z = 822..928 — zero buildings or tall landmarks!)
+  buildHighwayCorridorRightOfWay3D(worldGroup, makeLabelTexture, colliders);
+
+  // (4) Ann Arbor Municipal Airport (ARB) — 700m Drivable Runway 06/24, Taxiways, Terminal, Control Tower, Hangars & Prop Planes!
+  buildArbAirfieldRunwayAndTarmac3D(worldGroup, makeLabelTexture);
+  mapBuildings.push({ x: 0, z: 1140, w: 670, d: 30, color: '#334155', label: 'ARB Runway 06/24' });
+
+  placeLandmark3D(buildArbAirportTerminal3D(makeLabelTexture), {
+    x: -27, z: 1054, w: 40, d: 17, h: 10,
+    label: 'Ann Arbor Municipal Airport (ARB)', minimapColor: '#0284c7', plazaPad: 2.5,
+  });
+
+  placeLandmark3D(buildArbControlTower3D(makeLabelTexture, animated), {
+    x: 8, z: 1054, w: 11, d: 11, h: 29,
+    label: 'ARB Control Tower', minimapColor: '#38bdf8', plazaPad: 2.0,
+  });
+
+  placeLandmark3D(buildArbHangar3D(makeLabelTexture, {
+    w: 40, d: 18, h: 10.5, title: 'SOLO AVIATION HANGAR', accentHex: 0x00274c,
+  }), {
+    x: -212, z: 1054, w: 40, d: 18, h: 10.5,
+    label: 'Solo Aviation Hangar', minimapColor: '#64748b', plazaPad: 2.0,
+  });
+
+  placeLandmark3D(buildArbHangar3D(makeLabelTexture, {
+    w: 36, d: 18, h: 10.0, title: 'MICHIGAN FLYERS • KARB', accentHex: 0x1d4ed8,
+  }), {
+    x: -152, z: 1054, w: 36, d: 18, h: 10.0,
+    label: 'Michigan Flyers Hangar', minimapColor: '#64748b', plazaPad: 2.0,
+  });
+
+  placeLandmark3D(buildArbHangar3D(makeLabelTexture, {
+    w: 34, d: 18, h: 11.0, title: 'ARB EXECUTIVE CHARTER', accentHex: 0x0f172a,
+  }), {
+    x: 66, z: 1054, w: 34, d: 18, h: 11.0,
+    label: 'ARB Charter Hangar', minimapColor: '#64748b', plazaPad: 2.0,
+  });
+
+  // Static Parked Prop-Planes on ARB Tarmac Apron (clear of tarmac gates, Taxiway Alpha, and Runway 06/24)
+  const parkedPlanes = [
+    { x: -212, z: 1078, rotY: 0.12,  opts: { bodyHex: 0xf8fafc, accentHex: 0x00274c, stripeHex: 0xffcb05, twinEngine: false } },
+    { x: -152, z: 1078, rotY: -0.14, opts: { bodyHex: 0xf8fafc, accentHex: 0x991b1b, stripeHex: 0xfacc15, twinEngine: false } },
+    { x: 66,   z: 1078, rotY: -0.08, opts: { bodyHex: 0xe2e8f0, accentHex: 0x1e3a8a, stripeHex: 0x38bdf8, twinEngine: true } },
+  ];
+  for (const pp of parkedPlanes) {
+    const planeMesh = buildParkedPropPlane3D(pp.opts);
+    planeMesh.position.set(pp.x, 0.085, pp.z);
+    planeMesh.rotation.y = pp.rotY;
+    worldGroup.add(planeMesh);
+    colliders.push({
+      minX: pp.x - 5.2,
+      maxX: pp.x + 5.2,
+      minZ: pp.z - 4.0,
+      maxZ: pp.z + 4.2,
+      height: 4.2,
+      label: 'Parked Prop Aircraft',
+    });
+  }
+
+  // (5) Costco Wholesale Warehouse & Drive-Through Gas Station Island (771 Airport Blvd)
+  buildCostcoParkingLot3D(worldGroup, props);
+  placeLandmark3D(buildCostcoWarehouse3D(makeLabelTexture), {
+    x: 286, z: 1012, w: 94, d: 54, h: 13,
+    label: 'Costco Wholesale', minimapColor: '#dc2626', plazaPad: 3.0,
+  });
+
+  placeLandmark3D(buildCostcoGasStation3D(makeLabelTexture), {
+    x: 164, z: 980, w: 24, d: 16, h: 7,
+    label: 'Costco Gas Station', minimapColor: '#ef4444', plazaPad: 0, collide: false,
+  });
+  for (const pumpOffset of [-6.5, 0, 6.5]) {
+    colliders.push({
+      minX: 164 + pumpOffset - 0.85,
+      maxX: 164 + pumpOffset + 0.85,
+      minZ: 974.6,
+      maxZ: 985.4,
+      height: 6.2,
+      label: 'Costco Fuel Island',
+    });
+  }
 
   // 8. NORTH CAMPUS — TRUE 3D LURIE TOWER, BEYSTER / EECS (3D EGGCRATE SUNSHADES) & DUDERSTADT CENTER!
   const grove = new THREE.Mesh(

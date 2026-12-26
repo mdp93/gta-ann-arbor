@@ -165,7 +165,14 @@ function chooseDistrictArchetype(x, z) {
     if (r < 0.92) return 'jogger';
     return 'varsity';
   }
-  // Stadium District (Big House & Crisler)
+  // South Side (Eisenhower, Briarwood Mall, Airport & Costco)
+  if (z > 600) {
+    if (r < 0.52) return 'townie';
+    if (r < 0.78) return 'um_student';
+    if (r < 0.90) return 'jogger';
+    return 'varsity';
+  }
+  // Stadium District & UM Golf Course (Big House & Crisler)
   if (z > 230) {
     if (r < 0.42) return 'varsity';
     if (r < 0.76) return 'um_student';

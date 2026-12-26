@@ -1,5 +1,8 @@
 import {
   WORLD_BOUNDS,
+  HIGHWAY_CORRIDOR_BOUNDS,
+  UM_GOLF_SAND_ZONES,
+  UM_GOLF_WATER_ZONES,
   RIVER_Z,
   RIVER_HALF_WIDTH,
   NODES,
@@ -31,6 +34,11 @@ const TIER1_LANDMARK_PATTERNS = [
   'Yost Ice Arena',
   'First National',
   'Kerrytown Market',
+  'UM Golf Course',
+  'Briarwood Mall',
+  'Municipal Airport',
+  'ARB Runway',
+  'Costco Wholesale',
 ];
 
 function isTier1Landmark(label = '') {
@@ -118,7 +126,7 @@ export class MinimapRenderer {
 
   zoomAt(factor, cssX = this.viewW / 2, cssY = this.viewH / 2) {
     const before = this.screenToWorld(cssX, cssY);
-    this.zoom = Math.max(1.0, Math.min(4.5, this.zoom * factor));
+    this.zoom = Math.max(1.0, Math.min(5.5, this.zoom * factor));
     if (this.zoom <= 1.01) {
       this.zoom = 1.0;
       this.panX = 0;
@@ -876,6 +884,11 @@ export class MinimapRenderer {
       { name: 'THE DIAG & CENTRAL CAMPUS', wx: 60, wz: 54 },
       { name: 'NICHOLS ARBORETUM', wx: 342, wz: 10 },
       { name: 'STADIUM DISTRICT', wx: -92, wz: 268 },
+      { name: 'UM GOLF COURSE', wx: -112, wz: 512 },
+      { name: 'BRIARWOOD MALL', wx: -150, wz: 662 },
+      { name: 'FUTURE I-94 CORRIDOR', wx: 120, wz: 875 },
+      { name: 'COSTCO & AIRPORT BLVD', wx: 235, wz: 988 },
+      { name: 'ANN ARBOR AIRPORT (ARB)', wx: -95, wz: 1102 },
     ];
     for (const d of districtAnchors) {
       const ds = this.worldToScreen(d.wx, d.wz);
@@ -900,6 +913,11 @@ export class MinimapRenderer {
       { name: 'SOUTH UNIVERSITY', wx: 118, wz: 145, minZoom: 1.4 },
       { name: 'W STADIUM BLVD', wx: -165, wz: 390, minZoom: 1.0 },
       { name: 'FULLER / HURON PKWY', wx: 240, wz: -300, minZoom: 1.35 },
+      { name: 'W EISENHOWER PKWY', wx: -155, wz: 615, minZoom: 1.0 },
+      { name: 'E EISENHOWER PKWY', wx: 180, wz: 615, minZoom: 1.2 },
+      { name: 'BRIARWOOD CIR', wx: -195, wz: 805, minZoom: 1.45 },
+      { name: 'E ELLSWORTH RD', wx: 180, wz: 945, minZoom: 1.2 },
+      { name: 'AIRPORT BLVD', wx: 242, wz: 1075, minZoom: 1.35 },
     ];
     for (const st of streetCorridors) {
       if (this.zoom < st.minZoom) continue;
@@ -983,11 +1001,68 @@ export class MinimapRenderer {
       RIVER_HALF_WIDTH * 2 * scale
     );
 
-    // The Diag & North Campus Grove highlights
+    // The Diag, North Campus Grove & South Side UM Golf Course highlights
     ctx.fillStyle = '#254f2c';
     ctx.fillRect(10 * scale, -18 * scale, 100 * scale, 150 * scale);
+    ctx.fillRect(-206 * scale, 425 * scale, 192 * scale, 174 * scale);
+    ctx.fillRect(-286 * scale, 425 * scale, 52 * scale, 174 * scale);
     if (detailed) {
       ctx.fillRect(27 * scale, -469 * scale, 116 * scale, 78 * scale);
+
+      // UM Golf Course sand bunkers & water hazards
+      ctx.fillStyle = '#d6bc8b';
+      for (const bk of UM_GOLF_SAND_ZONES) {
+        ctx.beginPath();
+        if (ctx.ellipse) {
+          ctx.ellipse(bk.x * scale, bk.z * scale, bk.rx * scale, bk.rz * scale, 0, 0, Math.PI * 2);
+        } else {
+          ctx.arc(bk.x * scale, bk.z * scale, bk.rz * scale, 0, Math.PI * 2);
+        }
+        ctx.fill();
+      }
+      ctx.fillStyle = '#0e6494';
+      for (const wz of UM_GOLF_WATER_ZONES) {
+        ctx.beginPath();
+        if (ctx.ellipse) {
+          ctx.ellipse(wz.x * scale, wz.z * scale, wz.rx * scale, wz.rz * scale, 0, 0, Math.PI * 2);
+        } else {
+          ctx.arc(wz.x * scale, wz.z * scale, wz.rz * scale, 0, Math.PI * 2);
+        }
+        ctx.fill();
+      }
+
+      // Reserved Future I-94 Ring Highway Corridor right-of-way shading & dashed alignment lines
+      const rowY = HIGHWAY_CORRIDOR_BOUNDS.minZ * scale;
+      const rowH = (HIGHWAY_CORRIDOR_BOUNDS.maxZ - HIGHWAY_CORRIDOR_BOUNDS.minZ) * scale;
+      ctx.fillStyle = 'rgba(30, 58, 42, 0.55)';
+      ctx.fillRect(WORLD_BOUNDS.minX * scale, rowY, (WORLD_BOUNDS.maxX - WORLD_BOUNDS.minX) * scale, rowH);
+      ctx.save();
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.32)';
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([6, 5]);
+      for (const alignZ of [857, 893]) {
+        ctx.beginPath();
+        ctx.moveTo(WORLD_BOUNDS.minX * scale, alignZ * scale);
+        ctx.lineTo(WORLD_BOUNDS.maxX * scale, alignZ * scale);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // Briarwood Mall Ring Road / Parking Expanse, Costco Parking Lot & ARB Airport Tarmac/Taxiways
+    ctx.fillStyle = detailed ? '#262f3d' : '#2d3644';
+    ctx.fillRect(-285 * scale, 630 * scale, 270 * scale, 160 * scale); // Briarwood Ring Road & Lots
+    ctx.fillRect(136 * scale, 961 * scale, 212 * scale, 98 * scale);   // Costco Lot
+    ctx.fillRect(-255 * scale, 1062 * scale, 357 * scale, 36 * scale); // ARB Apron
+    ctx.fillRect(-325 * scale, 1095 * scale, 650 * scale, 14 * scale); // ARB Taxiway Alpha
+    for (const cx of [-315, -165, -18, 128, 315]) {
+      ctx.fillRect((cx - 8) * scale, 1102 * scale, 16 * scale, 38 * scale);
+    }
+    if (detailed) {
+      // Briarwood inner drift ring road oval outline
+      ctx.strokeStyle = 'rgba(250, 204, 21, 0.32)';
+      ctx.lineWidth = 1.3;
+      ctx.strokeRect(-262 * scale, 648 * scale, 224 * scale, 124 * scale);
     }
 
     // Road casing + asphalt fill for crisp cartographic contrast
@@ -1046,6 +1121,17 @@ export class MinimapRenderer {
         ctx.strokeStyle = 'rgba(15, 23, 42, 0.7)';
         ctx.lineWidth = 1;
         ctx.strokeRect(bx, bz, bw, bd);
+      }
+      if (b.label === 'ARB Runway 06/24') {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(248, 250, 252, 0.78)';
+        ctx.lineWidth = Math.max(1, 1.8 * scale);
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.moveTo((b.x - b.w * 0.45) * scale, b.z * scale);
+        ctx.lineTo((b.x + b.w * 0.45) * scale, b.z * scale);
+        ctx.stroke();
+        ctx.restore();
       }
     }
   }
