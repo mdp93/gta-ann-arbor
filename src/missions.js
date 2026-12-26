@@ -1,9 +1,10 @@
 import * as THREE from 'three';
-import { computeGpsPath, BIG_HOUSE, MAIZE_N_SPRAY } from './worldData.js';
+import { computeGpsPath, BIG_HOUSE, MAIZE_N_SPRAY, UM_GOLF_SAND_ZONES } from './worldData.js';
 
 export const MISSION_CATEGORIES = {
   campus: { label: 'Campus Chain', color: '#ffcb05' },
   heist: { label: 'Downtown / Heist Chain', color: '#ffcb05' },
+  south_side: { label: 'South Side Chain', color: '#ffcb05' },
   rivalry: { label: 'Rivalry & Finale', color: '#ffcb05' },
 };
 
@@ -87,6 +88,41 @@ export const MISSION_DEFS = [
     startX: -80,
     startZ: -64,
     reward: 4800,
+  },
+
+  // --- Act 2B / South Side Chain ---
+  {
+    id: 'briarwood_drift',
+    shortLabel: 'D',
+    title: 'Briarwood Drift & Dash',
+    category: 'south_side',
+    order: 1,
+    requires: [],
+    startX: -150,
+    startZ: 615,
+    reward: 4200,
+  },
+  {
+    id: 'costco_run',
+    shortLabel: 'C',
+    title: 'Costco Run Gone Wrong',
+    category: 'south_side',
+    order: 2,
+    requires: ['briarwood_drift'],
+    startX: 184,
+    startZ: 980,
+    reward: 4600,
+  },
+  {
+    id: 'sand_trap_sabotage',
+    shortLabel: 'L',
+    title: 'Sand Trap Sabotage',
+    category: 'south_side',
+    order: 3,
+    requires: ['costco_run'],
+    startX: -240,
+    startZ: 502,
+    reward: 4400,
   },
 
   // --- Act 3 / Rivalry & Finale ---
@@ -275,6 +311,9 @@ export class MissionManager {
         this.pedMgr.peds.splice(idx, 1);
       }
     }
+    for (const prop of this.active.spawnedProps || []) {
+      this.scene.remove(prop);
+    }
   }
 
   failMission(reason) {
@@ -287,14 +326,15 @@ export class MissionManager {
     this.cb.onBanner('MISSION FAILED', `${title} — ${reason}`, 'danger');
   }
 
-  completeMission(player) {
+  completeMission(player, bonusCash = 0, bonusLabel = '') {
     if (!this.active) return;
     const def = this.active.def;
     const wasAlreadyDone = this.completed.has(def.id);
     const previouslyUnlocked = new Set(this.getUnlockedUncompleted().map((d) => d.id));
+    const totalReward = def.reward + bonusCash;
 
     this.completed.add(def.id);
-    player.cash += def.reward;
+    player.cash += totalReward;
 
     // Bonus ammo restock for any firearms the player has already discovered!
     for (const w of player.weapons) {
@@ -312,9 +352,10 @@ export class MissionManager {
     this.audio.playMissionPassed();
 
     const allDone = this.isAllCompleted();
+    const bonusSuffix = bonusCash > 0 ? ` (${bonusLabel || `+$${bonusCash.toLocaleString()} Bonus`})` : '';
     this.cb.onBanner(
       allDone ? 'KING OF ANN ARBOR!' : 'MISSION PASSED!',
-      `+$${def.reward.toLocaleString()} • ${def.title.toUpperCase()}`,
+      `+$${totalReward.toLocaleString()}${bonusSuffix} • ${def.title.toUpperCase()}`,
       'gold'
     );
 
@@ -340,6 +381,7 @@ export class MissionManager {
       targetPos: null,
       spawnedVehicles: [],
       spawnedPeds: [],
+      spawnedProps: [],
     };
     this.rebuildStartBeacons();
     this.audio.playCash();
@@ -559,6 +601,103 @@ export class MissionManager {
       this.active.progress = 0;
       this.active.objective = 'Search Central Campus & intercept all 4 undercover Buckeyes (0 / 4)!';
       this.active.targetPos = { x: hotspots[0].x, z: hotspots[0].z };
+    } else if (def.id === 'briarwood_drift') {
+      const driftCar = this.vehicleMgr.spawnVehicle('wolverine_gt', -140, 636, Math.PI / 2, {
+        isParked: true,
+        isMissionVehicle: true,
+        maxHp: 280,
+      });
+      this.active.driftCar = driftCar;
+      this.active.spawnedVehicles.push(driftCar);
+
+      // 2 fast clockwise laps around the Briarwood Mall ring road (clear of mall building, poles & islands)
+      const lapPoints = [
+        { x: -60,  z: 668, label: 'NE Ring Road Sweeper' },
+        { x: -24,  z: 710, label: 'East Anchor Apex' },
+        { x: -60,  z: 752, label: 'SE Lot Hairpin' },
+        { x: -240, z: 752, label: 'SW Von Maur Curve' },
+        { x: -276, z: 710, label: 'West Anchor Straight' },
+        { x: -240, z: 668, label: 'NW Ring Road Exit' },
+      ];
+      this.active.checkpoints = [
+        ...lapPoints.map((p) => ({ ...p, lap: 1 })),
+        ...lapPoints.map((p) => ({ ...p, lap: 2 })),
+      ];
+      this.active.cpIdx = 0;
+      this.active.ambushTriggered = false;
+      this.active.dropPos = { x: 120, z: 615 };
+      this.active.timer = 125;
+      this.active.progress = 0;
+      this.active.objective = 'Hop in the drift Wolverine GT & hit NE Ring Road Sweeper (Lap 1/2)!';
+      this.active.targetPos = { x: driftCar.x, z: driftCar.z };
+    } else if (def.id === 'costco_run') {
+      const van = this.vehicleMgr.spawnVehicle('deli_van', 306, 1048, -Math.PI / 2, {
+        isParked: true,
+        isMissionVehicle: true,
+        maxHp: 320,
+      });
+      this.active.van = van;
+      this.active.spawnedVehicles.push(van);
+
+      for (const [gx, gz] of [[298, 1048], [314, 1048]]) {
+        const g = this.pedMgr.spawnPed(gx, gz, { role: 'rival', missionTag: def.id });
+        this.active.spawnedPeds.push(g);
+      }
+      this.active.dropPos = { x: 0, z: 60 };
+      this.active.timer = 165;
+      this.active.progress = 100;
+      this.active.objective = 'Steal the tailgate supply van at the Costco loading dock!';
+      this.active.targetPos = { x: van.x, z: van.z };
+    } else if (def.id === 'sand_trap_sabotage') {
+      const getaway = this.vehicleMgr.spawnVehicle('wolverine_gt', -258, 502, Math.PI / 2, {
+        isParked: true,
+        isMissionVehicle: true,
+        maxHp: 260,
+      });
+      this.active.spawnedVehicles.push(getaway);
+
+      const rivalCar = this.vehicleMgr.spawnVehicle('buckeye_car', -120, 488, -Math.PI / 2, {
+        isMissionTarget: false,
+        maxHp: 180,
+        speed: 24,
+      });
+      rivalCar.aiFlee = true;
+      this.active.spawnedVehicles.push(rivalCar);
+
+      const trapLabels = [
+        'NW Fairway Bunker',
+        'Center Pond Bunker',
+        'East Ridge Bunker',
+        'South Green Trap',
+        'West Dogleg Sand Trap',
+      ];
+      const targets = UM_GOLF_SAND_ZONES.slice(0, 5).map((z, idx) => ({
+        x: z.x,
+        z: z.z,
+        label: trapLabels[idx] || `Sand Trap ${idx + 1}`,
+        collected: false,
+      }));
+      this.active.cases = [];
+      for (const tgt of targets) {
+        const mesh = new THREE.Mesh(
+          new THREE.BoxGeometry(1.15, 0.85, 0.48),
+          new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+        );
+        mesh.position.set(tgt.x, 1.0, tgt.z);
+        this.scene.add(mesh);
+        this.active.spawnedProps.push(mesh);
+        this.active.cases.push({ ...tgt, mesh });
+
+        const guard = this.pedMgr.spawnPed(tgt.x + 3.2, tgt.z + 2.4, {
+          role: 'rival',
+          missionTag: def.id,
+        });
+        this.active.spawnedPeds.push(guard);
+      }
+      this.active.timer = 115;
+      this.active.progress = 0;
+      this.active.objective = 'Race across UM Golf Course & seize 5 Buckeye briefcases (0 / 5)!';
+      this.active.targetPos = { x: targets[0].x, z: targets[0].z };
     }
   }
 
@@ -913,6 +1052,123 @@ export class MissionManager {
       this.objectiveBeacon.position.set(nearest.x, 0, nearest.z);
     }
 
+    // Mission 11: Briarwood Drift & Dash (South Side Chain #1)
+    else if (m.def.id === 'briarwood_drift') {
+      if (m.driftCar.destroyed) {
+        this.failMission('Your drift car was wrecked!');
+        return;
+      }
+      if (m.stage === 0) {
+        m.targetPos = { x: m.driftCar.x, z: m.driftCar.z };
+        this.objectiveBeacon.visible = true;
+        this.objectiveBeacon.position.set(m.driftCar.x, 0, m.driftCar.z);
+        if (player.inVehicle === m.driftCar) {
+          m.stage = 1;
+          this.cb.onToast('Hit the Briarwood ring road checkpoints — 2 laps!');
+        }
+      } else if (m.stage === 1) {
+        const cp = m.checkpoints[m.cpIdx];
+        m.targetPos = cp;
+        m.progress = (m.cpIdx / m.checkpoints.length) * 100;
+        m.objective = `Lap ${cp.lap}/2 • CP ${m.cpIdx + 1}/${m.checkpoints.length}: ${cp.label}`;
+        this.objectiveBeacon.visible = true;
+        this.objectiveBeacon.position.set(cp.x, 0, cp.z);
+
+        if (Math.hypot(player.x - cp.x, player.z - cp.z) < 11.5) {
+          this.audio.playCash();
+          m.cpIdx++;
+          if (m.cpIdx >= m.checkpoints.length) {
+            m.stage = 2;
+            m.progress = 100;
+            this.cb.onToast('Circuit clear! Escape east down Eisenhower Pkwy!');
+          } else {
+            const nxt = m.checkpoints[m.cpIdx];
+            if (nxt.lap === 2 && !m.ambushTriggered) {
+              m.ambushTriggered = true;
+              this.policeMgr.setWantedLevel(player, 2, 'BRIARWOOD DRIFT AMBUSH — 2 STARS');
+              this.cb.onToast('Final lap! AAPD ambush on the ring road!');
+            } else {
+              this.cb.onToast(`Checkpoint ${m.cpIdx}/${m.checkpoints.length} cleared!`);
+            }
+          }
+        }
+      } else if (m.stage === 2) {
+        m.targetPos = m.dropPos;
+        m.objective = 'Escape AAPD pursuit to the drop-off on E Eisenhower Pkwy!';
+        this.objectiveBeacon.visible = true;
+        this.objectiveBeacon.position.set(m.dropPos.x, 0, m.dropPos.z);
+        if (Math.hypot(player.x - m.dropPos.x, player.z - m.dropPos.z) < 10.0) {
+          this.completeMission(player);
+          return;
+        }
+      }
+    }
+
+    // Mission 12: Costco Run Gone Wrong (South Side Chain #2)
+    else if (m.def.id === 'costco_run') {
+      if (m.van.destroyed) {
+        this.failMission('The tailgate supply van was destroyed!');
+        return;
+      }
+      const integrityPct = Math.max(0, Math.min(100, Math.round((m.van.hp / m.van.maxHp) * 100)));
+      m.progress = integrityPct;
+      if (m.stage === 0) {
+        m.targetPos = { x: m.van.x, z: m.van.z };
+        this.objectiveBeacon.visible = true;
+        this.objectiveBeacon.position.set(m.van.x, 0, m.van.z);
+        if (player.inVehicle === m.van) {
+          m.stage = 1;
+          this.policeMgr.setWantedLevel(player, 2, 'COSTCO TAILGATE HEIST — 2 STARS');
+          this.cb.onToast('Supplies loaded! Haul the van north to Central Campus!');
+        }
+      } else if (m.stage === 1) {
+        if (player.inVehicle !== m.van) {
+          m.objective = `Get back in the Costco delivery van! (Cargo: ${integrityPct}%)`;
+          m.targetPos = { x: m.van.x, z: m.van.z };
+          this.objectiveBeacon.visible = false;
+        } else {
+          m.objective = `Deliver supplies to State & William (Cargo Integrity: ${integrityPct}%)`;
+          m.targetPos = m.dropPos;
+          this.objectiveBeacon.visible = true;
+          this.objectiveBeacon.position.set(m.dropPos.x, 0, m.dropPos.z);
+          if (Math.hypot(player.x - m.dropPos.x, player.z - m.dropPos.z) < 9.5) {
+            const bonus = integrityPct >= 80 ? 1000 : integrityPct >= 50 ? 500 : 0;
+            const bonusLabel = bonus > 0 ? `+$${bonus.toLocaleString()} Cargo Bonus (${integrityPct}%)` : '';
+            this.completeMission(player, bonus, bonusLabel);
+            return;
+          }
+        }
+      }
+    }
+
+    // Mission 13: Sand Trap Sabotage (South Side Chain #3)
+    else if (m.def.id === 'sand_trap_sabotage') {
+      for (const c of m.cases) {
+        if (c.collected) continue;
+        c.mesh.rotation.y = t * 2.4;
+        c.mesh.position.y = 1.0 + Math.sin(t * 2.8 + c.x) * 0.22;
+        if (Math.hypot(player.x - c.x, player.z - c.z) < 6.5) {
+          c.collected = true;
+          c.mesh.visible = false;
+          this.audio.playCash();
+          this.cb.onToast(`Recovered Buckeye briefcase at ${c.label}!`);
+        }
+      }
+      const left = m.cases.filter((c) => !c.collected);
+      const got = m.cases.length - left.length;
+      m.progress = (got / m.cases.length) * 100;
+      m.objective = `Weave across UM Golf Course & grab all briefcases (${got} / ${m.cases.length})!`;
+
+      if (left.length === 0) {
+        this.completeMission(player);
+        return;
+      }
+      left.sort((a, b) => Math.hypot(a.x - player.x, a.z - player.z) - Math.hypot(b.x - player.x, b.z - player.z));
+      m.targetPos = { x: left[0].x, z: left[0].z };
+      this.objectiveBeacon.visible = true;
+      this.objectiveBeacon.position.set(left[0].x, 0, left[0].z);
+    }
+
     // Recompute GPS path along Ann Arbor roads every 0.35s
     this.gpsTimer -= dt;
     if (this.gpsTimer <= 0 && m.targetPos) {
@@ -932,6 +1188,19 @@ export class MissionManager {
             color: s.spotted ? '#ef4444' : '#f97316',
             shortLabel: '!',
             title: s.spotted ? `Fleeing Buckeye (${s.label})` : `Suspect (${s.label})`,
+            markerType: 'objective',
+            missionId: this.active.def.id,
+          }));
+      }
+      if (this.active.def.id === 'sand_trap_sabotage' && this.active.cases) {
+        return this.active.cases
+          .filter((c) => !c.collected)
+          .map((c) => ({
+            x: c.x,
+            z: c.z,
+            color: '#38bdf8',
+            shortLabel: '!',
+            title: `Briefcase (${c.label})`,
             markerType: 'objective',
             missionId: this.active.def.id,
           }));

@@ -56,12 +56,13 @@ Freely licensed Wikimedia Commons architectural reference and PBR facade photogr
 ## 3. Mission System
 
 - **File**: `src/missions.js`
-- **Data Structure**: `export const MISSION_CATEGORIES` & `export const MISSION_DEFS` — 10 mission definitions organized into 3 chains (`campus`, `heist`, `rivalry`) with unlock progression:
+- **Data Structure**: `export const MISSION_CATEGORIES` & `export const MISSION_DEFS` — 13 mission definitions organized into 4 chains (`campus`, `heist`, `south_side`, `rivalry`) with unlock progression:
   `{ id, shortLabel, title, category, order, requires, startX, startZ, reward }`
   - **Campus Chain (`campus`)**: `blue_bus_run` → `buckeye_infiltrators` → `eecs_extraction` → `north_campus_delivery`
   - **Downtown / Heist Chain (`heist`)**: `zingermans_heist` → `state_street_getaway` → `michigan_theater_heist`
-  - **Rivalry & Finale (`rivalry`)**: `buckeye_sabotage` (requires both openers) → `arboretum_street_race` → `big_house_finale` (requires all 3 chain finales)
-- **Trigger Zones**: `MissionManager.rebuildStartBeacons()` spawns rotating yellow `createBeaconMesh()` cylinders/rings only for **unlocked, uncompleted** story missions (1–3 beacons active at a time during the campaign). Once all 10 story missions are completed, a single replayable beacon stays active in the world/radar (switchable by clicking any completed mission on the `[M]` map with the `COMPLETED` layer toggled on). In `MissionManager.update(dt, player)`, free-roam trigger fires when:
+  - **South Side Chain (`south_side`)**: `briarwood_drift` → `costco_run` → `sand_trap_sabotage`
+  - **Rivalry & Finale (`rivalry`)**: `buckeye_sabotage` (requires both openers) → `arboretum_street_race` → `big_house_finale` (requires all 3 original chain finales)
+- **Trigger Zones**: `MissionManager.rebuildStartBeacons()` spawns rotating yellow `createBeaconMesh()` cylinders/rings only for **unlocked, uncompleted** story missions (1–4 beacons active at a time during the campaign). Once all 13 story missions are completed, a single replayable beacon stays active in the world/radar (switchable by clicking any completed mission on the `[M]` map with the `COMPLETED` layer toggled on). In `MissionManager.update(dt, player)`, free-roam trigger fires when:
   `Math.hypot(player.x - def.startX, player.z - def.startZ) < 4.6 && (!player.inVehicle || Math.abs(player.inVehicle.speed) < 18)`.
 - **Key Functions / Methods**:
   - `isAllCompleted()`, `isMissionUnlocked(def)`, `getUnlockedUncompleted()`, `getCompletedMissions()`, `setReplayMission(missionId)` — progression graph queries & post-campaign replay selection.
