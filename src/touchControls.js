@@ -10,9 +10,10 @@ export class TouchControls {
    * @param {Object} opts.input - Shared keyboard/touch input state object
    * @param {Object} opts.actions - Callback hooks into main.js actions
    */
-  constructor({ input, actions }) {
+  constructor({ input, actions, lookSurface = null }) {
     this.input = input;
     this.actions = actions;
+    this.lookSurface = lookSurface;
 
     this.enabled = TouchControls.detectTouchDevice();
     this.visible = false;
@@ -30,6 +31,10 @@ export class TouchControls {
     this.joyOrigin = { x: 0, y: 0 };
     this.joyMaxRadius = 46;
     this.joyInput = { forward: false, backward: false, left: false, right: false };
+
+    this.lookPointerId = null;
+    this.lookLastX = 0;
+    this.lookLastY = 0;
 
     this.heldPointers = new Map(); // pointerId -> actionKey
 
@@ -174,6 +179,45 @@ export class TouchControls {
       btn.addEventListener('pointerleave', clearActive);
     });
 
+    // Open right-side touch drag-to-look when on foot (multi-touch safe)
+    if (this.lookSurface) {
+      this.lookSurface.style.touchAction = 'none';
+      this.lookSurface.addEventListener('pointerdown', (e) => {
+        if (!this.visible || this.inVehicle) return;
+        if (e.pointerType === 'mouse') return;
+        if (this.lookPointerId !== null) return;
+        if (e.pointerId === this.joyPointerId || this.heldPointers.has(e.pointerId)) return;
+        // Ignore touches starting on the left side (joystick area)
+        if (e.clientX < window.innerWidth * 0.42) return;
+        this.lookPointerId = e.pointerId;
+        this.lookLastX = e.clientX;
+        this.lookLastY = e.clientY;
+        this.lookSurface.setPointerCapture?.(e.pointerId);
+      });
+
+      this.lookSurface.addEventListener('pointermove', (e) => {
+        if (e.pointerId !== this.lookPointerId) return;
+        if (!this.visible || this.inVehicle) {
+          this.lookPointerId = null;
+          return;
+        }
+        e.preventDefault();
+        const dx = e.clientX - this.lookLastX;
+        const dy = e.clientY - this.lookLastY;
+        this.lookLastX = e.clientX;
+        this.lookLastY = e.clientY;
+        this.actions.onLookDelta?.(dx, dy);
+      });
+
+      const releaseLook = (e) => {
+        if (e.pointerId !== this.lookPointerId) return;
+        this.lookPointerId = null;
+      };
+      this.lookSurface.addEventListener('pointerup', releaseLook);
+      this.lookSurface.addEventListener('pointercancel', releaseLook);
+      this.lookSurface.addEventListener('lostpointercapture', releaseLook);
+    }
+
     // Clean reset on blur / visibility change
     window.addEventListener('blur', () => this.resetAll());
     document.addEventListener('visibilitychange', () => {
@@ -251,6 +295,7 @@ export class TouchControls {
 
   resetAll() {
     this.joyPointerId = null;
+    this.lookPointerId = null;
     this._resetJoystick();
     for (const key of new Set(this.heldPointers.values())) {
       this.input[key] = false;
@@ -279,6 +324,7 @@ export class TouchControls {
       this.onFootGroup.classList.toggle('hidden', this.inVehicle);
       this.inVehicleGroup.classList.toggle('hidden', !this.inVehicle);
       this._resetJoystick();
+      if (this.inVehicle) this.lookPointerId = null;
     }
 
     if (Boolean(hasActiveTask) !== this.hasActiveTask) {

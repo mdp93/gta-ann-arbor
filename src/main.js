@@ -268,8 +268,35 @@ let lastPackageCount = 0;
 let respawnLockTimer = 0;
 let cameraYaw = player.heading;
 let cameraPitch = 0.32;
+let camYawTarget = player.heading;
+let camPitchTarget = 0.32;
+let onFootFreeLookTimer = 0;
+let lookDragActive = false;
+let lookDragButton = -1;
+let lookDragMoved = false;
+let lookDragLastX = 0;
+let lookDragLastY = 0;
 let lastDistrict = '';
 let districtFadeTimer = 4;
+
+const ON_FOOT_PITCH_MIN = 0.12;
+const ON_FOOT_PITCH_MAX = 0.78;
+
+function applyFreeLookDelta(dx, dy, yawSens = 0.0042, pitchSens = 0.0028) {
+  camYawTarget -= dx * yawSens;
+  camPitchTarget = Math.max(ON_FOOT_PITCH_MIN, Math.min(ON_FOOT_PITCH_MAX, camPitchTarget + dy * pitchSens));
+  onFootFreeLookTimer = 3.0;
+}
+
+function releaseCameraLook() {
+  lookDragActive = false;
+  lookDragButton = -1;
+  lookDragMoved = false;
+  input.attack = false;
+  if (document.pointerLockElement) {
+    document.exitPointerLock?.();
+  }
+}
 
 function closeShopModal() {
   shopOpen = false;
@@ -586,7 +613,7 @@ function tryOpenNearbyVenue() {
   }
   activeShopVenue = venue;
   shopOpen = true;
-  if (document.pointerLockElement) document.exitPointerLock();
+  releaseCameraLook();
   renderShopModal();
   shopModal.classList.remove('hidden');
   audio.playClick();
@@ -604,7 +631,7 @@ function toggleFullMap() {
   mapOpen = !mapOpen;
   mapModal.classList.toggle('hidden', !mapOpen);
   if (mapOpen) {
-    if (document.pointerLockElement) document.exitPointerLock();
+    releaseCameraLook();
     refreshFullMap();
   }
 }
@@ -782,6 +809,9 @@ window.addEventListener('keydown', (e) => {
         input.lookBack = false;
         player.tryEnterOrExitVehicle(pedMgr, onCrime);
         if (player.inVehicle || player.inAircraft) {
+          releaseCameraLook();
+          camYawTarget = cameraYaw;
+          camPitchTarget = cameraPitch;
           flashTopPill(`📻 ${audio.currentStationName}`);
         }
       }
@@ -808,6 +838,9 @@ window.addEventListener('keydown', (e) => {
           input.lookBack = false;
           player.tryEnterOrExitVehicle(pedMgr, onCrime);
           if (player.inAircraft) {
+            releaseCameraLook();
+            camYawTarget = cameraYaw;
+            camPitchTarget = cameraPitch;
             flashTopPill(`✈ ${player.inAircraft.name}`);
           }
         } else {
@@ -942,6 +975,7 @@ window.addEventListener('keyup', (e) => {
 });
 
 window.addEventListener('blur', () => {
+  releaseCameraLook();
   input.forward = input.backward = input.left = input.right = false;
   input.keyW = input.keyS = input.arrowUp = input.arrowDown = input.pitchDown = false;
   input.sprint = input.jump = input.attack = false;
@@ -950,7 +984,12 @@ window.addEventListener('blur', () => {
 
 const touchControls = new TouchControls({
   input,
+  lookSurface: renderer.domElement,
   actions: {
+    onLookDelta: (dx, dy) => {
+      if (!gameStarted || mapOpen || shopOpen || player.inVehicle || player.inAircraft) return;
+      applyFreeLookDelta(dx, dy, 0.0065, 0.0042);
+    },
     onMap: () => {
       if (gameStarted) toggleFullMap();
     },
@@ -983,6 +1022,9 @@ const touchControls = new TouchControls({
         input.lookBack = false;
         player.tryEnterOrExitVehicle(pedMgr, onCrime);
         if (player.inVehicle || player.inAircraft) {
+          releaseCameraLook();
+          camYawTarget = cameraYaw;
+          camPitchTarget = cameraPitch;
           flashTopPill(`📻 ${audio.currentStationName}`);
         }
       }
@@ -990,30 +1032,78 @@ const touchControls = new TouchControls({
   },
 });
 
+renderer.domElement.addEventListener('contextmenu', (e) => {
+  if (gameStarted && !mapOpen && !shopOpen) {
+    e.preventDefault();
+  }
+});
+
 renderer.domElement.addEventListener('mousedown', (e) => {
-  if (!gameStarted || mapOpen) return;
-  if (e.button === 0) {
-    if (!player.inVehicle && !player.inAircraft && document.pointerLockElement !== renderer.domElement) {
-      renderer.domElement.requestPointerLock?.();
+  if (!gameStarted || mapOpen || shopOpen) return;
+  if (e.button === 0 || e.button === 2) {
+    lookDragActive = true;
+    lookDragButton = e.button;
+    lookDragMoved = false;
+    lookDragLastX = e.clientX;
+    lookDragLastY = e.clientY;
+    if (e.button === 0 && (document.pointerLockElement === renderer.domElement || player.inVehicle || player.inAircraft)) {
+      input.attack = true;
     }
-    input.attack = true;
   }
 });
 
 window.addEventListener('mouseup', (e) => {
-  if (e.button === 0) input.attack = false;
+  const wasClick = lookDragActive && lookDragButton === 0 && !lookDragMoved;
+  if (e.button === lookDragButton) {
+    lookDragActive = false;
+    lookDragButton = -1;
+    lookDragMoved = false;
+  }
+  if (e.button === 0) {
+    input.attack = false;
+    if (wasClick && gameStarted && !mapOpen && !shopOpen && !player.inVehicle && !player.inAircraft) {
+      if (document.pointerLockElement !== renderer.domElement) {
+        renderer.domElement.requestPointerLock?.();
+      }
+    }
+  }
 });
 
 window.addEventListener('mousemove', (e) => {
-  if (!gameStarted || mapOpen) return;
-  if (document.pointerLockElement === renderer.domElement || e.buttons === 2) {
-    cameraYaw -= e.movementX * 0.0032;
-    cameraPitch = Math.max(0.14, Math.min(0.75, cameraPitch + e.movementY * 0.0022));
-    if (player.inVehicle || player.inAircraft) {
+  if (!gameStarted || mapOpen || shopOpen) return;
+  const onFoot = !player.inVehicle && !player.inAircraft;
+  if (document.pointerLockElement === renderer.domElement) {
+    if (onFoot) {
+      applyFreeLookDelta(e.movementX, e.movementY, 0.0032, 0.0022);
+    } else {
+      cameraYaw -= e.movementX * 0.0032;
+      cameraPitch = Math.max(0.14, Math.min(0.75, cameraPitch + e.movementY * 0.0022));
+      mouseOrbitHoldTimer = 1.35;
+    }
+    return;
+  }
+  if (lookDragActive) {
+    const dx = e.clientX - lookDragLastX;
+    const dy = e.clientY - lookDragLastY;
+    lookDragLastX = e.clientX;
+    lookDragLastY = e.clientY;
+    if (Math.hypot(dx, dy) > 1.5) lookDragMoved = true;
+    if (onFoot) {
+      applyFreeLookDelta(dx, dy, 0.0046, 0.0030);
+    } else if (lookDragButton === 2) {
+      cameraYaw -= dx * 0.0036;
+      cameraPitch = Math.max(0.14, Math.min(0.75, cameraPitch + dy * 0.0024));
       mouseOrbitHoldTimer = 1.35;
     }
   }
 });
+
+renderer.domElement.addEventListener('wheel', (e) => {
+  if (!gameStarted || mapOpen || shopOpen) return;
+  if (player.inVehicle || player.inAircraft) return;
+  e.preventDefault();
+  applyFreeLookDelta(e.deltaX, e.deltaY, 0.0042, 0.0026);
+}, { passive: false });
 
 function launchGame(loadSaved = true) {
   gameStarted = true;
@@ -1312,12 +1402,23 @@ function updateCamera(dt) {
     camera.fov += (targetFov - camera.fov) * Math.min(1, 6 * dt);
     camera.updateProjectionMatrix();
   } else {
-    if (document.pointerLockElement !== renderer.domElement) {
+    if (onFootFreeLookTimer > 0) {
+      onFootFreeLookTimer = Math.max(0, onFootFreeLookTimer - dt);
+    }
+    if (document.pointerLockElement !== renderer.domElement && onFootFreeLookTimer <= 0 && !lookDragActive) {
       const turn = (input.left ? 1 : 0) - (input.right ? 1 : 0);
       if (turn !== 0 && (input.forward || input.backward)) {
-        cameraYaw += turn * 1.65 * dt;
+        camYawTarget += turn * 1.65 * dt;
       }
     }
+    // Smoothly track free-look target yaw & clamped pitch without gimbal flipping
+    let yawDiff = camYawTarget - cameraYaw;
+    while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
+    while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
+    cameraYaw += yawDiff * Math.min(1, 14 * dt);
+    cameraPitch += (camPitchTarget - cameraPitch) * Math.min(1, 14 * dt);
+    cameraPitch = Math.max(ON_FOOT_PITCH_MIN, Math.min(ON_FOOT_PITCH_MAX, cameraPitch));
+
     const isClose = cameraModeIdx === 1;
     targetDist = isClose ? 7.6 : 10.8;
     targetHeight = (isClose ? 1.8 : 2.3) + cameraPitch * (isClose ? 7.5 : 10.5);
@@ -1327,8 +1428,9 @@ function updateCamera(dt) {
 
   const effectiveYaw = player.inVehicle ? cameraYaw + vehLookOffset : cameraYaw;
   const desiredX = player.x - Math.sin(effectiveYaw) * targetDist;
-  const desiredY = Math.max(1.5, player.y + targetHeight);
   const desiredZ = player.z - Math.cos(effectiveYaw) * targetDist;
+  const camGroundY = player.inVehicle ? 0 : getSurfaceElevation(desiredX, desiredZ);
+  const desiredY = Math.max(player.inVehicle ? 1.5 : camGroundY + 1.2, player.y + targetHeight);
 
   const posRate = activeSideLook ? 20 : (player.inVehicle ? 11 : 14);
   const lerpRate = Math.min(1, posRate * dt);
