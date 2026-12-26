@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { computeGpsPath, BIG_HOUSE, MAIZE_N_SPRAY, UM_GOLF_SAND_ZONES } from './worldData.js';
+import { ARB_PLANE_SPAWN, isOnArbAirfieldPavement } from './aircraft.js';
 
 export const MISSION_CATEGORIES = {
   campus: { label: 'Campus Chain', color: '#ffcb05' },
@@ -89,6 +90,17 @@ export const MISSION_DEFS = [
     startZ: -64,
     reward: 4800,
   },
+  {
+    id: 'south_u_night_run',
+    shortLabel: 'U',
+    title: 'South U Late-Night Run',
+    category: 'heist',
+    order: 4,
+    requires: ['michigan_theater_heist'],
+    startX: 132,
+    startZ: 145,
+    reward: 4600,
+  },
 
   // --- Act 2B / South Side Chain ---
   {
@@ -123,6 +135,28 @@ export const MISSION_DEFS = [
     startX: -240,
     startZ: 502,
     reward: 4400,
+  },
+  {
+    id: 'burns_park_getaway',
+    shortLabel: 'P',
+    title: 'Burns Park Getaway',
+    category: 'south_side',
+    order: 4,
+    requires: ['sand_trap_sabotage'],
+    startX: 180,
+    startZ: 325,
+    reward: 4800,
+  },
+  {
+    id: 'aerial_recon_a2',
+    shortLabel: 'A',
+    title: 'Aerial Recon: Over Ann Arbor',
+    category: 'south_side',
+    order: 5,
+    requires: ['burns_park_getaway'],
+    startX: -222,
+    startZ: 1122,
+    reward: 6500,
   },
 
   // --- Act 3 / Rivalry & Finale ---
@@ -183,6 +217,39 @@ function createBeaconMesh(color = 0xffcb05, radius = 4.2) {
   );
   pillar.position.y = 8;
   group.add(pillar);
+
+  return group;
+}
+
+function createAerialRingMesh(color = 0x38bdf8, radius = 14) {
+  const group = new THREE.Group();
+  const outer = new THREE.Mesh(
+    new THREE.TorusGeometry(radius, 0.9, 12, 36),
+    new THREE.MeshBasicMaterial({ color })
+  );
+  group.add(outer);
+
+  const inner = new THREE.Mesh(
+    new THREE.TorusGeometry(radius * 0.84, 0.35, 8, 32),
+    new THREE.MeshBasicMaterial({
+      color: 0xffcb05,
+      transparent: true,
+      opacity: 0.85,
+    })
+  );
+  group.add(inner);
+
+  const halo = new THREE.Mesh(
+    new THREE.CircleGeometry(radius * 0.88, 28),
+    new THREE.MeshBasicMaterial({
+      color,
+      transparent: true,
+      opacity: 0.14,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    })
+  );
+  group.add(halo);
 
   return group;
 }
@@ -313,6 +380,16 @@ export class MissionManager {
     }
     for (const prop of this.active.spawnedProps || []) {
       this.scene.remove(prop);
+      prop.traverse?.((child) => {
+        if (child.geometry) child.geometry.dispose();
+        if (child.material) {
+          if (Array.isArray(child.material)) {
+            for (const mat of child.material) mat.dispose?.();
+          } else {
+            child.material.dispose?.();
+          }
+        }
+      });
     }
   }
 
@@ -698,6 +775,86 @@ export class MissionManager {
       this.active.progress = 0;
       this.active.objective = 'Race across UM Golf Course & seize 5 Buckeye briefcases (0 / 5)!';
       this.active.targetPos = { x: targets[0].x, z: targets[0].z };
+    } else if (def.id === 'south_u_night_run') {
+      // Shift and lock atmosphere to Twilight Neon for the late-night South U run
+      if (this.atmosphere) {
+        this._savedAtmo = {
+          autoCycle: this.atmosphere.autoCycle,
+          dayPhase: this.atmosphere.dayPhase,
+          presetIdx: this.atmosphere.presetIdx,
+        };
+        this.atmosphere.autoCycle = false;
+        this.atmosphere.applyPreset(2); // TWILIGHT NEON
+      }
+      const van = this.vehicleMgr.spawnVehicle('deli_van', 142, 151.5, Math.PI / 2, {
+        isParked: true,
+        isMissionVehicle: true,
+        maxHp: 280,
+      });
+      this.active.van = van;
+      this.active.spawnedVehicles.push(van);
+      this.active.stops = [
+        { x: 142, z: 153, label: "Good Time Charley's" },
+        { x: 205, z: 153, label: 'Rendezvous Hookah Lounge' },
+        { x: 158, z: 232, label: 'Landmark South U Podium' },
+      ];
+      this.active.stopIdx = 0;
+      this.active.heatTriggered = false;
+      this.active.timer = 125;
+      this.active.progress = 0;
+      this.active.objective = "Hop into the late-night delivery van outside Good Time Charley's!";
+      this.active.targetPos = { x: van.x, z: van.z };
+    } else if (def.id === 'burns_park_getaway') {
+      const getaway = this.vehicleMgr.spawnVehicle('wolverine_gt', 168, 325, -Math.PI / 2, {
+        isParked: true,
+        isMissionVehicle: true,
+        maxHp: 280,
+      });
+      this.active.getaway = getaway;
+      this.active.spawnedVehicles.push(getaway);
+      this.active.dropPos = { x: -110, z: 240 };
+      this.active.timer = 115;
+      this.active.progress = 100;
+      this.active.objective = 'Escape Burns Park with the Wolverine GT to the Hoover & Main safehouse!';
+      this.active.targetPos = { x: getaway.x, z: getaway.z };
+      this.policeMgr.setWantedLevel(player, 3, 'BURNS PARK RAID — 3 STARS');
+      this.cb.onToast('AAPD is swarming Burns Park! Weave through the grid & reach Hoover & Main!');
+    } else if (def.id === 'aerial_recon_a2') {
+      const plane = player.aircraftMgr?.primaryPlane;
+      if (plane && plane.destroyed) {
+        player.aircraftMgr.resetAircraftToAirport(plane, true);
+      }
+      const ringSpecs = [
+        { x: BIG_HOUSE.x, y: 62, z: BIG_HOUSE.z, label: 'The Big House' },
+        { x: -200,        y: 82, z: 20,          label: 'Main Street High-Rises' },
+        { x: 42,          y: 86, z: 72,          label: 'Law Quad & Burton Tower' },
+        { x: 95,          y: 82, z: -430,        label: 'Lurie Bell Tower' },
+      ];
+      this.active.aerialRings = [];
+      for (let i = 0; i < ringSpecs.length; i++) {
+        const spec = ringSpecs[i];
+        const ring = createAerialRingMesh(i === 0 ? 0xffcb05 : 0x38bdf8, 14.5);
+        ring.position.set(spec.x, spec.y, spec.z);
+        // Orient ring perpendicular to incoming flight vector for clean visual targeting
+        if (i === 0) {
+          ring.lookAt(ARB_PLANE_SPAWN.x, spec.y, ARB_PLANE_SPAWN.z);
+        } else {
+          const prev = ringSpecs[i - 1];
+          ring.lookAt(prev.x, spec.y, prev.z);
+        }
+        ring.visible = i === 0;
+        this.scene.add(ring);
+        this.active.spawnedProps.push(ring);
+        this.active.aerialRings.push({ ...spec, mesh: ring, cleared: false });
+      }
+      this.active.ringIdx = 0;
+      this.active.timer = 210;
+      this.active.progress = 0;
+      this.active.runwayTarget = { x: 0, z: 1140 };
+      this.active.objective = 'Board the Wolverine Skyhawk 172 on ARB Runway 06!';
+      this.active.targetPos = plane
+        ? { x: plane.x, z: plane.z }
+        : { x: ARB_PLANE_SPAWN.x, z: ARB_PLANE_SPAWN.z };
     }
   }
 
@@ -1170,11 +1327,152 @@ export class MissionManager {
       this.objectiveBeacon.position.set(left[0].x, 0, left[0].z);
     }
 
-    // Recompute GPS path along Ann Arbor roads every 0.35s
-    this.gpsTimer -= dt;
-    if (this.gpsTimer <= 0 && m.targetPos) {
-      this.gpsTimer = 0.35;
-      this.gpsPath = computeGpsPath(player.x, player.z, m.targetPos.x, m.targetPos.z);
+    // Mission 14: South U Late-Night Run (Heist Chain #4)
+    else if (m.def.id === 'south_u_night_run') {
+      if (m.van.destroyed) {
+        this.failMission('The late-night delivery van was destroyed!');
+        return;
+      }
+      if (player.inVehicle !== m.van) {
+        m.objective = "Get inside the late-night delivery van outside Good Time Charley's!";
+        m.targetPos = { x: m.van.x, z: m.van.z };
+        this.objectiveBeacon.visible = false;
+      } else {
+        const curStop = m.stops[m.stopIdx];
+        m.objective = `Hit ${curStop.label} before closing (${m.stopIdx + 1}/${m.stops.length})!`;
+        m.targetPos = curStop;
+        m.progress = (m.stopIdx / m.stops.length) * 100;
+        this.objectiveBeacon.visible = true;
+        this.objectiveBeacon.position.set(curStop.x, 0, curStop.z);
+
+        if (Math.hypot(player.x - curStop.x, player.z - curStop.z) < 9.0) {
+          this.audio.playCash();
+          this.cb.onToast(`Stop cleared: ${curStop.label}!`);
+          m.stopIdx++;
+          if (m.stopIdx === m.stops.length - 1 && !m.heatTriggered) {
+            m.heatTriggered = true;
+            this.policeMgr.setWantedLevel(player, 2, 'SOUTH U NOISE COMPLAINT — 2 STARS');
+            this.cb.onToast('Final leg! Outrun AAPD to the Landmark South U podium!');
+          }
+          if (m.stopIdx >= m.stops.length) {
+            this.completeMission(player);
+            return;
+          }
+        }
+      }
+    }
+
+    // Mission 15: Burns Park Getaway (South Side Chain #4)
+    else if (m.def.id === 'burns_park_getaway') {
+      if (m.getaway.destroyed) {
+        this.failMission('Your getaway car was wrecked!');
+        return;
+      }
+      const integrityPct = Math.max(0, Math.min(100, Math.round((m.getaway.hp / m.getaway.maxHp) * 100)));
+      m.progress = integrityPct;
+      if (player.inVehicle !== m.getaway) {
+        m.objective = `Hop into the getaway Wolverine GT in Burns Park! (HP: ${integrityPct}%)`;
+        m.targetPos = { x: m.getaway.x, z: m.getaway.z };
+        this.objectiveBeacon.visible = true;
+        this.objectiveBeacon.position.set(m.getaway.x, 0, m.getaway.z);
+      } else {
+        m.objective = `Evade AAPD through Burns Park to Hoover & Main! (HP: ${integrityPct}%)`;
+        m.targetPos = m.dropPos;
+        this.objectiveBeacon.visible = true;
+        this.objectiveBeacon.position.set(m.dropPos.x, 0, m.dropPos.z);
+        if (Math.hypot(player.x - m.dropPos.x, player.z - m.dropPos.z) < 10.0) {
+          const bonus = integrityPct >= 80 ? 1000 : integrityPct >= 50 ? 500 : 0;
+          const bonusLabel = bonus > 0 ? `+$${bonus.toLocaleString()} Clean Getaway Bonus (${integrityPct}%)` : '';
+          this.completeMission(player, bonus, bonusLabel);
+          return;
+        }
+      }
+    }
+
+    // Mission 16: Aerial Recon: Over Ann Arbor (South Side Chain #5)
+    else if (m.def.id === 'aerial_recon_a2') {
+      const plane = player.inAircraft || player.aircraftMgr?.primaryPlane;
+      if (m.stage >= 1 && (!plane || plane.destroyed)) {
+        this.failMission('The Skyhawk crashed!');
+        return;
+      }
+
+      // Gently pulse active aerial ring
+      for (let i = 0; i < m.aerialRings.length; i++) {
+        const ring = m.aerialRings[i];
+        ring.mesh.visible = m.stage === 1 && i === m.ringIdx;
+        if (ring.mesh.visible) {
+          const pulse = 1 + Math.sin(t * 2.6) * 0.04;
+          ring.mesh.scale.set(pulse, pulse, pulse);
+        }
+      }
+
+      if (m.stage === 0) {
+        this.objectiveBeacon.visible = false;
+        const targetPlane = player.aircraftMgr?.primaryPlane;
+        if (targetPlane) {
+          m.targetPos = { x: targetPlane.x, z: targetPlane.z };
+        }
+        if (player.inAircraft) {
+          m.stage = 1;
+          m.progress = 0;
+          this.cb.onToast('Take off East on Runway 06 & fly through all 4 skyline rings!');
+        }
+      } else if (m.stage === 1) {
+        const curRing = m.aerialRings[m.ringIdx];
+        m.targetPos = { x: curRing.x, z: curRing.z };
+        m.progress = (m.ringIdx / m.aerialRings.length) * 80;
+        m.objective = `Fly through Ring ${m.ringIdx + 1}/${m.aerialRings.length}: ${curRing.label} (ALT ${Math.round(curRing.y * 3.28)} FT)`;
+        this.objectiveBeacon.visible = false;
+
+        if (player.inAircraft) {
+          const horiz = Math.hypot(player.inAircraft.x - curRing.x, player.inAircraft.z - curRing.z);
+          const vert = Math.abs(player.inAircraft.y - curRing.y);
+          const dist3d = Math.hypot(horiz, vert);
+          if (dist3d < 28 || (horiz < 24 && vert < 20)) {
+            curRing.cleared = true;
+            curRing.mesh.visible = false;
+            this.audio.playCash();
+            m.ringIdx++;
+            if (m.ringIdx >= m.aerialRings.length) {
+              m.stage = 2;
+              m.progress = 85;
+              this.cb.onToast('All skyline rings cleared! Return & land cleanly on ARB Runway 06/24!');
+            } else {
+              this.cb.onToast(`Ring ${m.ringIdx}/${m.aerialRings.length} cleared! Next: ${m.aerialRings[m.ringIdx].label}`);
+            }
+          }
+        } else {
+          m.objective = `Re-board the Skyhawk to reach ${curRing.label}!`;
+        }
+      } else if (m.stage === 2) {
+        m.targetPos = m.runwayTarget;
+        m.objective = 'Return to ARB Airport & land cleanly on Runway 06/24!';
+        this.objectiveBeacon.visible = true;
+        this.objectiveBeacon.position.set(m.runwayTarget.x, 0, m.runwayTarget.z);
+        if (player.inAircraft) {
+          const p = player.inAircraft;
+          const onRunway = !p.isAirborne && isOnArbAirfieldPavement(p.x, p.z) === 'runway';
+          if (onRunway && Math.abs(p.speed) < 12) {
+            const hpPct = Math.max(0, Math.min(100, Math.round((p.hp / p.maxHp) * 100)));
+            const bonus = hpPct >= 80 ? 1500 : 0;
+            const bonusLabel = bonus > 0 ? `+$${bonus.toLocaleString()} Smooth Landing Bonus` : '';
+            this.completeMission(player, bonus, bonusLabel);
+            return;
+          }
+        }
+      }
+    }
+
+    // Recompute GPS path along Ann Arbor roads every 0.35s (skip road routing during aerial recon)
+    if (m.def.id === 'aerial_recon_a2' && m.stage >= 1) {
+      this.gpsPath = [];
+    } else {
+      this.gpsTimer -= dt;
+      if (this.gpsTimer <= 0 && m.targetPos) {
+        this.gpsTimer = 0.35;
+        this.gpsPath = computeGpsPath(player.x, player.z, m.targetPos.x, m.targetPos.z);
+      }
     }
   }
 
