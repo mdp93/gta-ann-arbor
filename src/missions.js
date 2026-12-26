@@ -713,8 +713,9 @@ export class MissionManager {
       this.briefcaseMesh.position.y = 0.9 + Math.sin(t * 2.5) * 0.2;
     }
 
-    // Check entering a mission start beacon during Free Roam
+    // Check entering a mission start beacon during Free Roam (ground only, never mid-flight)
     if (!this.active) {
+      if (player.inAircraft || player.isParachuting || (player.y || 0) > 5.5) return;
       for (const b of this.startBeacons) {
         const dist = Math.hypot(player.x - b.def.startX, player.z - b.def.startZ);
         if (dist < 4.6 && (!player.inVehicle || Math.abs(player.inVehicle.speed) < 18)) {

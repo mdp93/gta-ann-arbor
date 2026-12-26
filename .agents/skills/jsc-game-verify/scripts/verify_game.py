@@ -86,6 +86,7 @@ MODULES = [
     'weather.js',
     'characterModel.js',
     'vehicles.js',
+    'aircraft.js',
     'player.js',
     'pedestrians.js',
     'police.js',
@@ -264,7 +265,7 @@ globalThis.THREE = {
   Matrix4: class { makeRotationY(){return this;} setPosition(){return this;} compose(){return this;} },
   Quaternion: class { setFromAxisAngle(){return this;} },
   FogExp2: class { constructor(c, d){ this.color = new ColorMock(c); this.density = d; } },
-  PerspectiveCamera: class extends Obj3D { constructor(){ super(); this.fov = 60; } updateProjectionMatrix(){} },
+  PerspectiveCamera: class extends Obj3D { constructor(){ super(); this.fov = 60; this.up = new Vec3(0, 1, 0); } updateProjectionMatrix(){} },
   HemisphereLight: LightMock,
   DirectionalLight: LightMock,
   PointLight: LightMock,
@@ -599,6 +600,113 @@ for (const [destName, tx, tz] of [['Briarwood Mall', -150, 710], ['ARB Airport',
   assert(gps.length >= 5, `Expected multi-node GPS route from Diag to ${destName}, got ${gps.length} pts`);
 }
 print('CHECK 8B PASSED: South Side bounds, clear I-94 corridor, obstacle-free 700m ARB Runway, Golf surfaces & GPS routing verified.');
+
+// --- CHECK 8C: ARB Flyable Propeller Plane (Spawn Clearance, Takeoff, Campus Flight, Banking, Ceiling/Airspace, Landing & Exit) ---
+const aircraftMgr = new E.AircraftManager(scene, world, vehicleMgr, audio, { onToast: showToast, onBanner: showBanner });
+player.aircraftMgr = aircraftMgr;
+const skyhawk = aircraftMgr.primaryPlane;
+assert(skyhawk && !skyhawk.destroyed && !skyhawk.isAirborne, 'Expected parked Wolverine Skyhawk 172 at ARB');
+assert(E.isOnArbAirfieldPavement(skyhawk.x, skyhawk.z) === 'runway', 'Expected Skyhawk spawned cleanly on ARB Runway 06 tarmac');
+assert(!E.isInHuronRiver(skyhawk.x, skyhawk.z), 'Skyhawk must not spawn in river');
+for (const c of world.colliders) {
+  const hit = (skyhawk.x + 6.0 > c.minX && skyhawk.x - 6.0 < c.maxX && skyhawk.z + 4.5 > c.minZ && skyhawk.z - 4.5 < c.maxZ);
+  assert(!hit, `Skyhawk spawn overlaps collider '${c.label}'`);
+}
+
+// Walk player up to plane and board via standard tryEnterOrExitVehicle() flow
+player.x = skyhawk.x - 2.0;
+player.z = skyhawk.z - 3.2;
+player.y = E.getSurfaceElevation(player.x, player.z);
+player.tryEnterOrExitVehicle(pedMgr, () => {});
+assert(player.inAircraft === skyhawk && skyhawk.isPlayerControlled && !player.mesh.visible, 'Expected player to board Skyhawk seamlessly');
+
+// Accelerate down Runway 06 with W, then pull back with S/Space above takeoff speed
+const takeoffRollIn = { forward: true, backward: false, left: false, right: false, sprint: false, jump: false, keyW: true, keyS: false, arrowUp: false, arrowDown: false };
+for (let step = 0; step < 85; step++) {
+  aircraftMgr.update(0.04, takeoffRollIn, player, 0.85);
+}
+assert(!skyhawk.isAirborne && skyhawk.speed >= 33.0, 'Expected Skyhawk to reach takeoff speed on Runway 06, got ' + skyhawk.speed);
+
+// Pull back to rotate and climb off Runway 06
+const rotateIn = { forward: false, backward: true, left: false, right: false, sprint: false, jump: false, keyW: false, keyS: true, arrowUp: false, arrowDown: false };
+for (let step = 0; step < 25; step++) {
+  aircraftMgr.update(0.04, rotateIn, player, 0.85);
+}
+assert(skyhawk.isAirborne && skyhawk.y > 2.5, 'Expected smooth liftoff via S pull-back, y=' + skyhawk.y);
+
+// Climb & bank left toward Central Campus & North Campus, then release turn to confirm auto-leveling!
+const climbBankLeft = { forward: true, backward: false, left: true, right: false, sprint: false, jump: true, keyW: true, keyS: false, arrowUp: false, arrowDown: false };
+const hBeforeBank = skyhawk.heading;
+for (let step = 0; step < 50; step++) {
+  aircraftMgr.update(0.04, climbBankLeft, player, 0.9);
+}
+assert(skyhawk.roll < -0.25 && skyhawk.heading > hBeforeBank + 0.35 && skyhawk.y > 28, 'Expected left bank + coordinated yaw climb');
+
+// Release turn & pitch inputs -> verify automatic wing & pitch leveling over Central Campus / North Campus
+skyhawk.x = 40; skyhawk.z = 55; skyhawk.y = 75; skyhawk.heading = Math.PI; // Flying north over The Diag toward Huron River & Lurie Tower
+const handsOffCruise = { forward: false, backward: false, left: false, right: false, sprint: false, jump: false, keyW: false, keyS: false, arrowUp: false, arrowDown: false };
+for (let step = 0; step < 160; step++) {
+  aircraftMgr.update(0.05, handsOffCruise, player, 0.5);
+}
+assert(Math.abs(skyhawk.roll) < 0.04 && skyhawk.z < -360 && !skyhawk.destroyed, 'Expected auto-leveled cruise from Central Campus to North Campus');
+
+// Verify police lose line of sight at high altitude (evade timer progresses when y > 40)
+player.wantedLevel = 2;
+const copTest = vehicleMgr.spawnVehicle('police', skyhawk.x + 12, skyhawk.z + 10, 0, { speed: 20 });
+copTest.aiChase = true;
+player.x = skyhawk.x; player.y = 72; player.z = skyhawk.z;
+const polStatHigh = policeMgr.update(0.5, player, () => {});
+assert(polStatHigh.flashingEvade === true, 'Expected ground AAPD to lose line of sight when flying high above city');
+policeMgr.clearWanted(player, true);
+
+// Verify soft altitude ceiling & airspace boundary turn-back warning
+skyhawk.y = 166; skyhawk.x = E.WORLD_BOUNDS.maxX + 10; skyhawk.z = 50; skyhawk.heading = Math.PI / 2;
+for (let step = 0; step < 30; step++) {
+  aircraftMgr.update(0.04, climbBankLeft, player, 0.2);
+}
+assert(skyhawk.y <= 174.1 && skyhawk.boundaryWarning === true, 'Expected soft altitude ceiling & boundary warning');
+
+// Line up on final approach to ARB Runway 06/24 and verify gentle touchdown returns cleanly to taxi mode
+skyhawk.x = -120; skyhawk.z = 1140; skyhawk.y = 9.5; skyhawk.heading = Math.PI / 2;
+skyhawk.roll = 0; skyhawk.pitch = -0.08; skyhawk.speed = 38; skyhawk.vy = -3.2; skyhawk.throttle = 0.28;
+const approachIn = { forward: false, backward: true, left: false, right: false, sprint: false, jump: false, keyW: false, keyS: true, arrowUp: false, arrowDown: false };
+for (let step = 0; step < 95 && skyhawk.isAirborne; step++) {
+  aircraftMgr.update(0.04, approachIn, player, 0.2);
+}
+assert(!skyhawk.isAirborne && !skyhawk.destroyed && E.isOnArbAirfieldPavement(skyhawk.x, skyhawk.z) === 'runway', 'Expected smooth runway landing -> taxi transition');
+
+// Brake to stop and exit aircraft back onto ARB tarmac
+for (let step = 0; step < 45 && skyhawk.speed > 1.0; step++) {
+  aircraftMgr.update(0.04, approachIn, player, 0.2);
+}
+player.tryEnterOrExitVehicle(pedMgr, () => {});
+assert(player.inAircraft === null && !skyhawk.isPlayerControlled && player.mesh.visible, 'Expected clean exit from Skyhawk on runway');
+
+// Verify mid-air parachute bailout & soft touchdown
+aircraftMgr.boardAircraft(skyhawk, player);
+skyhawk.isAirborne = true;
+skyhawk.y = 45;
+skyhawk.speed = 55;
+player.tryEnterOrExitVehicle(pedMgr, () => {});
+assert(player.inAircraft === null && player.isParachuting === true && player.parachuteMesh.visible, 'Expected steerable parachute deploy on mid-air exit');
+for (let step = 0; step < 180 && player.isParachuting; step++) {
+  player.update(0.05, handsOffCruise, 0, pedMgr, () => {});
+}
+assert(!player.isParachuting && player.health > 0 && player.y <= 0.5, 'Expected safe parachute landing with zero fall damage');
+
+// Verify crash handling & automatic zero-soft-lock ARB Runway respawn
+aircraftMgr.resetAircraftToAirport(skyhawk, true);
+aircraftMgr.boardAircraft(skyhawk, player);
+skyhawk.isAirborne = true;
+skyhawk.x = 60; skyhawk.z = 708; skyhawk.y = 10; // Inside Kensington Hotel collider
+aircraftMgr.update(0.04, takeoffRollIn, player, 0.2);
+assert(skyhawk.destroyed === true && player.inAircraft === null && player.health === 0, 'Expected building crash to eject/waste without soft-lock');
+for (let step = 0; step < 85; step++) {
+  aircraftMgr.update(0.05, handsOffCruise, player, 0.2);
+}
+assert(!skyhawk.destroyed && E.isOnArbAirfieldPavement(skyhawk.x, skyhawk.z) === 'runway', 'Expected crashed Skyhawk to auto-respawn on ARB Runway 06');
+player.health = 100;
+print('CHECK 8C PASSED: ARB Prop Plane spawn, takeoff, banked flight over Central/North Campus, ceiling/airspace, landing, parachute & crash respawn verified.');
 """
 
 DOM_MOCK = r"""
@@ -660,7 +768,6 @@ MAIN_TEST = f"""
 {DOM_MOCK}
 with (globalThis.__exports) {{
 {main_clean}
-}}
 __rafCb(1016);
 __domElements['start-btn'].click();
 if (!__domElements['title-screen'].classList.contains('hidden')) throw new Error('start-btn did not hide title-screen');
@@ -674,7 +781,29 @@ globalThis.window.dispatchKey('keydown', 'KeyM');
 globalThis.window.dispatchKey('keydown', 'KeyY');
 globalThis.window.dispatchKey('keydown', 'KeyG');
 __rafCb(1050);
-print('CHECK 9 PASSED: main.js launch, HUD transition, and M/Y/G controls verified.');
+
+// Verify boarding ARB plane via KeyE, flight HUD display, camera cycling & exiting via KeyF in main.js
+player.x = -245;
+player.z = 1136.5;
+player.y = getSurfaceElevation(player.x, player.z);
+globalThis.window.dispatchKey('keydown', 'KeyE');
+globalThis.window.dispatchKey('keyup', 'KeyE');
+if (!player.inAircraft) throw new Error('KeyE near ARB Skyhawk did not board aircraft');
+globalThis.window.dispatchKey('keydown', 'KeyW');
+__rafCb(1085);
+if (__domElements['flight-hud'].classList.contains('hidden')) throw new Error('flight-hud did not appear while piloting');
+globalThis.window.dispatchKey('keydown', 'KeyC');
+__rafCb(1120);
+globalThis.window.dispatchKey('keydown', 'KeyC');
+__rafCb(1140);
+globalThis.window.dispatchKey('keyup', 'KeyW');
+player.inAircraft.speed = 0;
+globalThis.window.dispatchKey('keydown', 'KeyF');
+if (player.inAircraft) throw new Error('KeyF did not exit parked aircraft');
+__rafCb(1170);
+}}
+
+print('CHECK 9 PASSED: main.js launch, HUD transition, M/Y/G controls, and ARB Aircraft E/F/HUD/Cam flow verified.');
 print('ALL JSC VERIFICATION CHECKS PASSED!');
 """
 

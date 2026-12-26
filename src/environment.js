@@ -183,9 +183,11 @@ export class AtmosphereController {
       depthWrite: false,
       fog: false,
     });
-    this.skyDome = new THREE.Mesh(new THREE.SphereGeometry(590, 28, 18), this.skyMat);
+    this.skyDome = new THREE.Mesh(new THREE.SphereGeometry(1250, 28, 18), this.skyMat);
     scene.add(this.skyDome);
 
+    this._baseFogDensity = LIGHTING_PRESETS[0].fogDensity;
+    this._baseHemiIntensity = LIGHTING_PRESETS[0].hemiIntensity;
     this.applyPreset(0);
   }
 
@@ -268,6 +270,8 @@ export class AtmosphereController {
       if (oldMap && oldMap.dispose) oldMap.dispose();
     }
 
+    this._baseFogDensity = s.fogDensity;
+    this._baseHemiIntensity = s.hemiIntensity;
     if (this.scene.fog) {
       this.scene.fog.color.setHex(s.fogColor);
       this.scene.fog.density = s.fogDensity;
@@ -294,7 +298,7 @@ export class AtmosphereController {
     this._applySampledState({ ...p, presetIdx: idx, nightFactor: this.nightFactor }, true);
   }
 
-  update(px, pz, dt = 0) {
+  update(px, pz, dt = 0, py = 0) {
     if (this.autoCycle && dt > 0) {
       this.dayPhase = (this.dayPhase + dt / this.cycleDuration) % 1;
       const sampled = this._sampleCycle(this.dayPhase);
@@ -307,7 +311,16 @@ export class AtmosphereController {
       this._applySampledState(sampled, refreshSky);
     }
 
-    this.skyDome.position.set(px, 0, pz);
+    // Thin horizon haze slightly at high flight altitude so the skyline, river & night lights stay crisp
+    const altFactor = Math.max(0, Math.min(1, (py - 16) / 115));
+    if (this.scene.fog && this._baseFogDensity) {
+      this.scene.fog.density = this._baseFogDensity * (1 - 0.42 * altFactor);
+    }
+    if (this._baseHemiIntensity !== undefined) {
+      this.hemiLight.intensity = this._baseHemiIntensity + altFactor * this.nightFactor * 0.22;
+    }
+
+    this.skyDome.position.set(px, py * 0.35, pz);
     const [ox, oy, oz] = this.sunPosOffset;
     this.sunLight.position.set(px + ox, oy, pz + oz);
     this.sunLight.target.position.set(px, 0, pz);

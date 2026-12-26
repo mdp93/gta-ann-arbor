@@ -677,7 +677,7 @@ export class PedestrianManager {
       pk.mesh.rotation.y += dt * 3;
       pk.mesh.position.y = pk.baseY + 0.5 + Math.sin(pk.age * 4) * 0.14;
 
-      if (Math.hypot(pk.x - player.x, pk.z - player.z) < 2.6) {
+      if (Math.abs((player.y || 0) - (pk.y || 0)) < 3.5 && Math.hypot(pk.x - player.x, pk.z - player.z) < 2.6) {
         if (pk.kind === 'cash') {
           player.cash += pk.value;
           this.audio.playCash();
@@ -754,7 +754,9 @@ export class PedestrianManager {
 
       const dxP = player.x - p.x;
       const dzP = player.z - p.z;
+      const dyP = (player.y || 0) - (p.y || 0);
       const distP = Math.hypot(dxP, dzP);
+      const dist3DP = Math.hypot(dxP, dyP, dzP);
 
       if (p.role === 'hacker') {
         speed = 0;
@@ -764,12 +766,14 @@ export class PedestrianManager {
         isArmed = true;
         p.heading = Math.atan2(dxP, dzP);
         speed = distP > 14 ? 7.4 : 1.5;
-        if (distP < 34) {
+        if (dist3DP < 34 && dyP < 20) {
           p.shootTimer -= dt;
           if (p.shootTimer <= 0) {
             p.shootTimer = p.role === 'cop' ? 0.95 : 0.85;
             this.audio.playShot(false);
-            if (player.inVehicle) {
+            if (player.inAircraft) {
+              player.inAircraft.hp = Math.max(15, player.inAircraft.hp - 5);
+            } else if (player.inVehicle) {
               player.inVehicle.hp = Math.max(8, player.inVehicle.hp - 6);
             } else if (Math.random() < 0.55) {
               player.takeDamage(7);

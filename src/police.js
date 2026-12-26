@@ -165,7 +165,8 @@ export class PoliceManager {
   }
 
   // Returns true if an AAPD cruiser or foot officer is close enough to directly witness a crime
-  hasPoliceWitness(x, z, radius = 42) {
+  hasPoliceWitness(x, z, radius = 42, y = 0) {
+    if (y > 24) return false;
     for (const v of this.vehicleMgr.vehicles) {
       if (v.isPolice && !v.destroyed && !v.isPlayerControlled) {
         if (Math.hypot(v.x - x, v.z - z) < radius) return true;
@@ -210,7 +211,7 @@ export class PoliceManager {
       this.copRamCooldown = 4.0;
     }
 
-    const witnessed = isAgainstPolice || this.hasPoliceWitness(player.x, player.z, 42);
+    const witnessed = isAgainstPolice || this.hasPoliceWitness(player.x, player.z, 42, player.y || 0);
     // Unwitnessed minor crimes generate much less immediate police heat (requires a spree before 911 dispatches AAPD!)
     const effectiveHeat = witnessed ? Math.max(heatAmount, 1.0) : heatAmount;
 
@@ -339,9 +340,9 @@ export class PoliceManager {
       this.deployRoadblock(player);
     }
 
-    // Check spike strip hits
+    // Check spike strip hits (ground vehicles only)
     let spikeActive = false;
-    if (player.inVehicle) {
+    if (player.inVehicle && !player.inAircraft) {
       const pv = player.inVehicle;
       if ((pv.puncturedTimer || 0) > 0) spikeActive = true;
       for (const st of this.spikeStrips) {
@@ -374,9 +375,10 @@ export class PoliceManager {
     );
 
     let closestCopDist = Infinity;
+    const altitudeLoss = (player.y || 0) * 2.35;
     for (const c of activeCops) {
       c.aiChase = true;
-      const d = Math.hypot(c.x - player.x, c.z - player.z);
+      const d = Math.hypot(c.x - player.x, c.z - player.z, altitudeLoss);
       if (d < closestCopDist) closestCopDist = d;
     }
 
@@ -424,7 +426,8 @@ export class PoliceManager {
       this.heli.rotor.rotation.y += dt * 26;
       const hx = player.x + Math.cos(this.heliAngle) * 18;
       const hz = player.z + Math.sin(this.heliAngle) * 18;
-      this.heli.group.position.set(hx, 36, hz);
+      const hy = Math.max(36, Math.min(168, (player.y || 0) + 12));
+      this.heli.group.position.set(hx, hy, hz);
       this.heli.group.rotation.y = -this.heliAngle;
       closestCopDist = Math.min(closestCopDist, 32);
     } else {
@@ -450,8 +453,9 @@ export class PoliceManager {
       this.evadeTimer = Math.max(0, this.evadeTimer - dt * 0.5);
     }
 
-    const playerSpeed = player.inVehicle ? Math.abs(player.inVehicle.speed) : 0;
-    if (closestCopDist < 7.2 && playerSpeed < 4.5) {
+    const activeRide = player.inAircraft || player.inVehicle;
+    const playerSpeed = activeRide ? Math.abs(activeRide.speed) : 0;
+    if (closestCopDist < 7.2 && playerSpeed < 4.5 && (player.y || 0) < 3.8) {
       this.bustedProgress += dt;
       if (this.bustedProgress > 2.8) {
         this.bustedProgress = 0;

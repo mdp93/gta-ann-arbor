@@ -956,6 +956,107 @@ kbd {
   background: #38bdf8;
 }
 
+/* Avionics Flight HUD */
+#flight-hud {
+  background: rgba(8, 15, 29, 0.88);
+  border: 1.5px solid rgba(56, 189, 248, 0.55);
+  border-radius: 10px;
+  padding: 10px 14px;
+  min-width: 240px;
+  text-align: right;
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.65);
+}
+
+.flight-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 5px;
+}
+
+#flight-name {
+  font-family: Impact, "Arial Black", sans-serif;
+  font-size: 14.5px;
+  letter-spacing: 1px;
+  color: #e2e8f0;
+}
+
+.flight-phase-badge {
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.8px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(56, 189, 248, 0.22);
+  border: 1px solid rgba(56, 189, 248, 0.65);
+  color: #7dd3fc;
+}
+
+.flight-phase-badge.rotate {
+  background: rgba(255, 203, 5, 0.25);
+  border-color: var(--maize);
+  color: var(--maize);
+}
+
+.flight-phase-badge.warn {
+  background: rgba(239, 68, 68, 0.28);
+  border-color: #ef4444;
+  color: #fca5a5;
+}
+
+.flight-warning {
+  margin: 4px 0 6px;
+  padding: 3px 7px;
+  border-radius: 4px;
+  background: rgba(220, 38, 38, 0.28);
+  border: 1px solid #ef4444;
+  color: #fecaca;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+  text-align: center;
+}
+
+.flight-telemetry-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  margin: 3px 0 7px;
+}
+
+.flight-metric {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.flight-metric-label {
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.9px;
+  color: #94a3b8;
+}
+
+.flight-metric-val {
+  font-family: Impact, "Arial Black", monospace;
+  font-size: 27px;
+  color: #ffffff;
+  line-height: 1.05;
+}
+
+#flight-thr-bar {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #38bdf8, var(--maize));
+}
+
+#flight-hp-bar {
+  height: 100%;
+  width: 100%;
+  background: #22c55e;
+}
+
 .veh-look-hint {
   margin-top: 7px;
   padding-top: 5px;

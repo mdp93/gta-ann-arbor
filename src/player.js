@@ -81,6 +81,38 @@ export function buildCharacterMesh(opts = {}) {
   return buildRealisticCharacter(opts);
 }
 
+function buildParachuteCanopyMesh() {
+  const g = new THREE.Group();
+  const navyMat = new THREE.MeshStandardMaterial({ color: 0x00274c, roughness: 0.55, side: THREE.DoubleSide });
+  const maizeMat = new THREE.MeshStandardMaterial({ color: 0xffcb05, roughness: 0.5, side: THREE.DoubleSide });
+  const cordMat = new THREE.MeshBasicMaterial({ color: 0xe2e8f0 });
+
+  // Segmented Maize & Blue ram-air parachute wing above player's shoulders
+  for (let cell = -2; cell <= 2; cell++) {
+    const seg = new THREE.Mesh(
+      new THREE.BoxGeometry(0.76, 0.22, 1.55),
+      Math.abs(cell) % 2 === 0 ? maizeMat : navyMat
+    );
+    const archY = 3.55 - cell * cell * 0.08;
+    seg.position.set(cell * 0.74, archY, 0);
+    seg.rotation.z = -cell * 0.11;
+    g.add(seg);
+  }
+
+  for (const sx of [-1.35, -0.55, 0.55, 1.35]) {
+    for (const sz of [-0.52, 0.52]) {
+      const riser = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 2.25, 5), cordMat);
+      riser.position.set(sx * 0.58, 2.38, sz * 0.55);
+      riser.rotation.z = -sx * 0.24;
+      riser.rotation.x = sz * 0.18;
+      g.add(riser);
+    }
+  }
+
+  g.visible = false;
+  return g;
+}
+
 export class PlayerController {
   constructor(scene, world, vehicleMgr, audio, onToast) {
     this.scene = scene;
@@ -124,6 +156,13 @@ export class PlayerController {
     this.unlockedOutfits = new Set(['varsity']);
 
     this.inVehicle = null;
+    this.inAircraft = null;
+    this.aircraftMgr = null;
+    this.isParachuting = false;
+    this.parachuteSpeed = 0;
+    this.parachuteMesh = buildParachuteCanopyMesh();
+    this.mesh.add(this.parachuteMesh);
+
     this.weaponIndex = 0;
     this.weapons = WEAPONS.map((w) => ({ ...w }));
     this.attackTimer = 0;
@@ -153,6 +192,9 @@ export class PlayerController {
     this.mesh.visible = wasVisible;
     this.mesh.position.set(this.x, this.y, this.z);
     this.mesh.rotation.y = this.heading;
+    if (this.parachuteMesh) {
+      this.mesh.add(this.parachuteMesh);
+    }
     this.scene.add(this.mesh);
     this.syncWeaponVisual();
   }
@@ -238,7 +280,32 @@ export class PlayerController {
     this.health = Math.max(0, this.health - amount);
   }
 
+  startParachute(heading = this.heading, forwardSpeed = 10) {
+    this.isParachuting = true;
+    this.heading = heading;
+    this.parachuteSpeed = Math.max(5, Math.min(18, forwardSpeed));
+    this.vy = 1.8;
+    if (this.parachuteMesh) {
+      this.parachuteMesh.visible = true;
+      this.parachuteMesh.rotation.set(0, 0, 0);
+    }
+  }
+
+  stopParachute() {
+    this.isParachuting = false;
+    this.parachuteSpeed = 0;
+    if (this.parachuteMesh) {
+      this.parachuteMesh.visible = false;
+      this.parachuteMesh.rotation.set(0, 0, 0);
+    }
+  }
+
   tryEnterOrExitVehicle(pedMgr, onCrime) {
+    if (this.inAircraft && this.aircraftMgr) {
+      this.aircraftMgr.exitOrBailoutAircraft(this);
+      return;
+    }
+
     if (this.inVehicle) {
       const v = this.inVehicle;
       v.isPlayerControlled = false;
@@ -258,7 +325,18 @@ export class PlayerController {
       return;
     }
 
+    const nearPlane = this.aircraftMgr
+      ? this.aircraftMgr.findNearestBoardableAircraft(this.x, this.z, 7.8)
+      : null;
     const target = this.vehicleMgr.findNearestJackableVehicle(this.x, this.z, 6.5);
+    if (nearPlane) {
+      const dPlane = Math.hypot(nearPlane.x - this.x, nearPlane.z - this.z);
+      const dCar = target ? Math.hypot(target.x - this.x, target.z - this.z) : Infinity;
+      if (dPlane <= dCar + 2.5) {
+        this.aircraftMgr.boardAircraft(nearPlane, this);
+        return;
+      }
+    }
     if (!target) return;
 
     if (target.hasDriver) {
@@ -444,6 +522,14 @@ export class PlayerController {
       }
     }
 
+    if (this.inAircraft) {
+      this.x = this.inAircraft.x;
+      this.y = this.inAircraft.y;
+      this.z = this.inAircraft.z;
+      this.heading = this.inAircraft.heading;
+      return;
+    }
+
     if (this.inVehicle) {
       if (this.inVehicle.destroyed) {
         this.takeDamage(28);
@@ -454,6 +540,45 @@ export class PlayerController {
       this.y = this.inVehicle.y;
       this.z = this.inVehicle.z;
       this.heading = this.inVehicle.heading;
+      return;
+    }
+
+    if (this.isParachuting) {
+      const turn = (input.left ? 1 : 0) - (input.right ? 1 : 0);
+      const flare = (input.forward ? 1 : 0) - (input.backward ? 1 : 0);
+      this.heading += turn * 1.45 * dt;
+      this.parachuteSpeed = Math.max(4.0, Math.min(18.5, this.parachuteSpeed + flare * 8.0 * dt));
+      this.vy = Math.max(input.backward ? -4.8 : -6.8, this.vy - 12.0 * dt);
+
+      this.x += Math.sin(this.heading) * this.parachuteSpeed * dt;
+      this.z += Math.cos(this.heading) * this.parachuteSpeed * dt;
+      this.y += this.vy * dt;
+
+      if (this.parachuteMesh) {
+        this.parachuteMesh.rotation.z = -turn * 0.24;
+      }
+
+      const paraGroundY = getSurfaceElevation(this.x, this.z);
+      if (this.y <= paraGroundY + 0.08) {
+        this.stopParachute();
+        if (isInHuronRiver(this.x, this.z)) {
+          this.z = this.z < RIVER_Z ? RIVER_Z - RIVER_HALF_WIDTH - 3.0 : RIVER_Z + RIVER_HALF_WIDTH + 3.0;
+        }
+        this.y = getSurfaceElevation(this.x, this.z);
+        this.vy = 0;
+        this.audio.playCurbThump(0.45);
+      }
+
+      animateCharacterRig(this.rig, {
+        walkCycle: this.idleClock * 2.0,
+        speed: 0,
+        isSprinting: false,
+        isArmed: false,
+        attackOverride: false,
+        idleTime: this.idleClock,
+      });
+      this.mesh.position.set(this.x, this.y, this.z);
+      this.mesh.rotation.y = this.heading;
       return;
     }
 

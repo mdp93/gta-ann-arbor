@@ -6,8 +6,8 @@ Concise architectural reference for future sessions. Built as a **zero-build nat
 
 ## 1. Folder & File Map
 
-### `src/` (28 modules)
-- `src/main.js` — App entry point, Three.js renderer/scene setup, main `animate()` loop, input/camera controller, shop/map modal UI, and HUD updates.
+### `src/` (29 modules)
+- `src/main.js` — App entry point, Three.js renderer/scene setup, main `animate()` loop, input/camera controller (including dynamic aerial chase & cockpit flight cameras), shop/map modal UI, and HUD updates.
 - `src/worldData.js` — Single source of truth for `WORLD_BOUNDS` (`X: -365..435`, `Z: -620..1180`), Huron River bounds, `HIGHWAY_CORRIDOR_BOUNDS` (`Z: 822..928`), UM Golf off-road surface zones, `NODES`, `ROADS`, `ADJACENCY`, districts, elevation lookup, and `computeGpsPath()`.
 - `src/worldBuilder.js` — Assembles terrain, Huron River Quay barriers, streetscape, landmarks, 10 Unique Stunt Jump ramps, destructible props, `colliders`, and `mapBuildings`.
 - `src/architecture3D.js` — Shared procedural 3D architectural materials (`ARCH_MATS`), masonry texture generator, and recessed-glass/cornice wing builder (`build3DArchitecturalWing`).
@@ -23,8 +23,9 @@ Concise architectural reference for future sessions. Built as a **zero-build nat
 - `src/environment.js` — Sky dome, procedural PBR `PMREMGenerator` environment map, and `AtmosphereController` (`Golden Hour`, `Clear Midday`, `Twilight Neon`).
 - `src/weather.js` — `WeatherController` cycling `clear`, `autumn`, `snow` (slick grip + AI snowplows), and `rain` (wet reflective roads + headlights).
 - `src/characterModel.js` — Procedural 3D articulated human rig builder (students, pedestrians, police, player outfits including winged football helmet).
-- `src/player.js` — `PlayerController`, `PLAYER_OUTFITS`, on-foot movement/jump/sprint, weapon inventory/firing, vehicle entry/exit, and river splash handling.
+- `src/player.js` — `PlayerController`, `PLAYER_OUTFITS`, on-foot movement/jump/sprint, weapon inventory/firing, vehicle/aircraft entry/exit, steerable parachute bailout, and river splash handling.
 - `src/vehicles.js` — `VEHICLE_TYPES`, `VehicleManager`, 3D vehicle builders, driving/drift/NOS/stunt physics, custom tuning, dynamic ambient traffic streamer, and AI traffic/police/rival steering.
+- `src/aircraft.js` — `ARB_PLANE_SPAWN`, `buildFlyablePropPlane3D`, and `AircraftManager` for the flyable Wolverine Skyhawk 172 (`N1817M`) single-engine propeller plane at Ann Arbor Municipal Airport (`ARB` Runway 06/24): articulated ailerons/rudder/elevators, spinning propeller + blur disc, twilight/night navigation & strobe lights, ground taxi & takeoff physics, auto-leveling banked flight, soft altitude ceiling & airspace turn-back system, stall/landing/crash recovery, and avionics telemetry.
 - `src/pedestrians.js` — `PedestrianManager` ambient crowd spawning, sidewalk wandering, fleeing, and rival NPC combat.
 - `src/police.js` — `PoliceManager` heat/wanted-level escalation, witness checks, pursuit cruiser spawning, evade timer, and bust detection.
 - `src/missions.js` — `MISSION_DEFS` and `MissionManager` (beacons, active mission state machine, GPS route updates, rewards, cleanup).
@@ -33,7 +34,7 @@ Concise architectural reference for future sessions. Built as a **zero-build nat
 - `src/minimap.js` — `MinimapRenderer` for the bottom-left radar and interactive `[M]` full-screen GPS map (zoom, pan, filters, hover inspector, collision-free screen-space labels).
 - `src/sideHustles.js` — Repeatable street side hustles (`[V]`) integrated with GPS routing, HUD objectives, and persistent saves.
 - `src/touchControls.js` — Mobile/tablet responsive virtual joystick and action buttons.
-- `src/audio.js` — Zero-dependency WebAudio `SoundEngine` (engine RPM, sirens, crashes, SFX, and 3 procedural synth radio stations).
+- `src/audio.js` — Zero-dependency WebAudio `SoundEngine` (engine RPM, procedural piston-propeller blade-chop drone, sirens, crashes, SFX, and procedural synth radio stations).
 - `src/photoTextures.js` — Active hybrid photo-facade PBR loader (`PHOTO_FACADE_SPECS`, `getPhotoFacadeMaterial`, `createPhotoFacadePanel`) mapping perspective-rectified, aspect-fitted Wikimedia Commons facade crops onto recessed 3D panels with synthesized glass/stone/brick roughness, bump, and twilight-emissive maps (with instant procedural fallbacks).
 
 ### `assets/buildings/` (41 files)

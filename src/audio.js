@@ -112,6 +112,13 @@ export class SoundEngine {
     this.engineOsc = null;
     this.engineGain = null;
 
+    this.propOsc1 = null;
+    this.propOsc2 = null;
+    this.propLfo = null;
+    this.propLfoGain = null;
+    this.propFilter = null;
+    this.propGain = null;
+
     this.sirenOsc = null;
     this.sirenGain = null;
     this.sirenPhase = 0;
@@ -153,6 +160,40 @@ export class SoundEngine {
     this.engineGain.connect(this.master);
     this.engineOsc.start();
 
+    // Continuous Aircraft Piston-Propeller Drone & Blade-Chop Synth
+    this.propOsc1 = this.ctx.createOscillator();
+    this.propOsc1.type = 'sawtooth';
+    this.propOsc1.frequency.value = 60;
+
+    this.propOsc2 = this.ctx.createOscillator();
+    this.propOsc2.type = 'triangle';
+    this.propOsc2.frequency.value = 119;
+
+    this.propFilter = this.ctx.createBiquadFilter();
+    this.propFilter.type = 'lowpass';
+    this.propFilter.frequency.value = 240;
+    this.propFilter.Q.value = 2.2;
+
+    this.propLfo = this.ctx.createOscillator();
+    this.propLfo.type = 'sine';
+    this.propLfo.frequency.value = 16;
+    this.propLfoGain = this.ctx.createGain();
+    this.propLfoGain.gain.value = 75;
+    this.propLfo.connect(this.propLfoGain);
+    this.propLfoGain.connect(this.propFilter.frequency);
+
+    this.propGain = this.ctx.createGain();
+    this.propGain.gain.value = 0;
+
+    this.propOsc1.connect(this.propFilter);
+    this.propOsc2.connect(this.propFilter);
+    this.propFilter.connect(this.propGain);
+    this.propGain.connect(this.master);
+
+    this.propOsc1.start();
+    this.propOsc2.start();
+    this.propLfo.start();
+
     // Police Wail Siren Synth
     this.sirenOsc = this.ctx.createOscillator();
     this.sirenOsc.type = 'triangle';
@@ -179,17 +220,39 @@ export class SoundEngine {
     return RADIO_STATIONS[this.stationIdx].name;
   }
 
-  update(dt, inVehicle, speedRatio = 0, pitchMult = 1.0) {
+  update(dt, inVehicle, speedRatio = 0, pitchMult = 1.0, aircraftState = null) {
     if (!this.ready) return;
-    this.inVehicle = inVehicle;
+    const inAircraft = Boolean(aircraftState && aircraftState.active);
+    this.inVehicle = inVehicle || inAircraft;
     const now = this.ctx.currentTime;
 
-    // Engine pitch & gain
-    const targetEngineGain = inVehicle ? 0.16 + speedRatio * 0.12 : 0;
-    this.engineGain.gain.setTargetAtTime(targetEngineGain, now, 0.06);
-    if (inVehicle) {
+    // Ground car engine pitch & gain (muted while piloting aircraft)
+    const targetCarGain = (inVehicle && !inAircraft) ? 0.16 + speedRatio * 0.12 : 0;
+    this.engineGain.gain.setTargetAtTime(targetCarGain, now, 0.06);
+    if (inVehicle && !inAircraft) {
       const freq = (46 + speedRatio * 105) * pitchMult;
       this.engineOsc.frequency.setTargetAtTime(freq, now, 0.05);
+    }
+
+    // Procedural Propeller Engine Drone (scales smoothly with throttle & airspeed)
+    if (this.propGain) {
+      if (inAircraft) {
+        const thr = Math.max(0, Math.min(1.1, aircraftState.throttle || 0));
+        const air = Math.max(0, Math.min(1.2, aircraftState.airspeedRatio || 0));
+        const targetPropGain = 0.13 + thr * 0.13 + air * 0.05;
+        const baseFreq = 56 + thr * 62 + air * 26;
+        const chopFreq = 13 + thr * 24 + air * 9;
+        const cutoff = 215 + thr * 360 + air * 130;
+
+        this.propGain.gain.setTargetAtTime(targetPropGain, now, 0.07);
+        this.propOsc1.frequency.setTargetAtTime(baseFreq, now, 0.06);
+        this.propOsc2.frequency.setTargetAtTime(baseFreq * 1.98, now, 0.06);
+        this.propLfo.frequency.setTargetAtTime(chopFreq, now, 0.06);
+        this.propLfoGain.gain.setTargetAtTime(55 + thr * 65, now, 0.07);
+        this.propFilter.frequency.setTargetAtTime(cutoff, now, 0.07);
+      } else {
+        this.propGain.gain.setTargetAtTime(0, now, 0.07);
+      }
     }
 
     // Police siren wail
@@ -200,9 +263,9 @@ export class SoundEngine {
       this.sirenOsc.frequency.setTargetAtTime(sFreq, now, 0.04);
     }
 
-    // Procedural Radio Sequencer while inside a vehicle!
+    // Procedural Radio Sequencer while inside a vehicle or aircraft cockpit!
     const station = RADIO_STATIONS[this.stationIdx];
-    if (inVehicle && !station.off) {
+    if (this.inVehicle && !station.off) {
       if (station.midiEvents) {
         const events = station.midiEvents;
         this.midiTime += dt;

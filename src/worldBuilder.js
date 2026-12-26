@@ -152,6 +152,7 @@ export function buildAnnArborWorld(scene) {
   const mapBuildings = [];
   const props = [];
   const ramps = [];
+  const trees = [];
   const animated = [];
 
   const worldGroup = new THREE.Group();
@@ -1339,6 +1340,7 @@ export function buildAnnArborWorld(scene) {
 
     g.position.set(tx, baseY, tz);
     worldGroup.add(g);
+    trees.push({ x: tx, z: tz, r: 2.1 * scale, h: baseY + 7.2 * scale });
   }
 
   const diagTrees = [
@@ -1477,6 +1479,7 @@ export function buildAnnArborWorld(scene) {
     mapBuildings,
     props,
     ramps,
+    trees,
     update(t, dt, nightFactor = 0.25) {
       for (const a of animated) a.update(t, dt, nightFactor);
       for (const p of props) {

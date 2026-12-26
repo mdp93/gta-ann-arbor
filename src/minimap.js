@@ -47,6 +47,28 @@ function isTier1Landmark(label = '') {
   return TIER1_LANDMARK_PATTERNS.some((pat) => label.includes(pat));
 }
 
+function drawAircraftIconShape(ctx, size = 7) {
+  ctx.beginPath();
+  // Nose -> starboard wing -> tail -> port wing
+  ctx.moveTo(0, -size);
+  ctx.lineTo(size * 0.22, -size * 0.28);
+  ctx.lineTo(size * 0.98, size * 0.12);
+  ctx.lineTo(size * 0.98, size * 0.34);
+  ctx.lineTo(size * 0.22, size * 0.10);
+  ctx.lineTo(size * 0.20, size * 0.68);
+  ctx.lineTo(size * 0.52, size * 0.92);
+  ctx.lineTo(size * 0.52, size * 1.05);
+  ctx.lineTo(0, size * 0.88);
+  ctx.lineTo(-size * 0.52, size * 1.05);
+  ctx.lineTo(-size * 0.52, size * 0.92);
+  ctx.lineTo(-size * 0.20, size * 0.68);
+  ctx.lineTo(-size * 0.22, size * 0.10);
+  ctx.lineTo(-size * 0.98, size * 0.34);
+  ctx.lineTo(-size * 0.98, size * 0.12);
+  ctx.lineTo(-size * 0.22, -size * 0.28);
+  ctx.closePath();
+}
+
 function drawRoundedRect(ctx, x, y, w, h, r) {
   const rad = Math.min(r, w / 2, h / 2);
   ctx.beginPath();
@@ -237,6 +259,22 @@ export class MinimapRenderer {
           wx: m.x,
           wz: m.z,
           missionId: m.missionId,
+        };
+      }
+    }
+
+    // 2B. Check Flyable Prop Plane at ARB Airport
+    for (const ac of state.aircraft || []) {
+      if (ac.destroyed || ac === state.playerAircraft) continue;
+      const acScr = this.worldToScreen(ac.x, ac.z);
+      if (Math.hypot(cssX - acScr.sx, cssY - acScr.sy) < 13) {
+        return {
+          badge: 'FLYABLE AIRCRAFT [F / E]',
+          color: '#38bdf8',
+          title: `${ac.name} (${ac.tailNumber || 'N1817M'})`,
+          detail: `${district} • Walk up & press [F] or [E] to pilot across Ann Arbor`,
+          wx: ac.x,
+          wz: ac.z,
         };
       }
     }
@@ -479,21 +517,47 @@ export class MinimapRenderer {
       }
     }
 
-    // Player Arrow
+    // Flyable Aircraft on Radar (when not currently piloted)
+    if (state.aircraft) {
+      for (const ac of state.aircraft) {
+        if (ac.destroyed || ac === state.playerAircraft) continue;
+        ctx.save();
+        ctx.translate(ac.x * scale, ac.z * scale);
+        ctx.rotate(-ac.heading + Math.PI);
+        ctx.fillStyle = '#38bdf8';
+        ctx.strokeStyle = '#00274c';
+        ctx.lineWidth = 1.6;
+        drawAircraftIconShape(ctx, 6.8);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // Player Arrow (or Aircraft Silhouette when flying!)
     ctx.save();
     ctx.translate(state.px * scale, state.pz * scale);
     ctx.rotate(-state.heading + Math.PI);
-    ctx.fillStyle = '#ffffff';
-    ctx.strokeStyle = '#00274c';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(0, -8);
-    ctx.lineTo(6, 7);
-    ctx.lineTo(0, 4);
-    ctx.lineTo(-6, 7);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+    if (state.playerAircraft) {
+      ctx.fillStyle = '#ffcb05';
+      ctx.strokeStyle = '#00274c';
+      ctx.lineWidth = 1.8;
+      drawAircraftIconShape(ctx, 8.2);
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = '#00274c';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, -8);
+      ctx.lineTo(6, 7);
+      ctx.lineTo(0, 4);
+      ctx.lineTo(-6, 7);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
     ctx.restore();
 
     ctx.restore();
@@ -708,6 +772,30 @@ export class MinimapRenderer {
       ctx.fillText('S', spScr.sx, spScr.sy + 0.5);
     }
 
+    // Draw Flyable Prop Aircraft Icon on Full Map (when unoccupied)
+    if (showPois && state.aircraft) {
+      for (const ac of state.aircraft) {
+        if (ac.destroyed || ac === state.playerAircraft) continue;
+        const acs = this.worldToScreen(ac.x, ac.z);
+        if (!isInsideViewport(acs.sx, acs.sy)) continue;
+        reserveCircle(acs.sx, acs.sy, 9);
+        ctx.save();
+        ctx.translate(acs.sx, acs.sy);
+        ctx.fillStyle = 'rgba(14, 165, 233, 0.25)';
+        ctx.beginPath();
+        ctx.arc(0, 0, 9.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.rotate(-ac.heading + Math.PI);
+        ctx.fillStyle = '#38bdf8';
+        ctx.strokeStyle = '#020617';
+        ctx.lineWidth = 1.6;
+        drawAircraftIconShape(ctx, 6.8);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
     // Draw Safehouses & Shops Badges
     for (const { vi, sx, sy } of venueScreens) {
       ctx.fillStyle = vi.color;
@@ -805,17 +893,26 @@ export class MinimapRenderer {
     ctx.fill();
 
     ctx.rotate(-state.heading + Math.PI);
-    ctx.fillStyle = '#ffffff';
-    ctx.strokeStyle = '#00274c';
-    ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    ctx.moveTo(0, -9);
-    ctx.lineTo(6.5, 7.5);
-    ctx.lineTo(0, 4.2);
-    ctx.lineTo(-6.5, 7.5);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+    if (state.playerAircraft) {
+      ctx.fillStyle = '#ffcb05';
+      ctx.strokeStyle = '#00274c';
+      ctx.lineWidth = 2.0;
+      drawAircraftIconShape(ctx, 9.2);
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = '#00274c';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(0, -9);
+      ctx.lineTo(6.5, 7.5);
+      ctx.lineTo(0, 4.2);
+      ctx.lineTo(-6.5, 7.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
     ctx.restore();
 
     // --- 2C. PRIORITY-ORDERED NON-OVERLAPPING TEXT PILLS ---

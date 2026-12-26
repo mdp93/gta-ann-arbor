@@ -5,6 +5,7 @@ import { buildPbrEnvironment, AtmosphereController } from './environment.js';
 import { WeatherController } from './weather.js';
 import { MinimapRenderer } from './minimap.js';
 import { VehicleManager } from './vehicles.js';
+import { AircraftManager, getAircraftGroundElevation } from './aircraft.js';
 import { PlayerController, PLAYER_OUTFITS } from './player.js';
 import { PedestrianManager } from './pedestrians.js';
 import { PoliceManager } from './police.js';
@@ -74,6 +75,15 @@ const vehicleNameEl = document.getElementById('vehicle-name');
 const speedValEl = document.getElementById('speed-value');
 const vehHpBar = document.getElementById('veh-hp-bar');
 const vehNosBar = document.getElementById('veh-nos-bar');
+const flightHud = document.getElementById('flight-hud');
+const flightNameEl = document.getElementById('flight-name');
+const flightPhaseEl = document.getElementById('flight-phase');
+const flightWarningEl = document.getElementById('flight-warning');
+const flightSpeedEl = document.getElementById('flight-speed');
+const flightAltEl = document.getElementById('flight-alt');
+const flightThrBar = document.getElementById('flight-thr-bar');
+const flightHpBar = document.getElementById('flight-hp-bar');
+const flightHintEl = document.getElementById('flight-hint');
 const toastFeed = document.getElementById('toast-feed');
 
 // Sync subtle version badge with ?v= query parameter on main.js script tag
@@ -151,7 +161,7 @@ if (envTexture) {
   scene.environment = envTexture;
 }
 
-const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.35, 680);
+const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.35, 1380);
 
 const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x4b5544, 0.95);
 scene.add(hemiLight);
@@ -185,7 +195,13 @@ const minimap = new MinimapRenderer(radarCanvas, fullMapCanvas, world.mapBuildin
 const vehicleMgr = new VehicleManager(scene, world, audio, showToast);
 vehicleMgr.spawnInitialVehicles();
 
+const aircraftMgr = new AircraftManager(scene, world, vehicleMgr, audio, {
+  onToast: showToast,
+  onBanner: showBanner,
+});
+
 const player = new PlayerController(scene, world, vehicleMgr, audio, showToast);
+player.aircraftMgr = aircraftMgr;
 const pedMgr = new PedestrianManager(scene, world, audio, showToast);
 pedMgr.spawnAmbientCrowd();
 
@@ -230,6 +246,11 @@ const input = {
   lookLeft: false,
   lookRight: false,
   lookBack: false,
+  keyW: false,
+  keyS: false,
+  arrowUp: false,
+  arrowDown: false,
+  pitchDown: false,
 };
 
 const CAMERA_MODES = ['DYNAMIC CHASE CAM', 'LOW ACTION CAM', 'HOOD DRIVER CAM'];
@@ -715,12 +736,25 @@ window.addEventListener('keydown', (e) => {
 
   switch (e.code) {
     case 'KeyW':
+      input.forward = true;
+      input.keyW = true;
+      break;
     case 'ArrowUp':
       input.forward = true;
+      input.arrowUp = true;
       break;
     case 'KeyS':
+      input.backward = true;
+      input.keyS = true;
+      break;
     case 'ArrowDown':
       input.backward = true;
+      input.arrowDown = true;
+      break;
+    case 'ControlLeft':
+    case 'ControlRight':
+    case 'KeyZ':
+      input.pitchDown = true;
       break;
     case 'KeyA':
     case 'ArrowLeft':
@@ -747,14 +781,14 @@ window.addEventListener('keydown', (e) => {
         input.lookRight = false;
         input.lookBack = false;
         player.tryEnterOrExitVehicle(pedMgr, onCrime);
-        if (player.inVehicle) {
+        if (player.inVehicle || player.inAircraft) {
           flashTopPill(`📻 ${audio.currentStationName}`);
         }
       }
       break;
     case 'KeyQ':
       if (gameStarted && !mapOpen) {
-        if (player.inVehicle) {
+        if (player.inVehicle || player.inAircraft) {
           input.lookLeft = true;
         } else {
           player.cycleWeapon(-1);
@@ -763,15 +797,26 @@ window.addEventListener('keydown', (e) => {
       break;
     case 'KeyE':
       if (gameStarted && !mapOpen) {
-        if (player.inVehicle) {
+        if (player.inVehicle || player.inAircraft) {
           input.lookRight = true;
+        } else if (
+          respawnLockTimer <= 0 &&
+          aircraftMgr.findNearestBoardableAircraft(player.x, player.z, 7.8)
+        ) {
+          input.lookLeft = false;
+          input.lookRight = false;
+          input.lookBack = false;
+          player.tryEnterOrExitVehicle(pedMgr, onCrime);
+          if (player.inAircraft) {
+            flashTopPill(`✈ ${player.inAircraft.name}`);
+          }
         } else {
           player.cycleWeapon(1);
         }
       }
       break;
     case 'KeyB':
-      if (gameStarted && !mapOpen && player.inVehicle) {
+      if (gameStarted && !mapOpen && (player.inVehicle || player.inAircraft)) {
         input.lookBack = true;
       }
       break;
@@ -787,7 +832,7 @@ window.addEventListener('keydown', (e) => {
       }
       break;
     case 'KeyR':
-      if (gameStarted && player.inVehicle) {
+      if (gameStarted && (player.inVehicle || player.inAircraft)) {
         const name = audio.cycleRadioStation();
         flashTopPill(`📻 ${name}`);
       }
@@ -846,12 +891,25 @@ window.addEventListener('keydown', (e) => {
 window.addEventListener('keyup', (e) => {
   switch (e.code) {
     case 'KeyW':
+      input.keyW = false;
+      input.forward = Boolean(input.arrowUp);
+      break;
     case 'ArrowUp':
-      input.forward = false;
+      input.arrowUp = false;
+      input.forward = Boolean(input.keyW);
       break;
     case 'KeyS':
+      input.keyS = false;
+      input.backward = Boolean(input.arrowDown);
+      break;
     case 'ArrowDown':
-      input.backward = false;
+      input.arrowDown = false;
+      input.backward = Boolean(input.keyS);
+      break;
+    case 'ControlLeft':
+    case 'ControlRight':
+    case 'KeyZ':
+      input.pitchDown = false;
       break;
     case 'KeyA':
     case 'ArrowLeft':
@@ -885,6 +943,7 @@ window.addEventListener('keyup', (e) => {
 
 window.addEventListener('blur', () => {
   input.forward = input.backward = input.left = input.right = false;
+  input.keyW = input.keyS = input.arrowUp = input.arrowDown = input.pitchDown = false;
   input.sprint = input.jump = input.attack = false;
   input.lookLeft = input.lookRight = input.lookBack = false;
 });
@@ -899,7 +958,7 @@ const touchControls = new TouchControls({
       if (gameStarted && !mapOpen) tryOpenNearbyVenue();
     },
     onRadio: () => {
-      if (gameStarted && !mapOpen && !shopOpen && player.inVehicle) {
+      if (gameStarted && !mapOpen && !shopOpen && (player.inVehicle || player.inAircraft)) {
         const name = audio.cycleRadioStation();
         flashTopPill(`📻 ${name}`);
       }
@@ -913,7 +972,7 @@ const touchControls = new TouchControls({
       }
     },
     onCycleWeapon: () => {
-      if (gameStarted && !mapOpen && !shopOpen && !player.inVehicle) {
+      if (gameStarted && !mapOpen && !shopOpen && !player.inVehicle && !player.inAircraft) {
         player.cycleWeapon(1);
       }
     },
@@ -923,7 +982,7 @@ const touchControls = new TouchControls({
         input.lookRight = false;
         input.lookBack = false;
         player.tryEnterOrExitVehicle(pedMgr, onCrime);
-        if (player.inVehicle) {
+        if (player.inVehicle || player.inAircraft) {
           flashTopPill(`📻 ${audio.currentStationName}`);
         }
       }
@@ -934,7 +993,7 @@ const touchControls = new TouchControls({
 renderer.domElement.addEventListener('mousedown', (e) => {
   if (!gameStarted || mapOpen) return;
   if (e.button === 0) {
-    if (!player.inVehicle && document.pointerLockElement !== renderer.domElement) {
+    if (!player.inVehicle && !player.inAircraft && document.pointerLockElement !== renderer.domElement) {
       renderer.domElement.requestPointerLock?.();
     }
     input.attack = true;
@@ -950,7 +1009,7 @@ window.addEventListener('mousemove', (e) => {
   if (document.pointerLockElement === renderer.domElement || e.buttons === 2) {
     cameraYaw -= e.movementX * 0.0032;
     cameraPitch = Math.max(0.14, Math.min(0.75, cameraPitch + e.movementY * 0.0022));
-    if (player.inVehicle) {
+    if (player.inVehicle || player.inAircraft) {
       mouseOrbitHoldTimer = 1.35;
     }
   }
@@ -1001,6 +1060,14 @@ function triggerRespawn(mode) {
     sideHustleMgr.cancel(mode === 'busted' ? 'Busted — Hustle Cancelled!' : 'Wasted — Hustle Cancelled!');
   }
 
+  if (player.inAircraft) {
+    player.inAircraft.isPlayerControlled = false;
+    player.inAircraft = null;
+    player.mesh.visible = true;
+  }
+  if (player.isParachuting) {
+    player.stopParachute();
+  }
   if (player.inVehicle) {
     player.inVehicle.isPlayerControlled = false;
     player.inVehicle = null;
@@ -1039,6 +1106,111 @@ const camCurrentPos = new THREE.Vector3(player.x - 12, 8, player.z - 12);
 const camCurrentLook = new THREE.Vector3(player.x, 2, player.z);
 
 function updateCamera(dt) {
+  if (camera.up) {
+    camera.up.set(0, 1, 0);
+  }
+
+  // Dynamic Aerial Chase & Cockpit Camera when Piloting the ARB Propeller Plane!
+  if (player.inAircraft) {
+    const p = player.inAircraft;
+    if (mouseOrbitHoldTimer > 0) {
+      mouseOrbitHoldTimer = Math.max(0, mouseOrbitHoldTimer - dt);
+    }
+
+    const rearOffset = input.lookBack ? Math.PI : 0;
+    let lookDelta = rearOffset - vehLookOffset;
+    while (lookDelta > Math.PI) lookDelta -= Math.PI * 2;
+    while (lookDelta < -Math.PI) lookDelta += Math.PI * 2;
+    vehLookOffset += lookDelta * Math.min(1, 14 * dt);
+    if (Math.abs(rearOffset) < 0.001 && Math.abs(vehLookOffset) < 0.004) vehLookOffset = 0;
+
+    if (cameraModeIdx === 2) {
+      // COCKPIT / NOSE COWLING FLIGHT CAM — looking out over the spinning propeller across Ann Arbor!
+      const fx = Math.sin(p.heading);
+      const fz = Math.cos(p.heading);
+      const viewYaw = p.heading + vehLookOffset;
+      const vx = Math.sin(viewYaw);
+      const vz = Math.cos(viewYaw);
+
+      cameraYaw = p.heading;
+      camCurrentPos.set(p.x + fx * 1.15, p.y + 1.88, p.z + fz * 1.15);
+      camCurrentLook.set(
+        camCurrentPos.x + vx * 55,
+        camCurrentPos.y + Math.sin(p.pitch) * 48 * Math.cos(vehLookOffset) - 0.3,
+        camCurrentPos.z + vz * 55
+      );
+      if (camera.up && p.isAirborne) {
+        const r = p.roll * 0.72 * Math.cos(vehLookOffset);
+        camera.up.set(Math.sin(r), Math.cos(r), 0).normalize();
+      }
+      const targetFov = 65 + Math.min(11, (Math.abs(p.speed) / 90) * 11);
+      camera.fov += (targetFov - camera.fov) * Math.min(1, 7 * dt);
+      camera.updateProjectionMatrix();
+      camera.position.copy(camCurrentPos);
+      camera.lookAt(camCurrentLook);
+      atmosphere.update(player.x, player.z, dt, player.y);
+      vehicleMgr.headlightsForced = atmosphere.nightFactor >= 0.45 || weather.mode === 'rain';
+      return;
+    }
+
+    // DYNAMIC AERIAL CHASE CAMERA (pulls back smoothly in flight to frame skyline, Huron River & Big House below!)
+    const isClose = cameraModeIdx === 1;
+    const groundY = getAircraftGroundElevation(p.x, p.z);
+    const altAGL = Math.max(0, p.y - groundY);
+    const flightBlend = p.isAirborne ? Math.min(1, 0.35 + altAGL / 32) : 0;
+    const speedRatio = Math.min(1.15, Math.abs(p.speed) / 86);
+
+    const baseDist = isClose ? 13.5 : 16.8;
+    const flightDist = isClose ? 17.5 : 23.8 + speedRatio * 3.4;
+    const targetDist = baseDist + (flightDist - baseDist) * flightBlend;
+
+    const baseHeight = isClose ? 4.2 : 5.5;
+    const flightHeight = (isClose ? 5.2 : 7.4) - p.pitch * 8.2 + Math.min(3.2, altAGL * 0.022);
+    const targetHeight = baseHeight + (flightHeight - baseHeight) * flightBlend;
+
+    if (mouseOrbitHoldTimer <= 0) {
+      let diff = p.heading - cameraYaw;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      cameraYaw += diff * Math.min(1, (p.isAirborne ? 4.2 : 5.2) * dt);
+    }
+
+    const effectiveYaw = cameraYaw + vehLookOffset;
+    const desiredX = p.x - Math.sin(effectiveYaw) * targetDist;
+    const desiredY = Math.max(groundY + 1.35, p.y + targetHeight);
+    const desiredZ = p.z - Math.cos(effectiveYaw) * targetDist;
+
+    const lerpRate = Math.min(1, (Math.abs(vehLookOffset) > 0.05 ? 18 : 9.5) * dt);
+    camCurrentPos.x += (desiredX - camCurrentPos.x) * lerpRate;
+    camCurrentPos.y += (desiredY - camCurrentPos.y) * lerpRate;
+    camCurrentPos.z += (desiredZ - camCurrentPos.z) * lerpRate;
+
+    const ahead = p.isAirborne ? 11.5 : 6.8;
+    const lookX = p.x + Math.sin(effectiveYaw) * ahead;
+    const lookZ = p.z + Math.cos(effectiveYaw) * ahead;
+    const lookY = p.y + 1.65 + p.pitch * 7.5 * Math.cos(vehLookOffset) - Math.min(2.4, altAGL * 0.018);
+
+    const lookRate = Math.min(1, 13 * dt);
+    camCurrentLook.x += (lookX - camCurrentLook.x) * lookRate;
+    camCurrentLook.y += (lookY - camCurrentLook.y) * lookRate;
+    camCurrentLook.z += (lookZ - camCurrentLook.z) * lookRate;
+
+    if (camera.up && p.isAirborne) {
+      const bankTilt = -p.roll * 0.24 * Math.cos(vehLookOffset);
+      camera.up.set(Math.sin(bankTilt), Math.cos(bankTilt), 0).normalize();
+    }
+
+    const targetFov = (isClose ? 63 : 60) + flightBlend * 4 + speedRatio * 6;
+    camera.fov += (targetFov - camera.fov) * Math.min(1, 5.5 * dt);
+    camera.updateProjectionMatrix();
+
+    camera.position.copy(camCurrentPos);
+    camera.lookAt(camCurrentLook);
+    atmosphere.update(player.x, player.z, dt, player.y);
+    vehicleMgr.headlightsForced = atmosphere.nightFactor >= 0.45 || weather.mode === 'rain';
+    return;
+  }
+
   // GTA Slow-Motion Cinematic Stunt Jump Camera!
   if (activeStuntCam && player.inVehicle && player.inVehicle.y > 0.08) {
     const v = player.inVehicle;
@@ -1175,7 +1347,7 @@ function updateCamera(dt) {
   camera.position.copy(camCurrentPos);
   camera.lookAt(camCurrentLook);
 
-  atmosphere.update(player.x, player.z, dt);
+  atmosphere.update(player.x, player.z, dt, player.y);
   vehicleMgr.headlightsForced = atmosphere.nightFactor >= 0.45 || weather.mode === 'rain';
 }
 
@@ -1193,6 +1365,8 @@ function collectMapState() {
     heading: player.heading,
     vehicles: vehicleMgr.vehicles,
     playerVehicle: player.inVehicle,
+    aircraft: aircraftMgr.aircraft,
+    playerAircraft: player.inAircraft,
     markers,
     primaryTarget,
     gpsPath,
@@ -1214,7 +1388,7 @@ function updateHud(dt, policeStatus) {
   const w = player.currentWeapon;
   weaponNameEl.textContent = w.name;
   weaponAmmoEl.innerHTML = w.infinite ? '&infin;' : String(w.ammo);
-  crosshair.classList.toggle('hidden', Boolean(player.inVehicle) || w.id === 'fists' || w.id === 'stick');
+  crosshair.classList.toggle('hidden', Boolean(player.inVehicle || player.inAircraft || player.isParachuting) || w.id === 'fists' || w.id === 'stick');
 
   campaignTracker.textContent = `MISSIONS: ${missionMgr.completed.size} / ${MISSION_DEFS.length}`;
   packagesTracker.textContent = `PACKAGES: ${collectiblesMgr.collectedPackages.size} / ${collectiblesMgr.totalPackages}`;
@@ -1233,7 +1407,7 @@ function updateHud(dt, policeStatus) {
     }
   });
 
-  const nearVenue = shopsMgr.getNearbyVenue(player);
+  const nearVenue = !player.inAircraft ? shopsMgr.getNearbyVenue(player) : null;
   if (nearVenue) {
     const verb = nearVenue.kind === 'garage'
       ? 'customize ride at'
@@ -1242,9 +1416,16 @@ function updateHud(dt, policeStatus) {
         : 'shop at';
     actionPrompt.innerHTML = `Press <kbd>G</kbd> to ${verb} <strong>${nearVenue.name}</strong>`;
     actionPrompt.classList.remove('hidden');
-  } else if (!player.inVehicle) {
+  } else if (!player.inVehicle && !player.inAircraft && !player.isParachuting) {
+    const nearPlane = aircraftMgr.findNearestBoardableAircraft(player.x, player.z, 7.8);
     const nearVeh = vehicleMgr.findNearestJackableVehicle(player.x, player.z, 6.5);
-    if (nearVeh) {
+    if (
+      nearPlane &&
+      (!nearVeh || Math.hypot(nearPlane.x - player.x, nearPlane.z - player.z) <= Math.hypot(nearVeh.x - player.x, nearVeh.z - player.z) + 2.5)
+    ) {
+      actionPrompt.innerHTML = `Press <kbd>F</kbd> or <kbd>E</kbd> to board <strong>${nearPlane.name}</strong>`;
+      actionPrompt.classList.remove('hidden');
+    } else if (nearVeh) {
       const verb = nearVeh.hasDriver ? 'carjack' : 'drive';
       actionPrompt.innerHTML = `Press <kbd>F</kbd> to ${verb} <strong>${nearVeh.spec.name}</strong>`;
       actionPrompt.classList.remove('hidden');
@@ -1268,7 +1449,40 @@ function updateHud(dt, policeStatus) {
     }
   }
 
-  if (player.inVehicle) {
+  if (player.inAircraft) {
+    vehicleHud.classList.add('hidden');
+    flightHud.classList.remove('hidden');
+    const tel = aircraftMgr.getTelemetry(player.inAircraft);
+    if (tel) {
+      flightNameEl.textContent = tel.name;
+      flightPhaseEl.textContent = tel.phaseLabel;
+      flightPhaseEl.className = 'flight-phase-badge'
+        + (tel.readyToRotate ? ' rotate' : '')
+        + (tel.warningText ? ' warn' : '');
+
+      if (tel.warningText) {
+        flightWarningEl.textContent = `⚠ ${tel.warningText}`;
+        flightWarningEl.classList.remove('hidden');
+      } else {
+        flightWarningEl.classList.add('hidden');
+      }
+
+      flightSpeedEl.textContent = String(tel.knots);
+      flightAltEl.textContent = String(tel.altitudeFt);
+      flightThrBar.style.width = `${tel.throttlePct}%`;
+      flightHpBar.style.width = `${tel.hpPct}%`;
+      flightHpBar.style.background = tel.hpPct > 50 ? '#22c55e' : tel.hpPct > 25 ? '#eab308' : '#ef4444';
+
+      if (tel.readyToRotate) {
+        flightHintEl.innerHTML = 'PULL UP: <kbd>S</kbd> / <kbd>↓</kbd> / <kbd>Space</kbd> TO TAKEOFF!';
+      } else if (!tel.isAirborne) {
+        flightHintEl.innerHTML = '<kbd>W/↑</kbd> THROTTLE &bull; <kbd>A/D</kbd> TAXI &bull; <kbd>F</kbd> EXIT';
+      } else {
+        flightHintEl.innerHTML = '<kbd>W/S</kbd> THR &bull; <kbd>Space/↓</kbd> CLIMB &bull; <kbd>↑/Z</kbd> DIVE &bull; <kbd>A/D</kbd> BANK &bull; <kbd>F</kbd> EJECT';
+      }
+    }
+  } else if (player.inVehicle) {
+    flightHud.classList.add('hidden');
     const v = player.inVehicle;
     vehicleHud.classList.remove('hidden');
     vehicleNameEl.textContent = v.spec.name;
@@ -1280,6 +1494,7 @@ function updateHud(dt, policeStatus) {
     vehNosBar.style.width = `${v.nos}%`;
   } else {
     vehicleHud.classList.add('hidden');
+    flightHud.classList.add('hidden');
   }
 
   if (missionMgr.active) {
@@ -1417,6 +1632,7 @@ function animate(now) {
     player.cash = playerState.cash;
   }
 
+  aircraftMgr.update(simDt, input, player, atmosphere.nightFactor);
   player.update(simDt, input, cameraYaw, pedMgr, onCrime);
   pedMgr.update(simDt, player, vehicleMgr.vehicles, onCrime);
 
@@ -1442,11 +1658,19 @@ function animate(now) {
   updateHud(dt, policeStatus);
   touchControls.sync({
     visible: gameStarted && !mapOpen && !shopOpen,
-    inVehicle: Boolean(player.inVehicle),
+    inVehicle: Boolean(player.inVehicle || player.inAircraft),
     hasActiveTask: Boolean(missionMgr.active || sideHustleMgr.active),
   });
 
-  if (player.inVehicle) {
+  if (player.inAircraft) {
+    const p = player.inAircraft;
+    const airRatio = Math.min(1.2, Math.abs(p.speed) / 86);
+    audio.update(dt, false, 0, 1, {
+      active: true,
+      throttle: p.throttle,
+      airspeedRatio: airRatio,
+    });
+  } else if (player.inVehicle) {
     const v = player.inVehicle;
     const ratio = Math.min(1.2, Math.abs(v.speed) / v.spec.maxSpeed);
     audio.update(dt, true, ratio, v.spec.enginePitch || 1);

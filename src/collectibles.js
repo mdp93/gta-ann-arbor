@@ -275,7 +275,7 @@ export class CollectiblesManager {
       wn.spin.position.y = 1.02 + Math.sin(this.clock * 3.4 + wn.phase) * 0.14;
 
       // Collectible on foot (classic GTA pickup behavior!)
-      if (!player.inVehicle && Math.hypot(player.x - wn.x, player.z - wn.z) < 2.5) {
+      if (!player.inVehicle && !player.inAircraft && (player.y || 0) < 4.5 && Math.hypot(player.x - wn.x, player.z - wn.z) < 2.5) {
         const res = player.grantWeapon(wn.weaponId);
         if (res) {
           wn.root.visible = false;
@@ -300,7 +300,7 @@ export class CollectiblesManager {
       pk.spin.rotation.y = -this.clock * 2.6 + pk.phase;
       pk.spin.position.y = 0.94 + Math.sin(this.clock * 4.0 + pk.phase) * 0.15;
 
-      if (!player.inVehicle && Math.hypot(player.x - pk.x, player.z - pk.z) < 2.5) {
+      if (!player.inVehicle && !player.inAircraft && (player.y || 0) < 4.5 && Math.hypot(player.x - pk.x, player.z - pk.z) < 2.5) {
         pk.collected = true;
         this.collectedPackages.add(pk.id);
         this.group.remove(pk.root);
