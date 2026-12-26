@@ -88,6 +88,7 @@ import {
   buildBillsBeerGarden3D,
   buildAadlAndBlakeTransit3D,
   buildDowntownUrbanPaving3D,
+  buildDowntownMixedUseTower3D,
 } from './downtownAndAmtrak3D.js';
 import {
   buildUmGolfCourseGrounds3D,
@@ -710,16 +711,119 @@ export function buildAnnArborWorld(scene) {
     label: 'AADL Library & Blake Transit', minimapColor: '#0284c7', brickPlaza: true,
   });
 
-  add3DBuilding({
-    x: -140, z: 102, w: 22, d: 44, h: 16.5,
-    wallMat: collegiateBrickMat,
-    label: 'Fifth Ave Press Lofts',
-    signText: 'FIFTH AVE PRESS LOFTS',
-    signFace: 'east',
-    hasStorefront: true,
-    awningColor: 0x7f1d1d,
-    minimapColor: '#78716c',
-  });
+  // Modern Mixed-Use Downtown Towers Flanking Historic Main Street (preserving all historic Main St storefronts!)
+  // 1. One Fifth Avenue Tower (East flank on Fifth/Division behind Shinola & The Ark — exact preserved 22x44 footprint!)
+  placeLandmark3D(
+    buildDowntownMixedUseTower3D(makeLabelTexture, animated, {
+      w: 22,
+      d: 44,
+      podiumH: 10.6,
+      mainShaftH: 34.4,
+      mainStories: 10,
+      setbackH: 7.0,
+      setbackStories: 2,
+      podiumMat: ARCH_MATS.limestone,
+      shaftPrimaryMat: ARCH_MATS.charcoalMetal,
+      shaftSecondaryMat: ARCH_MATS.limestoneLight,
+      mullionMat: ARCH_MATS.steelMullion,
+      glassMat: ARCH_MATS.blueCurtainGlass,
+      canopyFaces: ['east', 'north', 'south'],
+      lobbyFace: 'east',
+      balconyStyle: 'corner_recessed',
+      signTitle: 'ONE FIFTH AVENUE',
+      signSub: 'FIFTH AVE SKYLINE RESIDENCES & OFFICES',
+      signBg: '#0f172a',
+      signFg: '#fde047',
+      signFace: 'east',
+      seed: 19,
+    }),
+    {
+      x: -140,
+      z: 102,
+      w: 22,
+      d: 44,
+      h: 56.0,
+      label: 'One Fifth Ave Tower',
+      minimapColor: '#0284c7',
+      brickPlaza: true,
+    }
+  );
+
+  // 2. Ashley Terrace Tower (North-West flank at 111 N Ashley & W Huron behind North Main Row!)
+  placeLandmark3D(
+    buildDowntownMixedUseTower3D(makeLabelTexture, animated, {
+      w: 14,
+      d: 42,
+      podiumH: 8.8,
+      mainShaftH: 31.2,
+      mainStories: 9,
+      setbackH: 6.4,
+      setbackStories: 2,
+      podiumMat: collegiateBrickMat,
+      shaftPrimaryMat: ARCH_MATS.zincPanel,
+      shaftSecondaryMat: ARCH_MATS.precastWhite,
+      mullionMat: ARCH_MATS.steelMullion,
+      glassMat: ARCH_MATS.emeraldCurtainGlass,
+      canopyFaces: ['west', 'south'],
+      lobbyFace: 'west',
+      balconyStyle: 'mixed',
+      signTitle: 'ASHLEY TERRACE • 111 N ASHLEY',
+      signSub: 'DOWNTOWN SKYLINE CONDOMINIUMS & RETAIL',
+      signBg: '#0f172a',
+      signFg: '#38bdf8',
+      signFace: 'west',
+      seed: 31,
+    }),
+    {
+      x: -279.2,
+      z: -168,
+      w: 14,
+      d: 42,
+      h: 50.5,
+      label: 'Ashley Terrace Tower',
+      minimapColor: '#0ea5e9',
+      plazaPad: 0.4,
+      brickPlaza: true,
+    }
+  );
+
+  // 3. South Ashley Commons Tower (South-West flank on S Ashley & W William behind Main St South-West Row!)
+  placeLandmark3D(
+    buildDowntownMixedUseTower3D(makeLabelTexture, animated, {
+      w: 14,
+      d: 44,
+      podiumH: 8.4,
+      mainShaftH: 28.0,
+      mainStories: 8,
+      setbackH: 6.2,
+      setbackStories: 2,
+      podiumMat: historicBrownBrickMat,
+      shaftPrimaryMat: ARCH_MATS.charcoalMetal,
+      shaftSecondaryMat: ARCH_MATS.limestone,
+      mullionMat: ARCH_MATS.champagneMetal,
+      glassMat: ARCH_MATS.darkGlass,
+      canopyFaces: ['west', 'north'],
+      lobbyFace: 'west',
+      balconyStyle: 'corner_recessed',
+      signTitle: '305 SOUTH ASHLEY TOWER',
+      signSub: 'WEST MAIN & ASHLEY MIXED-USE LOFTS',
+      signBg: '#1e293b',
+      signFg: '#fcd34d',
+      signFace: 'west',
+      seed: 47,
+    }),
+    {
+      x: -279.2,
+      z: 102,
+      w: 14,
+      d: 44,
+      h: 46.8,
+      label: 'South Ashley Tower',
+      minimapColor: '#38bdf8',
+      plazaPad: 0.4,
+      brickPlaza: true,
+    }
+  );
 
   add3DBuilding({
     x: -138, z: 192, w: 20, d: 46, h: 15.5,

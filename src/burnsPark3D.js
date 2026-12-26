@@ -4,6 +4,9 @@ import {
   ARCH_MATS,
   createPitchedRoofMesh,
   build3DArchitecturalWing,
+  buildHighRisePodium3D,
+  buildHighRiseTowerShaft3D,
+  buildHighRiseRooftopCrown3D,
 } from './architecture3D.js';
 import { SIDEWALK_HEIGHT } from './worldData.js';
 
@@ -16,41 +19,76 @@ const SOUTH_U_PLUM_BRICK = getMasonryMaterial('#4c2638', '#2c1320', { style: 'br
 const PAVILION_FIELDSTONE = getMasonryMaterial('#7d7265', '#4c443b', { style: 'limestone', repeatX: 3, repeatY: 2 });
 
 // Curated Burns Park residential siding & masonry palettes (reused across all homes for crisp FPS)
+// Indices 0..7 are painted clapboard palettes; 8..9 are heritage dark/red brick masonry palettes
 const HOUSE_WALL_PALETTE = [
-  getMasonryMaterial('#6d846c', '#4f644e', { style: 'clapboard', repeatX: 2, repeatY: 2 }), // Ann Arbor Craftsman Sage
-  getMasonryMaterial('#e2d4ad', '#bfb087', { style: 'clapboard', repeatX: 2, repeatY: 2 }), // Warm Buttercream Clapboard
-  getMasonryMaterial('#5e7389', '#425568', { style: 'clapboard', repeatX: 2, repeatY: 2 }), // Historic Slate Blue
-  getMasonryMaterial('#863a2c', '#572219', { style: 'brick',     repeatX: 2, repeatY: 2 }), // Burns Park Colonial Red Brick
-  getMasonryMaterial('#d6ccb9', '#b5aa95', { style: 'clapboard', repeatX: 2, repeatY: 2 }), // Cream Bungalow Siding
-  getMasonryMaterial('#8f6848', '#66482f', { style: 'clapboard', repeatX: 2, repeatY: 2 }), // Cedar Shingle Brown
-  getMasonryMaterial('#7c848c', '#59616a', { style: 'clapboard', repeatX: 2, repeatY: 2 }), // Pewter Colonial Gray
-  getMasonryMaterial('#9d553b', '#6d3623', { style: 'brick',     repeatX: 2, repeatY: 2 }), // Warm Autumn Brick
+  getMasonryMaterial('#638264', '#466147', { style: 'clapboard', repeatX: 2, repeatY: 2 }), // 0: Ann Arbor Sage Green
+  getMasonryMaterial('#52718f', '#38516b', { style: 'clapboard', repeatX: 2, repeatY: 2 }), // 1: Historic Dusty Slate Blue
+  getMasonryMaterial('#d4a63e', '#9e7820', { style: 'clapboard', repeatX: 2, repeatY: 2 }), // 2: Heritage Mustard Yellow
+  getMasonryMaterial('#b45339', '#803622', { style: 'clapboard', repeatX: 2, repeatY: 2 }), // 3: Warm Terracotta Clapboard
+  getMasonryMaterial('#722938', '#4b1723', { style: 'clapboard', repeatX: 2, repeatY: 2 }), // 4: Victorian Burgundy / Plum
+  getMasonryMaterial('#66717e', '#47505b', { style: 'clapboard', repeatX: 2, repeatY: 2 }), // 5: Pewter Slate Gray
+  getMasonryMaterial('#e6ddc4', '#bfb498', { style: 'clapboard', repeatX: 2, repeatY: 2 }), // 6: Warm Cream / Buttercream
+  getMasonryMaterial('#38666d', '#23444a', { style: 'clapboard', repeatX: 2, repeatY: 2 }), // 7: Queen Anne Peacock Teal
+  getMasonryMaterial('#542921', '#331611', { style: 'brick',     repeatX: 2, repeatY: 2 }), // 8: Dark Heritage Brick
+  getMasonryMaterial('#883728', '#571f15', { style: 'brick',     repeatX: 2, repeatY: 2 }), // 9: Classic Burns Park Red Brick
 ];
 
 const HOUSE_ROOF_PALETTE = [
-  new THREE.MeshStandardMaterial({ color: 0x262e3a, roughness: 0.72 }), // Charcoal Shingle
-  new THREE.MeshStandardMaterial({ color: 0x45352d, roughness: 0.76 }), // Weathered Cedar Shingle
-  new THREE.MeshStandardMaterial({ color: 0x293b34, roughness: 0.74 }), // Historic Forest Slate
-  new THREE.MeshStandardMaterial({ color: 0x52312a, roughness: 0.72 }), // Deep Barn-Red Shingle
+  getMasonryMaterial('#262e3a', '#161b23', { style: 'shingle', repeatX: 3, repeatY: 3 }), // Charcoal Slate Shingle
+  getMasonryMaterial('#4e3a2e', '#30221a', { style: 'shingle', repeatX: 3, repeatY: 3 }), // Weathered Cedar Shingle
+  getMasonryMaterial('#273e34', '#16261f', { style: 'shingle', repeatX: 3, repeatY: 3 }), // Historic Forest Green Shingle
+  getMasonryMaterial('#58302a', '#361b17', { style: 'shingle', repeatX: 3, repeatY: 3 }), // Russet Burgundy Shingle
+  getMasonryMaterial('#464c54', '#2a2e34', { style: 'shingle', repeatX: 3, repeatY: 3 }), // Driftwood Gray Shingle
+];
+
+const HOUSE_TRIM_PALETTE = [
+  new THREE.MeshStandardMaterial({ color: 0xf7f5ef, roughness: 0.58 }), // Crisp Heritage White Trim
+  new THREE.MeshStandardMaterial({ color: 0xede2c8, roughness: 0.62 }), // Warm Cream Trim
+  new THREE.MeshStandardMaterial({ color: 0xd9cdb4, roughness: 0.64 }), // Soft Sand / Limestone Trim
 ];
 
 const SHUTTER_PALETTE = [
-  new THREE.MeshStandardMaterial({ color: 0x163a2d, roughness: 0.65 }), // Forest Green
-  new THREE.MeshStandardMaterial({ color: 0x162542, roughness: 0.65 }), // Michigan Navy
-  new THREE.MeshStandardMaterial({ color: 0x5c1d22, roughness: 0.65 }), // Deep Burgundy
-  new THREE.MeshStandardMaterial({ color: 0x1f242c, roughness: 0.65 }), // Matte Black
+  new THREE.MeshStandardMaterial({ color: 0x163a2d, roughness: 0.62 }), // Forest Green
+  new THREE.MeshStandardMaterial({ color: 0x162542, roughness: 0.62 }), // Michigan Navy
+  new THREE.MeshStandardMaterial({ color: 0x5c1d22, roughness: 0.62 }), // Deep Burgundy
+  new THREE.MeshStandardMaterial({ color: 0x1c2128, roughness: 0.62 }), // Matte Wrought Black
+  new THREE.MeshStandardMaterial({ color: 0x3b2a1e, roughness: 0.64 }), // Espresso Walnut
 ];
 
-const TUDOR_STUCCO_MAT = new THREE.MeshStandardMaterial({ color: 0xebe3d0, roughness: 0.84 });
-const TUDOR_TIMBER_MAT = new THREE.MeshStandardMaterial({ color: 0x3a2417, roughness: 0.78 });
-const TRIM_WHITE_MAT = new THREE.MeshStandardMaterial({ color: 0xf4f1ea, roughness: 0.62 });
+const TUDOR_STUCCO_MAT = new THREE.MeshStandardMaterial({ color: 0xefe7d4, roughness: 0.86 });
+const TUDOR_TIMBER_MAT = new THREE.MeshStandardMaterial({ color: 0x362014, roughness: 0.78 });
+const TRIM_WHITE_MAT = HOUSE_TRIM_PALETTE[0];
 const PORCH_WOOD_MAT = new THREE.MeshStandardMaterial({ color: 0x6b4b32, roughness: 0.76 });
-const FOUNDATION_MAT = new THREE.MeshStandardMaterial({ color: 0x6c6e75, roughness: 0.9 });
+const FOUNDATION_MAT = new THREE.MeshStandardMaterial({ color: 0x686b73, roughness: 0.92 });
 const DRIVEWAY_MAT = new THREE.MeshStandardMaterial({ color: 0xb0b3ba, roughness: 0.9 });
+const BRICK_WALK_MAT = getMasonryMaterial('#8d4131', '#5a2419', { style: 'brick', repeatX: 2, repeatY: 6 });
 const HEDGE_MAT = new THREE.MeshStandardMaterial({ color: 0x245629, roughness: 0.88 });
+const SHRUB_FLOWER_MAT = new THREE.MeshStandardMaterial({ color: 0x356938, roughness: 0.86 });
 const FENCE_CEDAR_MAT = new THREE.MeshStandardMaterial({ color: 0x8b6743, roughness: 0.82 });
 const PICKET_WHITE_MAT = new THREE.MeshStandardMaterial({ color: 0xe9e6dd, roughness: 0.72 });
-const GARAGE_DOOR_MAT = new THREE.MeshStandardMaterial({ color: 0xe6e4dc, roughness: 0.64 });
+const GARAGE_DOOR_MAT = new THREE.MeshStandardMaterial({ color: 0xebe8df, roughness: 0.62 });
+
+// Shared twilight/night dynamic glowing materials across Burns Park homes (updated in 1 callback!)
+const HOUSE_PORCH_LIGHT_MAT = new THREE.MeshStandardMaterial({
+  color: 0xfff3be,
+  emissive: 0xf59e0b,
+  emissiveIntensity: 0.55,
+  roughness: 0.18,
+});
+const HOUSE_WARM_WIN_MAT = new THREE.MeshStandardMaterial({
+  color: 0xffe2a8,
+  emissive: 0xf59e0b,
+  emissiveIntensity: 0.32,
+  roughness: 0.15,
+  metalness: 0.38,
+});
+const HOUSE_DIM_WIN_MAT = new THREE.MeshStandardMaterial({
+  color: 0x1d344b,
+  emissive: 0xd97706,
+  emissiveIntensity: 0.08,
+  roughness: 0.12,
+  metalness: 0.62,
+});
 
 const TRUNK_MAT = new THREE.MeshStandardMaterial({ color: 0x4e3523, roughness: 0.94 });
 const CANOPY_MATS = [
@@ -890,6 +928,190 @@ export function buildSouthUStudentBlock3D(makeSign, animatedList, {
   return g;
 }
 
+// Shared twilight/night glowing materials for South U contemporary student residential high-rises
+const SOUTH_U_TOWER_LIT_MAT = new THREE.MeshStandardMaterial({
+  color: 0xffe4ad,
+  emissive: 0xf59e0b,
+  emissiveIntensity: 0.34,
+  roughness: 0.14,
+  metalness: 0.42,
+});
+const SOUTH_U_SKYDECK_GLOW_MAT = new THREE.MeshStandardMaterial({
+  color: 0xfff0c2,
+  emissive: 0xfbbf24,
+  emissiveIntensity: 0.58,
+  roughness: 0.18,
+  metalness: 0.25,
+});
+
+// F2. CONTEMPORARY SOUTH U STUDENT RESIDENTIAL HIGH-RISES (Landmark / Hub / The Nine / Zaragon / Six11-style!)
+export function buildSouthUStudentHighRise3D(animatedList, {
+  w = 36,
+  d = 22,
+  podiumH = 8.2,
+  mainShaftH = 28.0,
+  mainStories = 8,
+  setbackH = 8.4,
+  setbackStories = 2,
+  setbackOffsetX = 0,
+  brickMat = SOUTH_U_RED_BRICK,
+  metalMat = ARCH_MATS.charcoalMetal,
+  glassMat = ARCH_MATS.blueCurtainGlass,
+  canopyFaces = ['south', 'north'],
+  lobbyFace = 'south',
+  balconyStyle = 'projecting',
+  signTitle = 'THE LANDMARK • SOUTH U',
+  signSub = 'RETAIL GALLERIA • STUDENT RESIDENCES • SKY LOUNGE',
+  signBg = '#0f172a',
+  signNeon = '#ffcb05',
+  signAccent = '#38bdf8',
+  signFaces = ['south'],
+  bladeTitle = 'LANDMARK',
+  bladeCorner = [-1, 1], // [sideX, sideZ]
+  seed = 13,
+} = {}) {
+  const g = new THREE.Group();
+
+  // 1. Ground-Floor + Mezzanine Glass Retail & Student Cafe Podium with Dark-Metal Canopies
+  const podium = buildHighRisePodium3D({
+    w,
+    d,
+    h: podiumH,
+    podiumMat: brickMat,
+    accentMat: metalMat,
+    trimMat: ARCH_MATS.limestoneLight,
+    lobbyGlassMat: SOUTH_U_TOWER_LIT_MAT,
+    retailGlassMat: glassMat,
+    canopyFaces,
+    lobbyFace,
+    soffitGlowMat: SOUTH_U_SKYDECK_GLOW_MAT,
+  });
+  g.add(podium);
+
+  // 2. Main Student Tower Shaft mixing Warm Brick, Charcoal/Zinc Metal Panels, Recessed Glass & Stacked Balconies
+  const shaftW = w - 2.8;
+  const shaftD = d - 2.6;
+  const mainShaft = buildHighRiseTowerShaft3D({
+    w: shaftW,
+    d: shaftD,
+    baseY: podiumH + 0.3,
+    shaftH: mainShaftH,
+    stories: mainStories,
+    primaryMat: metalMat,
+    secondaryMat: brickMat,
+    mullionMat: ARCH_MATS.steelMullion,
+    glassMat,
+    litWindowMat: SOUTH_U_TOWER_LIT_MAT,
+    balconyDeckMat: ARCH_MATS.precastWhite,
+    balconyGlassMat: ARCH_MATS.balconyGlass,
+    balconyStyle,
+    seed,
+  });
+  g.add(mainShaft);
+
+  // 3. Stepped Upper Penthouse Setback + Terrace Guardrail
+  const upperBaseY = podiumH + 0.3 + mainShaftH;
+  const setbackTerrace = new THREE.Mesh(
+    new THREE.BoxGeometry(shaftW + 0.65, 0.42, shaftD + 0.65),
+    ARCH_MATS.limestoneLight
+  );
+  setbackTerrace.position.y = upperBaseY + 0.1;
+  setbackTerrace.castShadow = true;
+  g.add(setbackTerrace);
+
+  const upperW = shaftW * 0.72;
+  const upperD = shaftD * 0.76;
+  const upperShaft = buildHighRiseTowerShaft3D({
+    w: upperW,
+    d: upperD,
+    baseY: upperBaseY + 0.3,
+    shaftH: setbackH,
+    stories: setbackStories,
+    primaryMat: metalMat,
+    secondaryMat: ARCH_MATS.champagneMetal,
+    mullionMat: ARCH_MATS.champagneMetal,
+    glassMat,
+    litWindowMat: SOUTH_U_TOWER_LIT_MAT,
+    balconyDeckMat: ARCH_MATS.precastWhite,
+    balconyGlassMat: ARCH_MATS.balconyGlass,
+    balconyStyle: 'corner_recessed',
+    seed: seed + 19,
+  });
+  upperShaft.position.x = setbackOffsetX;
+  g.add(upperShaft);
+
+  // 4. Rooftop Amenity Sky-Terrace, Glowing Pergola, Fire-Lounge & Mechanical Penthouse
+  const crownBaseY = upperBaseY + 0.3 + setbackH;
+  const crown = buildHighRiseRooftopCrown3D({
+    w: upperW,
+    d: upperD,
+    baseY: crownBaseY,
+    penthouseH: 3.9,
+    wallMat: metalMat,
+    trimMat: ARCH_MATS.limestoneLight,
+    glowMat: SOUTH_U_SKYDECK_GLOW_MAT,
+    hasSkyTerrace: true,
+  });
+  crown.position.x = setbackOffsetX;
+  g.add(crown);
+
+  // 5. Illuminated Retail Podium Marquee Signage & Vertical Neon Corner Blade Sign
+  const signMat = makeNeonSignMaterial(signTitle, {
+    subText: signSub,
+    bg: signBg,
+    neonHex: signNeon,
+    accentHex: signAccent,
+    borderHex: signNeon,
+  });
+  for (const face of signFaces) {
+    const isEW = face === 'east' || face === 'west';
+    const fSign = (face === 'east' || face === 'south') ? 1 : -1;
+    const span = isEW ? d : w;
+    addSignBox(g, signMat, {
+      x: isEW ? fSign * (w / 2 + 0.34) : 0,
+      y: 5.55,
+      z: isEW ? 0 : fSign * (d / 2 + 0.34),
+      rotY: face === 'south' ? 0 : face === 'north' ? Math.PI : face === 'east' ? Math.PI / 2 : -Math.PI / 2,
+      w: Math.min(span * 0.74, 19.5),
+      h: 2.0,
+    });
+  }
+
+  let bladeMat = null;
+  if (bladeTitle) {
+    bladeMat = makeNeonSignMaterial(bladeTitle, {
+      bg: signBg,
+      neonHex: signNeon,
+      accentHex: signAccent,
+      borderHex: signAccent,
+      vertical: true,
+    });
+    const [bxSign, bzSign] = bladeCorner;
+    addBladeSign(g, bladeMat, {
+      x: bxSign * (w / 2 + 0.78),
+      y: 11.2,
+      z: bzSign * (d / 2 - 1.2),
+      rotY: bxSign > 0 ? Math.PI / 2 : -Math.PI / 2,
+      w: 1.4,
+      h: 6.2,
+    });
+  }
+
+  if (animatedList) {
+    animatedList.push({
+      update(t, _dt, nightFactor = 0.25) {
+        const pulse = 0.94 + Math.sin(t * 2.2 + seed) * 0.06;
+        signMat.emissiveIntensity = (0.56 + nightFactor * 0.78) * pulse;
+        if (bladeMat) bladeMat.emissiveIntensity = (0.62 + nightFactor * 0.85) * pulse;
+        SOUTH_U_TOWER_LIT_MAT.emissiveIntensity = 0.22 + nightFactor * 0.82;
+        SOUTH_U_SKYDECK_GLOW_MAT.emissiveIntensity = 0.42 + nightFactor * 1.15;
+      },
+    });
+  }
+
+  return g;
+}
+
 // G. SOUTH U PEDESTRIAN BRICK STRIP, BIKE RACKS & VINTAGE GLOBE STREETLAMPS
 export function buildSouthUStreetscapeDetails3D(worldGroup, animatedList, props) {
   const g = new THREE.Group();
@@ -1433,15 +1655,69 @@ export function buildBurnsParkCenterpiece3D({
 }
 
 // ============================================================================
-// 3. VARIED PROCEDURAL ANN ARBOR RESIDENTIAL HOUSES (BURNS PARK NEIGHBORHOOD)
+// 3. AUTHENTIC COLORFUL ANN ARBOR RESIDENTIAL HOMES (BURNS PARK NEIGHBORHOOD)
+//    5 Distinct Archetypes:
+//    - 'victorian'  : Painted Victorian / Queen Anne (turret, wrap-around porch, bay window, ornate trim)
+//    - 'craftsman'  : Craftsman Bungalow (low overhanging eaves, tapered stone piers, wide dormer, cozy steps)
+//    - 'tudor'      : Tudor Revival (steep cross-gables, cream stucco + half-timbering, arched door, stone chimney)
+//    - 'foursquare' : Classic Ann Arbor Foursquare (hipped roof, central dormer, symmetrical shutters & porch)
+//    - 'colonial'   : Classic Ann Arbor Colonial (symmetrical 5-bay shutters, pedimented columned stoop, brick/clapboard)
 // ============================================================================
 
+function addFramedResidentialWindow(parent, {
+  x, y, z, rotY = 0, w = 1.24, h = 1.52,
+  glassMat = HOUSE_WARM_WIN_MAT,
+  trimMat = TRIM_WHITE_MAT,
+  shutterMat = null,
+  tallCrown = false,
+}) {
+  const wg = new THREE.Group();
+  wg.position.set(x, y, z);
+  if (rotY) wg.rotation.y = rotY;
+
+  const casing = new THREE.Mesh(new THREE.BoxGeometry(w + 0.2, h + 0.18, 0.12), trimMat);
+  const pane = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.16), glassMat);
+  const sashBar = new THREE.Mesh(new THREE.BoxGeometry(w + 0.04, 0.07, 0.19), trimMat);
+  sashBar.position.y = 0.08;
+  const sill = new THREE.Mesh(new THREE.BoxGeometry(w + 0.34, 0.13, 0.24), trimMat);
+  sill.position.set(0, -h / 2 - 0.06, 0.05);
+  wg.add(casing, pane, sashBar, sill);
+
+  if (tallCrown) {
+    const header = new THREE.Mesh(new THREE.BoxGeometry(w + 0.4, 0.2, 0.24), trimMat);
+    header.position.set(0, h / 2 + 0.11, 0.05);
+    wg.add(header);
+  }
+
+  if (shutterMat) {
+    const sw = Math.min(0.38, w * 0.3);
+    for (const sx of [-1, 1]) {
+      const shut = new THREE.Mesh(new THREE.BoxGeometry(sw, h + 0.04, 0.1), shutterMat);
+      shut.position.set(sx * (w / 2 + sw / 2 + 0.05), 0, 0.04);
+      wg.add(shut);
+    }
+  }
+
+  parent.add(wg);
+}
+
+function addPorchLanternFixture(parent, x, y, z) {
+  const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.26, 0.22), ARCH_MATS.darkIron);
+  bracket.position.set(x, y + 0.05, z - 0.08);
+  const cap = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.14, 6), ARCH_MATS.darkIron);
+  cap.position.set(x, y + 0.16, z);
+  const globe = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.1, 0.24, 6), HOUSE_PORCH_LIGHT_MAT);
+  globe.position.set(x, y, z);
+  parent.add(bracket, cap, globe);
+}
+
 export function buildAnnArborHouse3D({
-  style = 'craftsman', // 'craftsman' | 'tudor' | 'colonial' | 'foursquare'
+  style = 'craftsman', // 'victorian' | 'craftsman' | 'tudor' | 'foursquare' | 'colonial'
   w = 11.4,
   d = 9.4,
   wallIdx = 0,
   roofIdx = 0,
+  trimIdx = 0,
   shutterIdx = 0,
   garageSide = 1,      // +1 or -1 local X side for driveway & detached garage
   hasGarage = true,
@@ -1449,188 +1725,638 @@ export function buildAnnArborHouse3D({
   drivewayLen = 18.0,
 } = {}) {
   const g = new THREE.Group();
-  const wallMat = HOUSE_WALL_PALETTE[Math.abs(wallIdx) % HOUSE_WALL_PALETTE.length];
+
+  // Painted Victorians & Craftsman Bungalows favor rich painted clapboard palettes; Colonials & Tudors mix dark/red brick & clapboard!
+  const clapboardCount = 8;
+  const resolvedWallIdx = (style === 'victorian' || style === 'craftsman')
+    ? (Math.abs(wallIdx) % clapboardCount)
+    : (Math.abs(wallIdx) % HOUSE_WALL_PALETTE.length);
+  const wallMat = HOUSE_WALL_PALETTE[resolvedWallIdx];
+  const secondaryWallMat = HOUSE_WALL_PALETTE[(resolvedWallIdx + 3) % clapboardCount];
+  const brickBaseMat = HOUSE_WALL_PALETTE[8 + (Math.abs(wallIdx) % 2)]; // Dark or Red Heritage Brick
   const roofMat = HOUSE_ROOF_PALETTE[Math.abs(roofIdx) % HOUSE_ROOF_PALETTE.length];
+  const trimMat = HOUSE_TRIM_PALETTE[Math.abs(trimIdx) % HOUSE_TRIM_PALETTE.length];
   const shutterMat = SHUTTER_PALETTE[Math.abs(shutterIdx) % SHUTTER_PALETTE.length];
 
-  const isTwoStory = style === 'colonial' || style === 'foursquare' || style === 'tudor';
-  const bodyH = style === 'craftsman' ? 4.3 : style === 'foursquare' ? 6.4 : 6.1;
-  const plinthH = 0.72;
+  const plinthH = 0.74;
+  const bodyH = style === 'craftsman'
+    ? 4.25
+    : style === 'victorian'
+      ? 6.55
+      : style === 'foursquare'
+        ? 6.35
+        : 6.15;
+  const eaveY = plinthH + bodyH;
+  const turretSide = -garageSide; // Place turrets, bays & cross-gables opposite driveway for balanced curb presence!
 
-  // 1. Concrete / Masonry Foundation Plinth
-  const plinth = new THREE.Mesh(new THREE.BoxGeometry(w + 0.18, plinthH, d + 0.18), FOUNDATION_MAT);
+  // 1. Stone / Masonry Foundation Plinth
+  const foundationMat = (style === 'craftsman' || style === 'tudor') ? PAVILION_FIELDSTONE : FOUNDATION_MAT;
+  const plinth = new THREE.Mesh(new THREE.BoxGeometry(w + 0.2, plinthH, d + 0.2), foundationMat);
   plinth.position.y = plinthH / 2;
   plinth.receiveShadow = true;
   g.add(plinth);
 
-  // 2. Main House Body (style-specific upper/lower masonry & siding!)
-  if (style === 'tudor') {
-    const lowerBrick = new THREE.Mesh(new THREE.BoxGeometry(w, 3.0, d), HOUSE_WALL_PALETTE[3]);
-    lowerBrick.position.y = plinthH + 1.5;
-    lowerBrick.castShadow = true;
-    lowerBrick.receiveShadow = true;
-    const upperStucco = new THREE.Mesh(new THREE.BoxGeometry(w + 0.22, bodyH - 3.0, d + 0.22), TUDOR_STUCCO_MAT);
-    upperStucco.position.y = plinthH + 3.0 + (bodyH - 3.0) / 2;
-    upperStucco.castShadow = true;
-    g.add(lowerBrick, upperStucco);
+  // ==========================================================================
+  // ARCHETYPE 1: PAINTED VICTORIAN / QUEEN ANNE ("Painted Lady")
+  // ==========================================================================
+  if (style === 'victorian') {
+    // Main 2-story clapboard mass + upper shingle/accent belt course
+    const lowerBody = new THREE.Mesh(new THREE.BoxGeometry(w * 0.92, bodyH * 0.52, d * 0.94), wallMat);
+    lowerBody.position.set(0, plinthH + bodyH * 0.26, -0.15);
+    lowerBody.castShadow = true;
+    lowerBody.receiveShadow = true;
+    const upperBody = new THREE.Mesh(new THREE.BoxGeometry(w * 0.94, bodyH * 0.48, d * 0.96), wallMat);
+    upperBody.position.set(0, plinthH + bodyH * 0.76, -0.15);
+    upperBody.castShadow = true;
+    const beltTrim = new THREE.Mesh(new THREE.BoxGeometry(w * 0.97, 0.24, d * 0.99), trimMat);
+    beltTrim.position.set(0, plinthH + bodyH * 0.52, -0.15);
+    const friezeBand = new THREE.Mesh(new THREE.BoxGeometry(w * 0.98, 0.34, d * 1.0), secondaryWallMat);
+    friezeBand.position.set(0, eaveY - 0.18, -0.15);
+    g.add(lowerBody, upperBody, beltTrim, friezeBand);
 
-    // Classic Tudor Half-Timbering Beams on Front & Side Upper Story
-    for (let tx = -w * 0.42; tx <= w * 0.43; tx += w * 0.21) {
-      const beam = new THREE.Mesh(new THREE.BoxGeometry(0.18, bodyH - 3.0, 0.14), TUDOR_TIMBER_MAT);
-      beam.position.set(tx, plinthH + 3.0 + (bodyH - 3.0) / 2, d / 2 + 0.13);
-      g.add(beam);
+    // Asymmetrical Projecting Front Cross-Gable Wing on -turretSide (= garageSide)
+    const wingW = w * 0.46;
+    const wingX = garageSide * (w * 0.23);
+    const frontWing = new THREE.Mesh(new THREE.BoxGeometry(wingW, bodyH + 0.2, d * 0.48), wallMat);
+    frontWing.position.set(wingX, plinthH + (bodyH + 0.2) / 2, d * 0.28);
+    frontWing.castShadow = true;
+    g.add(frontWing);
+
+    // Canted / Projecting Victorian Parlor Bay Window on the Front Cross-Gable Wing!
+    const bayW = wingW * 0.68;
+    const bayBox = new THREE.Mesh(new THREE.BoxGeometry(bayW, 2.75, 1.05), wallMat);
+    bayBox.position.set(wingX, plinthH + 1.65, d / 2 + 0.38);
+    bayBox.castShadow = true;
+    const bayCap = new THREE.Mesh(new THREE.ConeGeometry(bayW * 0.68, 0.72, 4), ARCH_MATS.copperPatina);
+    bayCap.rotation.y = Math.PI / 4;
+    bayCap.scale.set(1, 1, 0.55);
+    bayCap.position.set(wingX, plinthH + 3.38, d / 2 + 0.42);
+    const baySkirt = new THREE.Mesh(new THREE.BoxGeometry(bayW + 0.24, 0.22, 1.18), trimMat);
+    baySkirt.position.set(wingX, plinthH + 0.28, d / 2 + 0.4);
+    g.add(bayBox, bayCap, baySkirt);
+
+    addFramedResidentialWindow(g, {
+      x: wingX, y: plinthH + 1.72, z: d / 2 + 0.92, w: 1.05, h: 1.75,
+      glassMat: HOUSE_WARM_WIN_MAT, trimMat, tallCrown: true,
+    });
+    addFramedResidentialWindow(g, {
+      x: wingX, y: plinthH + 4.7, z: d / 2 + 0.54, w: 1.15, h: 1.8,
+      glassMat: HOUSE_DIM_WIN_MAT, trimMat, shutterMat, tallCrown: true,
+    });
+
+    // Signature Octagonal Queen Anne Corner Turret + Witch's-Hat Spire Roof & Iron Finial!
+    const turR = 1.72;
+    const turH = bodyH + 1.35;
+    const turX = turretSide * (w * 0.36);
+    const turZ = d * 0.33;
+    const turret = new THREE.Mesh(new THREE.CylinderGeometry(turR, turR, turH, 8), wallMat);
+    turret.position.set(turX, plinthH + turH / 2, turZ);
+    turret.castShadow = true;
+    const turBelt = new THREE.Mesh(new THREE.CylinderGeometry(turR + 0.08, turR + 0.08, 0.24, 8), trimMat);
+    turBelt.position.set(turX, plinthH + bodyH * 0.52, turZ);
+    const turCornice = new THREE.Mesh(new THREE.CylinderGeometry(turR + 0.2, turR + 0.12, 0.36, 8), trimMat);
+    turCornice.position.set(turX, plinthH + turH + 0.12, turZ);
+    const turSpire = new THREE.Mesh(new THREE.ConeGeometry(turR + 0.42, 3.05, 8), roofMat);
+    turSpire.position.set(turX, plinthH + turH + 1.8, turZ);
+    turSpire.castShadow = true;
+    const finial = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.06, 0.95, 6), ARCH_MATS.darkIron);
+    finial.position.set(turX, plinthH + turH + 3.65, turZ);
+    const finialOrb = new THREE.Mesh(new THREE.SphereGeometry(0.13, 6, 6), ARCH_MATS.brassGold);
+    finialOrb.position.set(turX, plinthH + turH + 3.55, turZ);
+    g.add(turret, turBelt, turCornice, turSpire, finial, finialOrb);
+
+    // Tall narrow windows wrapping the front 3 facets of the octagonal turret (1st & 2nd stories)
+    for (const ang of [-Math.PI / 4, 0, Math.PI / 4]) {
+      for (const [wy, gMat] of [[plinthH + 1.78, HOUSE_WARM_WIN_MAT], [plinthH + 4.75, HOUSE_WARM_WIN_MAT]]) {
+        addFramedResidentialWindow(g, {
+          x: turX + Math.sin(ang) * (turR - 0.04),
+          y: wy,
+          z: turZ + Math.cos(ang) * (turR - 0.04),
+          rotY: ang,
+          w: 0.78,
+          h: 1.72,
+          glassMat: gMat,
+          trimMat,
+          tallCrown: true,
+        });
+      }
     }
-    const crossBeam = new THREE.Mesh(new THREE.BoxGeometry(w + 0.28, 0.22, d + 0.28), TUDOR_TIMBER_MAT);
-    crossBeam.position.y = plinthH + 3.05;
-    g.add(crossBeam);
-  } else {
+
+    // Side Tall Narrow Windows with Shutters
+    for (const sideX of [-1, 1]) {
+      for (const [wy, gMat] of [[plinthH + 1.78, HOUSE_DIM_WIN_MAT], [plinthH + 4.65, HOUSE_WARM_WIN_MAT]]) {
+        addFramedResidentialWindow(g, {
+          x: sideX * (w * 0.46 + 0.02),
+          y: wy,
+          z: -1.4,
+          rotY: sideX * (Math.PI / 2),
+          w: 1.0,
+          h: 1.68,
+          glassMat: gMat,
+          trimMat,
+          shutterMat,
+        });
+      }
+    }
+
+    // Steep Asymmetrical Intersecting Cross-Gable Roofs + Ornate Victorian Bargeboard Fascia Trim!
+    const mainGable = createPitchedRoofMesh(w * 0.96, d * 0.86, 3.45, roofMat, true);
+    mainGable.position.set(0, eaveY, -0.3);
+    const crossGable = createPitchedRoofMesh(wingW + 0.5, d * 0.62, 3.65, roofMat, false);
+    crossGable.position.set(wingX, eaveY + 0.15, d * 0.22);
+    // Ornamental white gable fascia & decorative kingpost spindle in the front gable apex
+    const gableBargeL = new THREE.Mesh(new THREE.BoxGeometry(wingW * 0.64, 0.18, 0.18), trimMat);
+    gableBargeL.position.set(wingX - wingW * 0.24, eaveY + 1.95, d / 2 + 0.62);
+    gableBargeL.rotation.z = 0.88;
+    const gableBargeR = new THREE.Mesh(new THREE.BoxGeometry(wingW * 0.64, 0.18, 0.18), trimMat);
+    gableBargeR.position.set(wingX + wingW * 0.24, eaveY + 1.95, d / 2 + 0.62);
+    gableBargeR.rotation.z = -0.88;
+    const kingpost = new THREE.Mesh(new THREE.BoxGeometry(0.22, 1.35, 0.22), trimMat);
+    kingpost.position.set(wingX, eaveY + 3.15, d / 2 + 0.64);
+    g.add(mainGable, crossGable, gableBargeL, gableBargeR, kingpost);
+
+    // Wrap-Around Queen Anne Front & Side Porch with Turned Spindle Posts, Balustrade & Frieze Valance!
+    const pFrontW = w * 0.64;
+    const pFrontX = turretSide * (w * 0.16);
+    const pDepth = 2.35;
+    const porchDeck = new THREE.Mesh(new THREE.BoxGeometry(pFrontW, plinthH, pDepth), PORCH_WOOD_MAT);
+    porchDeck.position.set(pFrontX, plinthH / 2, d / 2 + pDepth * 0.42);
+    const sideWrapDeck = new THREE.Mesh(new THREE.BoxGeometry(1.75, plinthH, d * 0.56), PORCH_WOOD_MAT);
+    sideWrapDeck.position.set(turretSide * (w * 0.48 + 0.55), plinthH / 2, d * 0.16);
+    g.add(porchDeck, sideWrapDeck);
+
+    const porchRoof = new THREE.Mesh(new THREE.BoxGeometry(pFrontW + 0.55, 0.22, pDepth + 0.55), roofMat);
+    porchRoof.position.set(pFrontX, plinthH + 2.88, d / 2 + pDepth * 0.45);
+    porchRoof.rotation.x = 0.14;
+    const sideWrapRoof = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.2, d * 0.58), roofMat);
+    sideWrapRoof.position.set(turretSide * (w * 0.48 + 0.6), plinthH + 2.84, d * 0.16);
+    sideWrapRoof.rotation.z = -turretSide * 0.14;
+    // Ornate Victorian lacework spindle frieze under porch eave + lower railing
+    const frieze = new THREE.Mesh(new THREE.BoxGeometry(pFrontW + 0.2, 0.28, 0.12), trimMat);
+    frieze.position.set(pFrontX, plinthH + 2.58, d / 2 + pDepth * 0.88);
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(pFrontW * 0.68, 0.68, 0.1), trimMat);
+    rail.position.set(pFrontX + turretSide * (pFrontW * 0.14), plinthH + 0.42, d / 2 + pDepth * 0.88);
+    g.add(porchRoof, sideWrapRoof, frieze, rail);
+
+    for (let c = 0; c < 4; c++) {
+      const cx = pFrontX - pFrontW * 0.44 + (c / 3) * (pFrontW * 0.88);
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 2.75, 8), trimMat);
+      post.position.set(cx, plinthH + 1.38, d / 2 + pDepth * 0.88);
+      const capRing = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.22, 0.32), trimMat);
+      capRing.position.set(cx, plinthH + 2.56, d / 2 + pDepth * 0.88);
+      g.add(post, capRing);
+    }
+
+    // Ornate Front Door + Transom + Warm Glowing Porch Lantern
+    const doorX = -garageSide * 0.45;
+    const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(1.52, 2.65, 0.14), trimMat);
+    doorFrame.position.set(doorX, plinthH + 1.34, d / 2 - 0.12);
+    const door = new THREE.Mesh(new THREE.BoxGeometry(1.22, 2.32, 0.18), shutterMat);
+    door.position.set(doorX, plinthH + 1.18, d / 2 - 0.1);
+    g.add(doorFrame, door);
+    addPorchLanternFixture(g, doorX + 0.96, plinthH + 2.08, d / 2 + 0.14);
+
+    // Tall Corbeled Heritage Brick Chimney
+    const chimH = eaveY + 3.9;
+    const chim = new THREE.Mesh(new THREE.BoxGeometry(1.12, chimH, 1.05), brickBaseMat);
+    chim.position.set(garageSide * (w * 0.38), chimH / 2, -1.2);
+    chim.castShadow = true;
+    const chimCorbel = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.36, 1.28), brickBaseMat);
+    chimCorbel.position.set(garageSide * (w * 0.38), chimH - 0.18, -1.2);
+    g.add(chim, chimCorbel);
+
+  // ==========================================================================
+  // ARCHETYPE 2: ANN ARBOR CRAFTSMAN BUNGALOW
+  // ==========================================================================
+  } else if (style === 'craftsman') {
     const mainBox = new THREE.Mesh(new THREE.BoxGeometry(w, bodyH, d), wallMat);
     mainBox.position.y = plinthH + bodyH / 2;
     mainBox.castShadow = true;
     mainBox.receiveShadow = true;
-    g.add(mainBox);
+    // Upper gable apron band & crisp Craftsman trim belt
+    const belt = new THREE.Mesh(new THREE.BoxGeometry(w + 0.22, 0.2, d + 0.22), trimMat);
+    belt.position.y = plinthH + bodyH - 0.45;
+    g.add(mainBox, belt);
 
-    // Crisp corner trim boards
     for (const cx of [-w / 2, w / 2]) {
       for (const cz of [-d / 2, d / 2]) {
-        const corner = new THREE.Mesh(new THREE.BoxGeometry(0.24, bodyH, 0.24), TRIM_WHITE_MAT);
+        const corner = new THREE.Mesh(new THREE.BoxGeometry(0.24, bodyH, 0.24), trimMat);
         corner.position.set(cx, plinthH + bodyH / 2, cz);
         g.add(corner);
       }
     }
-  }
 
-  // 3. Glowing Warm Residential Windows with Trim & Optional Shutters
-  const winGlass = ARCH_MATS.warmWindowGlass;
-  const rows = isTwoStory ? [plinthH + 1.75, plinthH + 4.45] : [plinthH + 1.95];
-  const frontWinXs = style === 'colonial' ? [-3.4, -1.35, 1.35, 3.4] : [-3.2, 3.2];
+    // Grouped Craftsman Picture & Casement Windows
+    for (const wx of [-3.15, 3.15]) {
+      addFramedResidentialWindow(g, {
+        x: wx, y: plinthH + 1.92, z: d / 2 + 0.04, w: 1.85, h: 1.48,
+        glassMat: HOUSE_WARM_WIN_MAT, trimMat,
+      });
+    }
+    for (const sideX of [-1, 1]) {
+      for (const [wz, gMat] of [[-2.1, HOUSE_DIM_WIN_MAT], [2.0, HOUSE_WARM_WIN_MAT]]) {
+        addFramedResidentialWindow(g, {
+          x: sideX * (w / 2 + 0.04), y: plinthH + 1.92, z: wz, rotY: sideX * (Math.PI / 2),
+          w: 1.32, h: 1.38, glassMat: gMat, trimMat,
+        });
+      }
+    }
 
-  for (let rIdx = 0; rIdx < rows.length; rIdx++) {
-    const wy = rows[rIdx];
-    const xs = rIdx === 0 ? [-3.2, 3.2] : frontWinXs;
-    for (const wx of xs) {
-      const pane = new THREE.Mesh(new THREE.BoxGeometry(1.32, 1.48, 0.16), winGlass);
-      pane.position.set(wx, wy, d / 2 + 0.04);
-      const sill = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.14, 0.24), TRIM_WHITE_MAT);
-      sill.position.set(wx, wy - 0.78, d / 2 + 0.08);
-      g.add(pane, sill);
+    // Wide Low-Pitched Overhanging Craftsman Roof + Exposed 3D Wooden Rafter Tails / Eave Brackets!
+    const mainRoof = createPitchedRoofMesh(w + 1.45, d + 1.35, 2.65, roofMat, true);
+    mainRoof.position.y = eaveY - 0.08;
+    g.add(mainRoof);
 
-      if (style === 'colonial') {
-        for (const sx of [-0.88, 0.88]) {
-          const shut = new THREE.Mesh(new THREE.BoxGeometry(0.38, 1.5, 0.1), shutterMat);
-          shut.position.set(wx + sx, wy, d / 2 + 0.06);
-          g.add(shut);
+    for (let rx = -w * 0.44; rx <= w * 0.45; rx += 2.2) {
+      const brace = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.34, 0.72), TUDOR_TIMBER_MAT);
+      brace.position.set(rx, eaveY - 0.2, d / 2 + 0.34);
+      g.add(brace);
+    }
+
+    // Wide Front Shed/Gable Bungalow Dormer with Triple Casement Window Bank!
+    const dormW = 4.8;
+    const dormBox = new THREE.Mesh(new THREE.BoxGeometry(dormW, 1.48, 2.55), secondaryWallMat);
+    dormBox.position.set(0, eaveY + 0.98, d / 2 - 1.25);
+    dormBox.castShadow = true;
+    const dormRoof = createPitchedRoofMesh(dormW + 0.85, 2.85, 0.96, roofMat, false);
+    dormRoof.position.set(0, eaveY + 1.68, d / 2 - 1.2);
+    g.add(dormBox, dormRoof);
+    addFramedResidentialWindow(g, {
+      x: 0, y: eaveY + 0.98, z: d / 2 + 0.05, w: 2.85, h: 0.92,
+      glassMat: HOUSE_WARM_WIN_MAT, trimMat,
+    });
+
+    // Deep Cozy Full-Width Craftsman Front Porch with Tapered Battered Fieldstone Piers & Paired Wood Columns!
+    const porchW = w * 0.9;
+    const porchD = 2.55;
+    const porchDeck = new THREE.Mesh(new THREE.BoxGeometry(porchW, plinthH, porchD), PORCH_WOOD_MAT);
+    porchDeck.position.set(0, plinthH / 2, d / 2 + porchD / 2);
+    porchDeck.receiveShadow = true;
+    const porchKneeWallL = new THREE.Mesh(new THREE.BoxGeometry(porchW * 0.34, 0.82, 0.36), PAVILION_FIELDSTONE);
+    porchKneeWallL.position.set(-porchW * 0.31, plinthH + 0.41, d / 2 + porchD - 0.22);
+    const porchKneeWallR = porchKneeWallL.clone();
+    porchKneeWallR.position.x = porchW * 0.31;
+    const porchRoof = createPitchedRoofMesh(porchW + 1.0, porchD + 0.8, 1.25, roofMat, false);
+    porchRoof.position.set(0, plinthH + 2.78, d / 2 + porchD * 0.48);
+    const porchGableFace = new THREE.Mesh(new THREE.BoxGeometry(porchW * 0.62, 0.55, 0.16), trimMat);
+    porchGableFace.position.set(0, plinthH + 3.05, d / 2 + porchD + 0.12);
+    g.add(porchDeck, porchKneeWallL, porchKneeWallR, porchRoof, porchGableFace);
+
+    for (const cx of [-porchW * 0.45, -1.45, 1.45, porchW * 0.45]) {
+      // Battered / Tapered Square Stone Pier (4-sided cone frustum rotated 45 deg)
+      const stonePier = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.52, 1.28, 4), PAVILION_FIELDSTONE);
+      stonePier.rotation.y = Math.PI / 4;
+      stonePier.position.set(cx, plinthH + 0.64, d / 2 + porchD - 0.24);
+      stonePier.castShadow = true;
+      const pierCap = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.14, 0.68), ARCH_MATS.limestoneLight);
+      pierCap.position.set(cx, plinthH + 1.32, d / 2 + porchD - 0.24);
+      // Tapered Wooden Craftsman Column
+      const woodCol = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.23, 1.48, 4), trimMat);
+      woodCol.rotation.y = Math.PI / 4;
+      woodCol.position.set(cx, plinthH + 2.08, d / 2 + porchD - 0.24);
+      g.add(stonePier, pierCap, woodCol);
+    }
+
+    // Craftsman Oak Door with Upper Dentil Shelf & Twin Warm Arts-and-Crafts Lanterns
+    const door = new THREE.Mesh(new THREE.BoxGeometry(1.28, 2.32, 0.16), PORCH_WOOD_MAT);
+    door.position.set(0, plinthH + 1.18, d / 2 + 0.05);
+    const doorLite = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.56, 0.2), HOUSE_WARM_WIN_MAT);
+    doorLite.position.set(0, plinthH + 1.84, d / 2 + 0.05);
+    g.add(door, doorLite);
+    addPorchLanternFixture(g, -1.05, plinthH + 2.02, d / 2 + 0.26);
+    addPorchLanternFixture(g, 1.05, plinthH + 2.02, d / 2 + 0.26);
+
+    // Tapered Craftsman Fieldstone & Brick Chimney
+    const chimH = eaveY + 3.0;
+    const chim = new THREE.Mesh(new THREE.BoxGeometry(1.24, chimH, 1.12), PAVILION_FIELDSTONE);
+    chim.position.set(turretSide * (w / 2 - 0.25), chimH / 2, -0.6);
+    chim.castShadow = true;
+    g.add(chim);
+
+  // ==========================================================================
+  // ARCHETYPE 3: BURNS PARK TUDOR REVIVAL
+  // ==========================================================================
+  } else if (style === 'tudor') {
+    // Heritage Brick Lower Story + Cream Stucco Upper Story
+    const lowerBrick = new THREE.Mesh(new THREE.BoxGeometry(w, 3.05, d), brickBaseMat);
+    lowerBrick.position.y = plinthH + 1.525;
+    lowerBrick.castShadow = true;
+    lowerBrick.receiveShadow = true;
+    const upperStucco = new THREE.Mesh(new THREE.BoxGeometry(w + 0.26, bodyH - 3.05, d + 0.26), TUDOR_STUCCO_MAT);
+    upperStucco.position.y = plinthH + 3.05 + (bodyH - 3.05) / 2;
+    upperStucco.castShadow = true;
+    g.add(lowerBrick, upperStucco);
+
+    // Projecting Front Cross-Gable Tudor Wing with Half-Timbered Stucco Peak
+    const gableW = w * 0.48;
+    const gableX = turretSide * (w * 0.21);
+    const wingLower = new THREE.Mesh(new THREE.BoxGeometry(gableW, 3.05, 1.35), brickBaseMat);
+    wingLower.position.set(gableX, plinthH + 1.525, d / 2 + 0.55);
+    const wingUpper = new THREE.Mesh(new THREE.BoxGeometry(gableW + 0.22, bodyH - 2.95, 1.5), TUDOR_STUCCO_MAT);
+    wingUpper.position.set(gableX, plinthH + 3.05 + (bodyH - 2.95) / 2, d / 2 + 0.62);
+    wingUpper.castShadow = true;
+    g.add(wingLower, wingUpper);
+
+    // Dark Half-Timbering Beams (Vertical Studs, Belt Rail, & Angled Diagonal Braces!)
+    const crossBeam = new THREE.Mesh(new THREE.BoxGeometry(w + 0.36, 0.24, d + 0.36), TUDOR_TIMBER_MAT);
+    crossBeam.position.y = plinthH + 3.05;
+    g.add(crossBeam);
+
+    for (let tx = -w * 0.44; tx <= w * 0.45; tx += w * 0.22) {
+      const stud = new THREE.Mesh(new THREE.BoxGeometry(0.18, bodyH - 3.05, 0.14), TUDOR_TIMBER_MAT);
+      stud.position.set(tx, plinthH + 3.05 + (bodyH - 3.05) / 2, d / 2 + 0.16);
+      g.add(stud);
+    }
+    for (const sx of [-1, 1]) {
+      const wingStud = new THREE.Mesh(new THREE.BoxGeometry(0.18, bodyH - 2.95, 0.14), TUDOR_TIMBER_MAT);
+      wingStud.position.set(gableX + sx * (gableW * 0.42), plinthH + 3.05 + (bodyH - 2.95) / 2, d / 2 + 1.4);
+      const diagBrace = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.35, 0.14), TUDOR_TIMBER_MAT);
+      diagBrace.position.set(gableX + sx * (gableW * 0.23), plinthH + 4.55, d / 2 + 1.41);
+      diagBrace.rotation.z = sx * 0.52;
+      g.add(wingStud, diagBrace);
+    }
+
+    // Steep Cross-Gabled Tudor Roofs
+    const mainRoof = createPitchedRoofMesh(w + 0.5, d + 0.5, 3.85, roofMat, true);
+    mainRoof.position.y = eaveY;
+    const frontCrossGable = createPitchedRoofMesh(gableW + 0.55, d * 0.62, 4.15, roofMat, false);
+    frontCrossGable.position.set(gableX, eaveY - 0.05, d * 0.34);
+    // Cream stucco gable peak infill + apex vertical timber
+    const peakStucco = createPitchedRoofMesh(gableW + 0.1, 1.35, 3.85, TUDOR_STUCCO_MAT, false);
+    peakStucco.position.set(gableX, eaveY - 0.08, d / 2 + 0.6);
+    const apexTimber = new THREE.Mesh(new THREE.BoxGeometry(0.2, 3.4, 0.16), TUDOR_TIMBER_MAT);
+    apexTimber.position.set(gableX, eaveY + 1.7, d / 2 + 1.36);
+    g.add(mainRoof, frontCrossGable, peakStucco, apexTimber);
+
+    // Casement Windows on Cross-Gable & Main Facade
+    addFramedResidentialWindow(g, {
+      x: gableX, y: plinthH + 1.75, z: d / 2 + 1.24, w: 2.05, h: 1.55,
+      glassMat: HOUSE_WARM_WIN_MAT, trimMat: TUDOR_TIMBER_MAT,
+    });
+    addFramedResidentialWindow(g, {
+      x: gableX, y: plinthH + 4.65, z: d / 2 + 1.38, w: 1.65, h: 1.52,
+      glassMat: HOUSE_WARM_WIN_MAT, trimMat: TUDOR_TIMBER_MAT,
+    });
+    addFramedResidentialWindow(g, {
+      x: -gableX * 1.15, y: plinthH + 4.62, z: d / 2 + 0.16, w: 1.55, h: 1.45,
+      glassMat: HOUSE_DIM_WIN_MAT, trimMat: TUDOR_TIMBER_MAT,
+    });
+    for (const sideX of [-1, 1]) {
+      for (const wy of [plinthH + 1.75, plinthH + 4.6]) {
+        addFramedResidentialWindow(g, {
+          x: sideX * (w / 2 + 0.12), y: wy, z: 0, rotY: sideX * (Math.PI / 2),
+          w: 1.45, h: 1.45, glassMat: HOUSE_DIM_WIN_MAT, trimMat: TUDOR_TIMBER_MAT,
+        });
+      }
+    }
+
+    // Arched Tudor Front Entry Vestibule + Limestone Archway + Heavy Plank Door & Iron Coach Lantern!
+    const entryX = -gableX * 0.88;
+    const vestW = 2.65;
+    const vestD = 1.55;
+    const vestBox = new THREE.Mesh(new THREE.BoxGeometry(vestW, 3.15, vestD), brickBaseMat);
+    vestBox.position.set(entryX, plinthH + 1.575, d / 2 + vestD / 2 - 0.1);
+    vestBox.castShadow = true;
+    const vestRoof = createPitchedRoofMesh(vestW + 0.35, vestD + 0.35, 1.55, roofMat, false);
+    vestRoof.position.set(entryX, plinthH + 3.1, d / 2 + vestD / 2 - 0.05);
+    // Limestone Gothic/Tudor Arch Surround + Arched Oak Door
+    const stoneSurround = new THREE.Mesh(new THREE.BoxGeometry(1.78, 2.35, 0.22), ARCH_MATS.limestone);
+    stoneSurround.position.set(entryX, plinthH + 1.18, d / 2 + vestD - 0.1);
+    const archCrown = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.89, 0.89, 0.24, 12, 1, false, 0, Math.PI),
+      ARCH_MATS.limestone
+    );
+    archCrown.rotation.x = Math.PI / 2;
+    archCrown.rotation.z = Math.PI / 2;
+    archCrown.position.set(entryX, plinthH + 2.15, d / 2 + vestD - 0.1);
+    const oakDoor = new THREE.Mesh(new THREE.BoxGeometry(1.26, 2.15, 0.26), ARCH_MATS.mahoganyWood);
+    oakDoor.position.set(entryX, plinthH + 1.08, d / 2 + vestD - 0.08);
+    const oakDoorArch = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.63, 0.63, 0.26, 12),
+      ARCH_MATS.mahoganyWood
+    );
+    oakDoorArch.rotation.x = Math.PI / 2;
+    oakDoorArch.position.set(entryX, plinthH + 2.12, d / 2 + vestD - 0.08);
+    const stoopDeck = new THREE.Mesh(new THREE.BoxGeometry(3.1, plinthH, 1.45), PAVILION_FIELDSTONE);
+    stoopDeck.position.set(entryX, plinthH / 2, d / 2 + vestD + 0.55);
+    g.add(vestBox, vestRoof, stoneSurround, archCrown, oakDoor, oakDoorArch, stoopDeck);
+    addPorchLanternFixture(g, entryX + 0.98, plinthH + 2.12, d / 2 + vestD + 0.1);
+
+    // Prominent Stepped Stone Chimney with Twin Terracotta Chimney Pots!
+    const chimX = turretSide * (w / 2 + 0.15);
+    const chimH = eaveY + 4.05;
+    const stoneChimBase = new THREE.Mesh(new THREE.BoxGeometry(1.45, plinthH + 3.6, 1.55), PAVILION_FIELDSTONE);
+    stoneChimBase.position.set(chimX, (plinthH + 3.6) / 2, 0.6);
+    stoneChimBase.castShadow = true;
+    const stoneChimStack = new THREE.Mesh(new THREE.BoxGeometry(1.1, chimH, 1.18), PAVILION_FIELDSTONE);
+    stoneChimStack.position.set(chimX, chimH / 2, 0.6);
+    stoneChimStack.castShadow = true;
+    for (const pz of [0.32, 0.88]) {
+      const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.55, 8), SOUTH_U_TERRA_BRICK);
+      pot.position.set(chimX, chimH + 0.26, pz);
+      g.add(pot);
+    }
+    g.add(stoneChimBase, stoneChimStack);
+
+  // ==========================================================================
+  // ARCHETYPE 4 & 5: CLASSIC ANN ARBOR FOURSQUARE & GEORGIAN / COLONIAL REVIVAL
+  // ==========================================================================
+  } else {
+    const isFoursquare = style === 'foursquare';
+    // Foursquares often feature a two-tone belt course; Colonials feature crisp unified brick or clapboard
+    if (isFoursquare && resolvedWallIdx < 7) {
+      const lower = new THREE.Mesh(new THREE.BoxGeometry(w, bodyH * 0.5, d), wallMat);
+      lower.position.y = plinthH + bodyH * 0.25;
+      lower.castShadow = true;
+      lower.receiveShadow = true;
+      const upper = new THREE.Mesh(new THREE.BoxGeometry(w + 0.12, bodyH * 0.5, d + 0.12), wallMat);
+      upper.position.y = plinthH + bodyH * 0.75;
+      upper.castShadow = true;
+      const midBelt = new THREE.Mesh(new THREE.BoxGeometry(w + 0.28, 0.22, d + 0.28), trimMat);
+      midBelt.position.y = plinthH + bodyH * 0.5;
+      g.add(lower, upper, midBelt);
+    } else {
+      const mainBox = new THREE.Mesh(new THREE.BoxGeometry(w, bodyH, d), wallMat);
+      mainBox.position.y = plinthH + bodyH / 2;
+      mainBox.castShadow = true;
+      mainBox.receiveShadow = true;
+      g.add(mainBox);
+    }
+
+    // Crisp Corner Pilasters & Eave Fascia Cornice Board
+    const fascia = new THREE.Mesh(new THREE.BoxGeometry(w + 0.38, 0.28, d + 0.38), trimMat);
+    fascia.position.y = eaveY - 0.12;
+    g.add(fascia);
+    for (const cx of [-w / 2, w / 2]) {
+      for (const cz of [-d / 2, d / 2]) {
+        const corner = new THREE.Mesh(new THREE.BoxGeometry(0.26, bodyH, 0.26), trimMat);
+        corner.position.set(cx, plinthH + bodyH / 2, cz);
+        g.add(corner);
+      }
+    }
+
+    // Balanced Symmetrical Windows with Dark Shutters!
+    const upperXs = isFoursquare ? [-3.15, 0, 3.15] : [-3.55, -1.75, 0, 1.75, 3.55];
+    for (const wx of [-3.25, 3.25]) {
+      addFramedResidentialWindow(g, {
+        x: wx, y: plinthH + 1.75, z: d / 2 + 0.05,
+        w: isFoursquare ? 1.48 : 1.24, h: 1.56,
+        glassMat: HOUSE_WARM_WIN_MAT, trimMat, shutterMat, tallCrown: true,
+      });
+    }
+    for (let u = 0; u < upperXs.length; u++) {
+      const wx = upperXs[u];
+      addFramedResidentialWindow(g, {
+        x: wx, y: plinthH + 4.52, z: d / 2 + 0.08,
+        w: isFoursquare ? 1.32 : 1.02, h: 1.48,
+        glassMat: u % 2 === 0 ? HOUSE_WARM_WIN_MAT : HOUSE_DIM_WIN_MAT,
+        trimMat,
+        shutterMat: isFoursquare || u !== 2 ? shutterMat : null,
+        tallCrown: true,
+      });
+    }
+    for (const sideX of [-1, 1]) {
+      for (const wy of [plinthH + 1.75, plinthH + 4.52]) {
+        for (const wz of [-2.15, 2.15]) {
+          addFramedResidentialWindow(g, {
+            x: sideX * (w / 2 + 0.05), y: wy, z: wz, rotY: sideX * (Math.PI / 2),
+            w: 1.18, h: 1.42,
+            glassMat: wy < plinthH + 3 ? HOUSE_WARM_WIN_MAT : HOUSE_DIM_WIN_MAT,
+            trimMat,
+            shutterMat,
+          });
         }
       }
     }
-    // Side windows
-    for (const sideX of [-1, 1]) {
-      for (const wz of [-2.2, 2.2]) {
-        const sw = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.35, 1.25), winGlass);
-        sw.position.set(sideX * (w / 2 + 0.04), wy, wz);
-        g.add(sw);
+
+    // Roof: Pyramidal Hipped Roof + Central Dormer (Foursquare) OR Side-Gable + Twin/Central Dormer (Colonial)
+    if (isFoursquare) {
+      const eaveDeck = new THREE.Mesh(new THREE.BoxGeometry(w + 1.1, 0.22, d + 1.1), trimMat);
+      eaveDeck.position.y = eaveY + 0.05;
+      const hip = new THREE.Mesh(new THREE.ConeGeometry(Math.max(w, d) * 0.81, 3.35, 4), roofMat);
+      hip.rotation.y = Math.PI / 4;
+      hip.scale.set((w + 0.9) / Math.max(w, d), 1, (d + 0.9) / Math.max(w, d));
+      hip.position.y = eaveY + 1.78;
+      hip.castShadow = true;
+      g.add(eaveDeck, hip);
+
+      // Central Hipped/Gabled Foursquare Attic Dormer
+      const dormBox = new THREE.Mesh(new THREE.BoxGeometry(3.25, 1.48, 2.3), wallMat);
+      dormBox.position.set(0, eaveY + 1.08, d / 2 - 1.15);
+      const dormRoof = createPitchedRoofMesh(3.65, 2.6, 0.95, roofMat, false);
+      dormRoof.position.set(0, eaveY + 1.8, d / 2 - 1.15);
+      g.add(dormBox, dormRoof);
+      addFramedResidentialWindow(g, {
+        x: 0, y: eaveY + 1.08, z: d / 2 + 0.02, w: 1.68, h: 0.92,
+        glassMat: HOUSE_WARM_WIN_MAT, trimMat,
+      });
+    } else {
+      const mainRoof = createPitchedRoofMesh(w + 0.65, d + 0.65, 3.25, roofMat, true);
+      mainRoof.position.y = eaveY;
+      g.add(mainRoof);
+
+      // Symmetrical Twin Colonial Roof Dormers
+      for (const dx of [-2.6, 2.6]) {
+        const dBox = new THREE.Mesh(new THREE.BoxGeometry(1.85, 1.32, 2.1), trimMat);
+        dBox.position.set(dx, eaveY + 1.05, d / 2 - 1.15);
+        const dRoof = createPitchedRoofMesh(2.15, 2.35, 0.82, roofMat, false);
+        dRoof.position.set(dx, eaveY + 1.68, d / 2 - 1.15);
+        g.add(dBox, dRoof);
+        addFramedResidentialWindow(g, {
+          x: dx, y: eaveY + 1.05, z: d / 2 - 0.08, w: 0.96, h: 0.85,
+          glassMat: HOUSE_DIM_WIN_MAT, trimMat,
+        });
       }
     }
-  }
 
-  // Front Entry Door + Warm Glowing Porch Lantern
-  const door = new THREE.Mesh(new THREE.BoxGeometry(1.25, 2.35, 0.16), shutterMat);
-  door.position.set(0, plinthH + 1.18, d / 2 + 0.05);
-  const lantern = new THREE.Mesh(
-    new THREE.SphereGeometry(0.14, 6, 6),
-    new THREE.MeshBasicMaterial({ color: 0xfef08a })
-  );
-  lantern.position.set(0.95, plinthH + 2.05, d / 2 + 0.28);
-  g.add(door, lantern);
+    // Columned Porch (Foursquare Wide Veranda) OR Classical Pedimented Colonial Stoop!
+    const porchW = isFoursquare ? w * 0.84 : 4.25;
+    const porchD = isFoursquare ? 2.4 : 2.05;
+    const porchDeck = new THREE.Mesh(
+      new THREE.BoxGeometry(porchW, plinthH, porchD),
+      isFoursquare ? PORCH_WOOD_MAT : brickBaseMat
+    );
+    porchDeck.position.set(0, plinthH / 2, d / 2 + porchD / 2);
+    porchDeck.receiveShadow = true;
+    g.add(porchDeck);
 
-  // 4. Roof Architecture (Pitched Gable, Steep Tudor Cross-Gable, or Foursquare Hip + Front Dormer + Brick Chimney!)
-  const eaveY = plinthH + bodyH;
-  if (style === 'foursquare') {
-    const hip = new THREE.Mesh(new THREE.ConeGeometry(Math.max(w, d) * 0.78, 3.2, 4), roofMat);
-    hip.rotation.y = Math.PI / 4;
-    hip.scale.set(w / Math.max(w, d), 1, d / Math.max(w, d));
-    hip.position.y = eaveY + 1.6;
-    hip.castShadow = true;
-    g.add(hip);
-
-    // Classic Midwest Foursquare Central Front Dormer
-    const dormBox = new THREE.Mesh(new THREE.BoxGeometry(3.0, 1.45, 2.2), wallMat);
-    dormBox.position.set(0, eaveY + 1.05, d / 2 - 1.2);
-    const dormWin = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.95, 0.16), winGlass);
-    dormWin.position.set(0, eaveY + 1.05, d / 2 - 0.08);
-    const dormRoof = createPitchedRoofMesh(3.3, 2.5, 0.9, roofMat, false);
-    dormRoof.position.set(0, eaveY + 1.75, d / 2 - 1.2);
-    g.add(dormBox, dormWin, dormRoof);
-  } else if (style === 'tudor') {
-    const mainRoof = createPitchedRoofMesh(w, d, 3.6, roofMat, true);
-    mainRoof.position.y = eaveY;
-    g.add(mainRoof);
-    // Steep Projecting Front Tudor Gable Peak
-    const frontGable = createPitchedRoofMesh(w * 0.56, d * 0.52, 3.8, roofMat, false);
-    frontGable.position.set(-w * 0.16, eaveY - 0.1, d * 0.28);
-    g.add(frontGable);
-  } else {
-    const roofH = style === 'craftsman' ? 2.75 : 3.1;
-    const mainRoof = createPitchedRoofMesh(w, d, roofH, roofMat, true);
-    mainRoof.position.y = eaveY;
-    g.add(mainRoof);
-
-    if (style === 'craftsman') {
-      // Wide Craftsman Shed/Gable Front Dormer
-      const dormBox = new THREE.Mesh(new THREE.BoxGeometry(4.2, 1.35, 2.4), wallMat);
-      dormBox.position.set(0, eaveY + 0.95, d / 2 - 1.3);
-      const dormWin = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.88, 0.14), winGlass);
-      dormWin.position.set(0, eaveY + 0.95, d / 2 - 0.08);
-      const dormRoof = createPitchedRoofMesh(4.6, 2.6, 0.95, roofMat, false);
-      dormRoof.position.set(0, eaveY + 1.62, d / 2 - 1.3);
-      g.add(dormBox, dormWin, dormRoof);
-    }
-  }
-
-  // Brick Chimney
-  const chim = new THREE.Mesh(new THREE.BoxGeometry(1.1, eaveY + 3.2, 1.0), SOUTH_U_RED_BRICK);
-  chim.position.set(-garageSide * (w / 2 - 0.35), (eaveY + 3.2) / 2, -0.8);
-  chim.castShadow = true;
-  g.add(chim);
-
-  // 5. Front Porch / Entry Portico & Steps (facing +Z local)
-  const porchW = style === 'colonial' || style === 'tudor' ? 4.4 : w * 0.82;
-  const porchD = 2.4;
-  const porchDeck = new THREE.Mesh(new THREE.BoxGeometry(porchW, plinthH, porchD), PORCH_WOOD_MAT);
-  porchDeck.position.set(0, plinthH / 2, d / 2 + porchD / 2);
-  porchDeck.receiveShadow = true;
-  g.add(porchDeck);
-
-  const porchRoof = new THREE.Mesh(new THREE.BoxGeometry(porchW + 0.65, 0.24, porchD + 0.65), roofMat);
-  porchRoof.position.set(0, plinthH + 2.85, d / 2 + porchD / 2 + 0.12);
-  porchRoof.rotation.x = 0.16;
-  porchRoof.castShadow = true;
-  g.add(porchRoof);
-
-  const numCols = porchW > 6 ? 4 : 2;
-  for (let c = 0; c < numCols; c++) {
-    const cx = -porchW * 0.44 + (c / Math.max(1, numCols - 1)) * porchW * 0.88;
-    if (style === 'craftsman') {
-      const pier = new THREE.Mesh(new THREE.BoxGeometry(0.56, 1.25, 0.56), SOUTH_U_RED_BRICK);
-      pier.position.set(cx, plinthH + 0.62, d / 2 + porchD - 0.28);
-      const col = new THREE.Mesh(new THREE.BoxGeometry(0.24, 1.65, 0.24), TRIM_WHITE_MAT);
-      col.position.set(cx, plinthH + 2.0, d / 2 + porchD - 0.28);
-      g.add(pier, col);
+    if (isFoursquare) {
+      const porchRoof = new THREE.Mesh(new THREE.BoxGeometry(porchW + 0.65, 0.24, porchD + 0.65), roofMat);
+      porchRoof.position.set(0, plinthH + 2.86, d / 2 + porchD / 2 + 0.1);
+      porchRoof.rotation.x = 0.14;
+      porchRoof.castShadow = true;
+      const railL = new THREE.Mesh(new THREE.BoxGeometry(porchW * 0.34, 0.72, 0.12), trimMat);
+      railL.position.set(-porchW * 0.31, plinthH + 0.44, d / 2 + porchD - 0.22);
+      const railR = railL.clone();
+      railR.position.x = porchW * 0.31;
+      g.add(porchRoof, railL, railR);
     } else {
-      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 2.75, 8), TRIM_WHITE_MAT);
-      col.position.set(cx, plinthH + 1.38, d / 2 + porchD - 0.28);
-      g.add(col);
+      // Crisp Classical Triangular Gabled Pediment Portico over Colonial Entry!
+      const porticoCrown = createPitchedRoofMesh(porchW + 0.4, porchD + 0.35, 1.15, roofMat, false);
+      porticoCrown.position.set(0, plinthH + 2.82, d / 2 + porchD / 2 + 0.06);
+      const tympanum = createPitchedRoofMesh(porchW + 0.08, 0.24, 0.98, trimMat, false);
+      tympanum.position.set(0, plinthH + 2.82, d / 2 + porchD - 0.05);
+      const entablature = new THREE.Mesh(new THREE.BoxGeometry(porchW + 0.38, 0.26, porchD + 0.32), trimMat);
+      entablature.position.set(0, plinthH + 2.74, d / 2 + porchD / 2 + 0.05);
+      g.add(porticoCrown, tympanum, entablature);
     }
-  }
-  // Porch steps + concrete front walk to street
-  const steps = new THREE.Mesh(new THREE.BoxGeometry(2.1, plinthH * 0.55, 0.9), DRIVEWAY_MAT);
-  steps.position.set(0, plinthH * 0.275, d / 2 + porchD + 0.45);
-  const frontWalk = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.08, 6.8), DRIVEWAY_MAT);
-  frontWalk.position.set(0, 0.04, d / 2 + porchD + 4.1);
-  frontWalk.receiveShadow = true;
-  g.add(steps, frontWalk);
 
-  // 6. Side Concrete Driveway + Matching Detached Backyard Garage!
+    const numCols = isFoursquare ? 4 : 2;
+    for (let c = 0; c < numCols; c++) {
+      const cx = -porchW * 0.43 + (c / Math.max(1, numCols - 1)) * porchW * 0.86;
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.17, 2.72, 10), trimMat);
+      col.position.set(cx, plinthH + 1.36, d / 2 + porchD - 0.25);
+      const base = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.18, 0.42), trimMat);
+      base.position.set(cx, plinthH + 0.09, d / 2 + porchD - 0.25);
+      g.add(col, base);
+    }
+
+    // Paneled Colonial / Foursquare Front Door + Fanlight Transom + Glowing Porch Lanterns
+    const doorSurround = new THREE.Mesh(new THREE.BoxGeometry(1.68, 2.65, 0.14), trimMat);
+    doorSurround.position.set(0, plinthH + 1.34, d / 2 + 0.04);
+    const door = new THREE.Mesh(new THREE.BoxGeometry(1.24, 2.28, 0.18), shutterMat);
+    door.position.set(0, plinthH + 1.16, d / 2 + 0.06);
+    const fanlight = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.62, 0.62, 0.2, 12, 1, false, 0, Math.PI),
+      HOUSE_WARM_WIN_MAT
+    );
+    fanlight.rotation.x = Math.PI / 2;
+    fanlight.rotation.z = Math.PI / 2;
+    fanlight.position.set(0, plinthH + 2.34, d / 2 + 0.06);
+    g.add(doorSurround, door, fanlight);
+    addPorchLanternFixture(g, 1.05, plinthH + 2.04, d / 2 + 0.24);
+    if (!isFoursquare) addPorchLanternFixture(g, -1.05, plinthH + 2.04, d / 2 + 0.24);
+
+    // End Heritage Brick Chimney
+    const chimH = eaveY + 3.45;
+    const chim = new THREE.Mesh(new THREE.BoxGeometry(1.12, chimH, 1.05), brickBaseMat);
+    chim.position.set(turretSide * (w / 2 - 0.22), chimH / 2, -0.7);
+    chim.castShadow = true;
+    g.add(chim);
+  }
+
+  // ==========================================================================
+  // SHARED LOT DETAILS: COZY BRICK FRONT STEPS, BRICK WALKWAY, DRIVEWAY,
+  // MATCHING DETACHED REAR GARAGE & FRONT-YARD HEDGES / FENCES!
+  // ==========================================================================
+  const stepX = style === 'tudor'
+    ? -turretSide * (w * 0.21) * 0.88
+    : style === 'victorian'
+      ? -garageSide * 0.45
+      : 0;
+  const frontReachZ = style === 'tudor' ? d / 2 + 2.85 : d / 2 + 2.4;
+
+  // Cozy Brick-Edged Front Steps + Herringbone Red-Brick Walkway to Street!
+  const stepUpper = new THREE.Mesh(new THREE.BoxGeometry(2.05, plinthH * 0.64, 0.55), BRICK_WALK_MAT);
+  stepUpper.position.set(stepX, plinthH * 0.32, frontReachZ + 0.26);
+  const stepLower = new THREE.Mesh(new THREE.BoxGeometry(2.25, plinthH * 0.34, 0.6), BRICK_WALK_MAT);
+  stepLower.position.set(stepX, plinthH * 0.17, frontReachZ + 0.72);
+  const brickWalk = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.085, 6.5), BRICK_WALK_MAT);
+  brickWalk.position.set(stepX, 0.043, frontReachZ + 4.15);
+  brickWalk.receiveShadow = true;
+  g.add(stepUpper, stepLower, brickWalk);
+
+  // Side Driveway + Matching Detached Rear Garage!
   const driveX = garageSide * (w / 2 + 2.65);
   const drive = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.07, drivewayLen), DRIVEWAY_MAT);
   drive.position.set(driveX, 0.035, 3.2);
@@ -1643,71 +2369,105 @@ export function buildAnnArborHouse3D({
     const gz = -(d / 2 + 3.4);
     const gw = 4.4;
     const gd = 5.4;
-    const gh = 3.1;
+    const gh = 3.15;
     const gar = new THREE.Group();
     gar.position.set(gx, 0, gz);
 
-    const gBody = new THREE.Mesh(new THREE.BoxGeometry(gw, gh, gd), wallMat);
+    const gWallMat = style === 'tudor' ? brickBaseMat : wallMat;
+    const gBody = new THREE.Mesh(new THREE.BoxGeometry(gw, gh, gd), gWallMat);
     gBody.position.y = gh / 2;
     gBody.castShadow = true;
     gBody.receiveShadow = true;
-    const gRoof = createPitchedRoofMesh(gw, gd, 1.45, roofMat, false);
+    const gRoof = createPitchedRoofMesh(gw + 0.45, gd + 0.45, 1.55, roofMat, false);
     gRoof.position.y = gh;
-    const gDoor = new THREE.Mesh(new THREE.BoxGeometry(3.1, 2.3, 0.12), GARAGE_DOOR_MAT);
-    gDoor.position.set(0, 1.2, gd / 2 + 0.04);
-    gar.add(gBody, gRoof, gDoor);
+    const gDoorFrame = new THREE.Mesh(new THREE.BoxGeometry(3.32, 2.44, 0.1), trimMat);
+    gDoorFrame.position.set(0, 1.24, gd / 2 + 0.03);
+    const gDoor = new THREE.Mesh(new THREE.BoxGeometry(3.1, 2.3, 0.13), GARAGE_DOOR_MAT);
+    gDoor.position.set(0, 1.18, gd / 2 + 0.05);
+    const gTransom = new THREE.Mesh(new THREE.BoxGeometry(2.65, 0.34, 0.16), HOUSE_DIM_WIN_MAT);
+    gTransom.position.set(0, 1.98, gd / 2 + 0.05);
+    gar.add(gBody, gRoof, gDoorFrame, gDoor, gTransom);
+    addPorchLanternFixture(gar, 0, 2.68, gd / 2 + 0.22);
+
     g.add(gar);
     garageLocal = { lx: gx, lz: gz, w: gw, d: gd, h: gh + 1.5 };
   }
 
-  // 7. Yard Hedges & Fences (low decorative accents framing front yards & side boundaries)
-  if (fenceType === 'hedge') {
-    for (const sx of [-1, 1]) {
-      const hedge = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.95, 0.9), HEDGE_MAT);
-      hedge.position.set(sx * (w * 0.34), 0.48, d / 2 + 3.2);
-      g.add(hedge);
+  // Front Foundation Shrubs & Sculpted Yard Hedges / Picket & Cedar Fences
+  for (const sx of [-1, 1]) {
+    if (Math.abs(sx * (w * 0.33) - stepX) > 1.25) {
+      const shrub = new THREE.Mesh(new THREE.DodecahedronGeometry(0.62, 0), SHRUB_FLOWER_MAT);
+      shrub.scale.set(1.5, 0.85, 0.95);
+      shrub.position.set(sx * (w * 0.33), 0.52, d / 2 + 2.75);
+      g.add(shrub);
     }
-  } else if (fenceType === 'picket') {
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(w * 0.72, 0.82, 0.14), PICKET_WHITE_MAT);
-    rail.position.set(-garageSide * 1.1, 0.44, d / 2 + 5.6);
-    g.add(rail);
-  } else {
-    // Side cedar privacy fence along the non-driveway yard border
-    const fence = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.55, 8.5), FENCE_CEDAR_MAT);
-    fence.position.set(-garageSide * (w / 2 + 1.8), 0.78, -2.2);
-    g.add(fence);
   }
 
-  return { group: g, garageLocal, totalH: eaveY + 3.5 };
+  if (fenceType === 'hedge') {
+    for (const sx of [-1, 1]) {
+      const hxPos = sx * (w * 0.35);
+      if (Math.abs(hxPos - stepX) > 1.45) {
+        const hedge = new THREE.Mesh(new THREE.BoxGeometry(3.15, 0.96, 0.92), HEDGE_MAT);
+        hedge.position.set(hxPos, 0.48, d / 2 + 4.35);
+        hedge.castShadow = true;
+        g.add(hedge);
+      }
+    }
+  } else if (fenceType === 'picket') {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(w * 0.62, 0.84, 0.14), PICKET_WHITE_MAT);
+    rail.position.set(-garageSide * (w * 0.22), 0.44, d / 2 + 5.75);
+    g.add(rail);
+  } else {
+    // Side cedar privacy fence + front corner boxwood hedge
+    const fence = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.55, 8.6), FENCE_CEDAR_MAT);
+    fence.position.set(-garageSide * (w / 2 + 1.8), 0.78, -2.2);
+    const cornerHedge = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.88, 0.88), HEDGE_MAT);
+    cornerHedge.position.set(-garageSide * (w * 0.34), 0.44, d / 2 + 4.25);
+    g.add(fence, cornerHedge);
+  }
+
+  return { group: g, garageLocal, totalH: eaveY + 4.2 };
 }
 
 // Assemble all 68 Burns Park & Lower Burns Park Residential Houses, Driveways, Garages & Tree-Lined Streets!
-export function buildBurnsParkNeighborhood3D({ worldGroup, colliders, mapBuildings }) {
+export function buildBurnsParkNeighborhood3D({ worldGroup, colliders, mapBuildings, animated }) {
   const hood = new THREE.Group();
-  const styles = ['craftsman', 'tudor', 'colonial', 'foursquare'];
+  const origColliderStyles = ['craftsman', 'tudor', 'colonial', 'foursquare'];
+  const archetypes = ['victorian', 'craftsman', 'tudor', 'foursquare', 'colonial'];
   const fences = ['hedge', 'picket', 'cedar'];
-  const houseMinimapColors = ['#8c6244', '#7c6f64', '#6d7a6c', '#945243', '#6b7280'];
+  const houseMinimapColors = ['#6b8369', '#5a738c', '#b89241', '#9c523e', '#763843', '#6e7682', '#874234'];
 
   let idx = 0;
 
   function placeHouse(hx, hz, rotY, opts = {}) {
     const i = idx++;
-    const style = opts.style || styles[i % styles.length];
-    const w = opts.w || (style === 'craftsman' ? 11.2 : style === 'tudor' ? 12.2 : 11.6);
-    const d = opts.d || (style === 'craftsman' ? 9.6 : 9.2);
+    // Preserve exact legacy collider footprint dimensions bit-for-bit on every lot!
+    const origStyle = origColliderStyles[i % origColliderStyles.length];
+    const colW = opts.w || (origStyle === 'craftsman' ? 11.2 : origStyle === 'tudor' ? 12.2 : 11.6);
+    const colD = opts.d || (origStyle === 'craftsman' ? 9.6 : 9.2);
+
+    // Organic deterministic mix of all 5 Ann Arbor architectural archetypes & colorful paint palettes
+    const blockSalt = Math.abs(Math.round(hx * 0.13 + hz * 0.07));
+    const style = opts.style || archetypes[(i * 3 + blockSalt) % archetypes.length];
+    const wallIdx = (i * 7 + blockSalt * 3 + 1) % HOUSE_WALL_PALETTE.length;
+    const roofIdx = (i * 3 + blockSalt) % HOUSE_ROOF_PALETTE.length;
+    const trimIdx = (i * 2 + blockSalt) % HOUSE_TRIM_PALETTE.length;
+    const shutterIdx = (i * 5 + blockSalt * 2) % SHUTTER_PALETTE.length;
+
     const garageSide = opts.garageSide !== undefined ? opts.garageSide : (i % 2 === 0 ? 1 : -1);
     const hasGarage = opts.hasGarage !== undefined ? opts.hasGarage : (i % 3 !== 2);
 
     const { group, garageLocal, totalH } = buildAnnArborHouse3D({
       style,
-      w,
-      d,
-      wallIdx: i * 3 + 1,
-      roofIdx: i * 2,
-      shutterIdx: i,
+      w: colW,
+      d: colD,
+      wallIdx,
+      roofIdx,
+      trimIdx,
+      shutterIdx,
       garageSide,
       hasGarage,
-      fenceType: fences[i % fences.length],
+      fenceType: fences[(i * 2 + blockSalt) % fences.length],
       drivewayLen: opts.drivewayLen || 21.5,
     });
 
@@ -1716,8 +2476,8 @@ export function buildBurnsParkNeighborhood3D({ worldGroup, colliders, mapBuildin
     hood.add(group);
 
     // Exact world-space house collider & minimap footprint
-    const mColor = houseMinimapColors[i % houseMinimapColors.length];
-    registerCardinalBox(colliders, mapBuildings, hx, hz, w, d + 2.0, totalH, rotY, '', mColor);
+    const mColor = houseMinimapColors[(wallIdx + i) % houseMinimapColors.length];
+    registerCardinalBox(colliders, mapBuildings, hx, hz, colW, colD + 2.0, totalH, rotY, '', mColor);
 
     // Exact world-space detached garage collider & minimap footprint
     if (garageLocal) {
@@ -1743,8 +2503,8 @@ export function buildBurnsParkNeighborhood3D({ worldGroup, colliders, mapBuildin
     if (i % 2 === 0) {
       const cosR = Math.cos(rotY);
       const sinR = Math.sin(rotY);
-      const tlx = -garageSide * (w * 0.44);
-      const tlz = d / 2 + 5.2;
+      const tlx = -garageSide * (colW * 0.44);
+      const tlz = colD / 2 + 5.2;
       const twx = hx + tlx * cosR + tlz * sinR;
       const twz = hz - tlx * sinR + tlz * cosR;
       addShadeTree(hood, twx, twz, 0.95 + (i % 3) * 0.12, 0.04);
@@ -1808,6 +2568,18 @@ export function buildBurnsParkNeighborhood3D({ worldGroup, colliders, mapBuildin
   ];
   for (const [tx, tz] of extraTrees) {
     addShadeTree(hood, tx, tz, 1.15, 0.04);
+  }
+
+  // Dynamic twilight/night warm porch lights & parlor windows across all 68 Burns Park homes!
+  if (animated) {
+    animated.push({
+      update(t, _dt, nightFactor = 0.25) {
+        const cozyFlicker = 0.97 + Math.sin(t * 1.9) * 0.03;
+        HOUSE_PORCH_LIGHT_MAT.emissiveIntensity = (0.32 + nightFactor * 1.25) * cozyFlicker;
+        HOUSE_WARM_WIN_MAT.emissiveIntensity = 0.18 + nightFactor * 0.78;
+        HOUSE_DIM_WIN_MAT.emissiveIntensity = 0.03 + nightFactor * 0.24;
+      },
+    });
   }
 
   worldGroup.add(hood);
@@ -1894,57 +2666,122 @@ export function buildSouthUAndBurnsParkDistrict3D({
     brickPlaza: true,
   });
 
-  // 1F. South U Mixed-Use Student Apartment Blocks above Ground-Floor Retail (facing Hill St & Church St)
+  // 1F. Contemporary South U Student Residential High-Rises (Landmark, The Hub / The Nine & Zaragon / Six11!)
+  // Rising behind Good Time Charley's, Pizza House & Rendezvous so all classic South U spots stay 100% unobstructed!
   placeLandmark3D(
-    buildSouthUStudentBlock3D(makeLabelTexture, animated, {
+    buildSouthUStudentHighRise3D(animated, {
       w: 38,
       d: 22,
-      h: 19.5,
-      wallMat: SOUTH_U_BUFF_BRICK,
-      awningColor: 0x7c2d12,
-      signTitle: 'SOUTH U COFFEE & BAGELS',
-      signSub: 'UNIVERSITY TOWERS ANNEX • STUDENT APARTMENTS',
-      signBg: '#271408',
-      signNeon: '#fde047',
-      signAccent: '#f97316',
-      signFace: 'south',
+      podiumH: 8.4,
+      mainShaftH: 28.4,
+      mainStories: 8,
+      setbackH: 8.2,
+      setbackStories: 2,
+      setbackOffsetX: -2.2,
+      brickMat: SOUTH_U_RED_BRICK,
+      metalMat: ARCH_MATS.charcoalMetal,
+      glassMat: ARCH_MATS.blueCurtainGlass,
+      canopyFaces: ['south', 'north', 'west'],
+      lobbyFace: 'south',
+      balconyStyle: 'projecting',
+      signTitle: 'THE LANDMARK • SOUTH U',
+      signSub: 'URBAN MARKET • COFFEE & BAGELS • SKYLINE RESIDENCES',
+      signBg: '#0f172a',
+      signNeon: '#ffcb05',
+      signAccent: '#38bdf8',
+      signFaces: ['south', 'north'],
+      bladeTitle: 'LANDMARK',
+      bladeCorner: [-1, 1],
+      seed: 13,
     }),
     {
       x: 158,
       z: 211,
       w: 38,
       d: 22,
-      h: 19.5,
-      label: 'University Towers Annex',
-      minimapColor: '#92400e',
+      h: 49.0,
+      label: 'Landmark South U',
+      minimapColor: '#0284c7',
       plazaPad: 1.8,
       brickPlaza: true,
     }
   );
 
   placeLandmark3D(
-    buildSouthUStudentBlock3D(makeLabelTexture, animated, {
+    buildSouthUStudentHighRise3D(animated, {
       w: 34,
       d: 22,
-      h: 18.0,
-      wallMat: SOUTH_U_TERRA_BRICK,
-      awningColor: 0x991b1b,
-      signTitle: 'SOUTH U SLICE & SUBS',
-      signSub: 'FOREST AVE STUDENT LOFTS • OPEN LATE',
-      signBg: '#3b0a0a',
-      signNeon: '#fca5a5',
-      signAccent: '#ffcb05',
-      signFace: 'south',
+      podiumH: 8.0,
+      mainShaftH: 25.8,
+      mainStories: 7,
+      setbackH: 7.4,
+      setbackStories: 2,
+      setbackOffsetX: 2.4,
+      brickMat: SOUTH_U_BUFF_BRICK,
+      metalMat: ARCH_MATS.zincPanel,
+      glassMat: ARCH_MATS.emeraldCurtainGlass,
+      canopyFaces: ['south', 'east', 'north'],
+      lobbyFace: 'east',
+      balconyStyle: 'mixed',
+      signTitle: 'THE HUB & NINE • SOUTH U',
+      signSub: 'SLICE & SUBS • STUDENT LOFTS • ROOFTOP TERRACE',
+      signBg: '#172554',
+      signNeon: '#38bdf8',
+      signAccent: '#f97316',
+      signFaces: ['south', 'east'],
+      bladeTitle: 'THEHUB',
+      bladeCorner: [1, 1],
+      seed: 29,
     }),
     {
       x: 205,
       z: 211,
       w: 34,
       d: 22,
-      h: 18.0,
-      label: 'Forest Ave Student Lofts',
-      minimapColor: '#9a3412',
+      h: 45.2,
+      label: 'The Hub South U',
+      minimapColor: '#0ea5e9',
       plazaPad: 1.8,
+      brickPlaza: true,
+    }
+  );
+
+  // NW Corner Gateway of South U & East U (inspired by Six11 & Zaragon Place — clean open lot east of Hatcher!)
+  placeLandmark3D(
+    buildSouthUStudentHighRise3D(animated, {
+      w: 18,
+      d: 24,
+      podiumH: 8.2,
+      mainShaftH: 31.5,
+      mainStories: 9,
+      setbackH: 7.6,
+      setbackStories: 2,
+      setbackOffsetX: 0,
+      brickMat: SOUTH_U_TERRA_BRICK,
+      metalMat: ARCH_MATS.charcoalMetal,
+      glassMat: ARCH_MATS.darkGlass,
+      canopyFaces: ['south', 'east'],
+      lobbyFace: 'south',
+      balconyStyle: 'projecting',
+      signTitle: 'ZARAGON & SIX11 SOUTH U',
+      signSub: 'EAST U ESPRESSO • PINBALL & BOBA • SKYLINE LOFTS',
+      signBg: '#1e1b4b',
+      signNeon: '#fde047',
+      signAccent: '#ec4899',
+      signFaces: ['south', 'east'],
+      bladeTitle: 'SIX11',
+      bladeCorner: [1, 1],
+      seed: 41,
+    }),
+    {
+      x: 95.5,
+      z: 113,
+      w: 18,
+      d: 24,
+      h: 51.2,
+      label: 'Zaragon & Six11',
+      minimapColor: '#6366f1',
+      plazaPad: 1.4,
       brickPlaza: true,
     }
   );
@@ -2016,10 +2853,11 @@ export function buildSouthUAndBurnsParkDistrict3D({
     makeLabelTexture,
   });
 
-  // --- PART 3: BURNS PARK RESIDENTIAL NEIGHBORHOOD (68 Varied Ann Arbor Houses!) ---
+  // --- PART 3: BURNS PARK RESIDENTIAL NEIGHBORHOOD (68 Colorful Ann Arbor Archetype Homes!) ---
   buildBurnsParkNeighborhood3D({
     worldGroup,
     colliders,
     mapBuildings,
+    animated,
   });
 }

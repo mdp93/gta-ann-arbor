@@ -4,7 +4,7 @@ import * as THREE from 'three';
 const grainCache = new Map();
 
 export function getMasonryMaterial(baseHex, mortarHex, {
-  style = 'brick', // 'brick' | 'limestone' | 'terracotta' | 'concrete' | 'clapboard'
+  style = 'brick', // 'brick' | 'limestone' | 'terracotta' | 'concrete' | 'clapboard' | 'shingle' | 'metal_panel'
   roughness = 0.84,
   metalness = 0.05,
   repeatX = 2,
@@ -28,7 +28,13 @@ export function getMasonryMaterial(baseHex, mortarHex, {
   bCtx.fillStyle = '#d0d0d0';
   bCtx.fillRect(0, 0, S, S);
   // Base surface roughness (slightly smoother than mortar joints so faces catch glancing sun/PMREM light)
-  const faceRough = style === 'limestone' ? '#c8c8c8' : style === 'clapboard' ? '#bdbdbd' : '#cfcfcf';
+  const faceRough = style === 'limestone'
+    ? '#c8c8c8'
+    : style === 'clapboard'
+      ? '#bdbdbd'
+      : style === 'metal_panel'
+        ? '#9e9e9e'
+        : '#cfcfcf';
   rCtx.fillStyle = faceRough;
   rCtx.fillRect(0, 0, S, S);
 
@@ -90,6 +96,54 @@ export function getMasonryMaterial(baseHex, mortarHex, {
       rCtx.fillStyle = '#ececec';
       rCtx.fillRect(0, y, S, 3);
     }
+  } else if (style === 'shingle') {
+    const rows = 16;
+    const rh = S / rows;
+    const sw = 24;
+    for (let r = 0; r < rows; r++) {
+      const y = Math.round(r * rh);
+      const off = (r % 2) * (sw / 2);
+      for (let x = -sw; x < S + sw; x += sw) {
+        const shade = ((r * 13 + x * 5) % 5) - 2;
+        if (shade !== 0) {
+          ctx.fillStyle = shade > 0 ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.08)';
+          ctx.fillRect(x + off + 1, y + 1, sw - 2, rh - 2);
+        }
+        ctx.fillStyle = mortarHex;
+        ctx.fillRect(x + off, y + 3, 2, rh - 3);
+        bCtx.fillStyle = '#5a5a5a';
+        bCtx.fillRect(x + off, y + 3, 2, rh - 3);
+      }
+      ctx.fillStyle = 'rgba(0,0,0,0.22)';
+      ctx.fillRect(0, y + rh - 2, S, 2);
+      bCtx.fillStyle = '#4c4c4c';
+      bCtx.fillRect(0, y + rh - 2, S, 2);
+      rCtx.fillStyle = '#efefef';
+      rCtx.fillRect(0, y + rh - 2, S, 2);
+    }
+  } else if (style === 'metal_panel') {
+    const cols = 4;
+    const rows = 4;
+    const cw = S / cols;
+    const rh = S / rows;
+    for (let r = 0; r < rows; r++) {
+      const y = Math.round(r * rh);
+      ctx.fillStyle = mortarHex;
+      ctx.fillRect(0, y, S, 3);
+      bCtx.fillStyle = '#484848';
+      bCtx.fillRect(0, y, S, 3);
+      rCtx.fillStyle = '#dcdcdc';
+      rCtx.fillRect(0, y, S, 3);
+    }
+    for (let c = 0; c < cols; c++) {
+      const x = Math.round(c * cw);
+      ctx.fillStyle = mortarHex;
+      ctx.fillRect(x, 0, 3, S);
+      bCtx.fillStyle = '#484848';
+      bCtx.fillRect(x, 0, 3, S);
+      rCtx.fillStyle = '#dcdcdc';
+      rCtx.fillRect(x, 0, 3, S);
+    }
   }
 
   // Fine mineral grain
@@ -111,12 +165,14 @@ export function getMasonryMaterial(baseHex, mortarHex, {
   roughnessMap.wrapS = roughnessMap.wrapT = THREE.RepeatWrapping;
   if (roughnessMap.repeat) roughnessMap.repeat.set(Math.max(1, repeatX), Math.max(1, repeatY));
 
+  // Keep non-metallic masonry >=0.92 so WeatherController never mistakes wall maps for 0.82 road asphalt
+  const safeRoughness = style === 'metal_panel' ? Math.min(roughness, 0.55) : Math.max(roughness, 0.92);
   const mat = new THREE.MeshStandardMaterial({
     map,
     bumpMap,
-    bumpScale: 0.58,
+    bumpScale: style === 'metal_panel' ? 0.34 : 0.58,
     roughnessMap,
-    roughness: Math.max(roughness, 0.92),
+    roughness: safeRoughness,
     metalness,
   });
   grainCache.set(key, mat);
@@ -176,6 +232,38 @@ export const ARCH_MATS = {
   darkIron: new THREE.MeshStandardMaterial({ color: 0x171b24, roughness: 0.45, metalness: 0.68 }),
   mahoganyWood: new THREE.MeshStandardMaterial({ color: 0x4a2518, roughness: 0.58, metalness: 0.08 }),
   roofMembrane: new THREE.MeshStandardMaterial({ color: 0x2a303a, roughness: 0.9, metalness: 0.08 }),
+  charcoalMetal: getMasonryMaterial('#242a34', '#11151c', {
+    style: 'metal_panel',
+    roughness: 0.38,
+    metalness: 0.66,
+    repeatX: 3,
+    repeatY: 4,
+  }),
+  zincPanel: getMasonryMaterial('#3b4656', '#1e2530', {
+    style: 'metal_panel',
+    roughness: 0.42,
+    metalness: 0.58,
+    repeatX: 3,
+    repeatY: 4,
+  }),
+  champagneMetal: new THREE.MeshStandardMaterial({ color: 0xbca37f, roughness: 0.3, metalness: 0.78 }),
+  balconyGlass: new THREE.MeshStandardMaterial({
+    color: 0xcbe4f9,
+    roughness: 0.14,
+    metalness: 0.55,
+    transparent: true,
+    opacity: 0.58,
+  }),
+  emeraldCurtainGlass: THREE.MeshPhysicalMaterial
+    ? new THREE.MeshPhysicalMaterial({
+        color: 0x164e63,
+        roughness: 0.06,
+        metalness: 0.32,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.04,
+        envMapIntensity: 1.55,
+      })
+    : new THREE.MeshStandardMaterial({ color: 0x164e63, roughness: 0.1, metalness: 0.82, envMapIntensity: 1.55 }),
 };
 
 // Extrude a 3D Pitched Gable Roof Prism (exact triangular roof cross-section!)
@@ -575,4 +663,529 @@ export function buildDowntownMainStreetRowblock({
   }
 
   return root;
+}
+
+// ============================================================================
+// REUSABLE CONTEMPORARY HIGH-RISE PODIUM, CURTAIN-WALL SHAFT, BALCONY & CROWN HELPERS
+// ============================================================================
+
+const UNIT_BOX_GEOM = new THREE.BoxGeometry(1, 1, 1);
+const Y_AXIS = new THREE.Vector3(0, 1, 0);
+
+/**
+ * Packs an array of arbitrary-sized boxes ({ x, y, z, w, h, d, rotY }) sharing one material
+ * into a single THREE.InstancedMesh so high-rise spandrels, mullions, balconies & lit windows
+ * render in minimal draw calls.
+ */
+export function createBatchedBoxInstances(
+  boxes,
+  material,
+  { castShadow = false, receiveShadow = false } = {}
+) {
+  if (!boxes || boxes.length === 0) return null;
+  const inst = new THREE.InstancedMesh(UNIT_BOX_GEOM, material, boxes.length);
+  inst.castShadow = castShadow;
+  inst.receiveShadow = receiveShadow;
+  const pos = new THREE.Vector3();
+  const quat = new THREE.Quaternion();
+  const scl = new THREE.Vector3();
+  const mat4 = new THREE.Matrix4();
+
+  for (let i = 0; i < boxes.length; i++) {
+    const b = boxes[i];
+    pos.set(b.x, b.y, b.z);
+    quat.setFromAxisAngle(Y_AXIS, b.rotY || 0);
+    scl.set(b.w, b.h, b.d);
+    mat4.compose(pos, quat, scl);
+    inst.setMatrixAt(i, mat4);
+  }
+  if (inst.instanceMatrix) inst.instanceMatrix.needsUpdate = true;
+  return inst;
+}
+
+/**
+ * Builds a ground-floor + optional mezzanine mixed-use retail & residential lobby podium
+ * with recessed glowing glass, masonry/limestone piers, cantilevered dark-metal canopies,
+ * under-canopy warm light strips, and a double-height lobby entrance portal.
+ */
+export function buildHighRisePodium3D({
+  w,
+  d,
+  h = 8.4,
+  podiumMat = ARCH_MATS.limestone,
+  accentMat = ARCH_MATS.charcoalMetal,
+  trimMat = ARCH_MATS.limestoneLight,
+  lobbyGlassMat = ARCH_MATS.warmWindowGlass,
+  retailGlassMat = ARCH_MATS.darkGlass,
+  canopyFaces = ['south'],
+  lobbyFace = 'south',
+  soffitGlowMat = ARCH_MATS.warmWindowGlass,
+  baysX = null,
+  baysZ = null,
+} = {}) {
+  const g = new THREE.Group();
+  const numX = baysX || Math.max(3, Math.round(w / 5.5));
+  const numZ = baysZ || Math.max(3, Math.round(d / 5.5));
+  const groundH = Math.min(5.2, h * 0.62);
+
+  // Granite base curb + warm recessed ground-floor retail/lobby glass core
+  const curb = new THREE.Mesh(new THREE.BoxGeometry(w + 0.3, 0.52, d + 0.3), ARCH_MATS.graniteDark);
+  curb.position.y = 0.26;
+  g.add(curb);
+
+  const retailWarmCore = new THREE.Mesh(
+    new THREE.BoxGeometry(w - 1.1, groundH - 0.3, d - 1.1),
+    lobbyGlassMat
+  );
+  retailWarmCore.position.y = groundH * 0.5 + 0.1;
+  g.add(retailWarmCore);
+
+  // Upper podium level (if h > groundH + 1.0)
+  if (h > groundH + 1.0) {
+    const upperPodiumH = h - groundH;
+    const upperGlass = new THREE.Mesh(
+      new THREE.BoxGeometry(w - 0.95, upperPodiumH - 0.25, d - 0.95),
+      retailGlassMat
+    );
+    upperGlass.position.y = groundH + upperPodiumH * 0.5;
+    g.add(upperGlass);
+
+    const midBand = new THREE.Mesh(new THREE.BoxGeometry(w + 0.16, 0.72, d + 0.16), accentMat);
+    midBand.position.y = groundH;
+    midBand.castShadow = true;
+    g.add(midBand);
+  }
+
+  // Batched structural masonry/limestone podium piers around perimeter
+  const pierBoxes = [];
+  const pierW = 0.96;
+  const pierD = 0.62;
+  for (let i = 0; i <= numX; i++) {
+    const px = -w / 2 + (i / numX) * w;
+    const pw = (i === 0 || i === numX) ? pierW * 1.3 : pierW;
+    for (const sz of [-1, 1]) {
+      pierBoxes.push({ x: px, y: h / 2, z: sz * (d / 2 - pierD * 0.45), w: pw, h, d: pierD });
+    }
+  }
+  for (let j = 1; j < numZ; j++) {
+    const pz = -d / 2 + (j / numZ) * d;
+    for (const sx of [-1, 1]) {
+      pierBoxes.push({ x: sx * (w / 2 - pierD * 0.45), y: h / 2, z: pz, w: pierD, h, d: pierW });
+    }
+  }
+  const piersInst = createBatchedBoxInstances(pierBoxes, podiumMat, { castShadow: true, receiveShadow: true });
+  if (piersInst) g.add(piersInst);
+
+  // Podium cornice coping ledge + rooftop terrace guardrail
+  const cornice = new THREE.Mesh(new THREE.BoxGeometry(w + 0.75, 0.58, d + 0.75), trimMat);
+  cornice.position.y = h + 0.24;
+  cornice.castShadow = true;
+  g.add(cornice);
+
+  // Sleek cantilevered dark-metal retail canopies with glowing soffit light strips
+  for (const face of canopyFaces) {
+    const isEW = face === 'east' || face === 'west';
+    const sign = (face === 'east' || face === 'south') ? 1 : -1;
+    const span = (isEW ? d : w) * 0.86;
+    const canopy = new THREE.Mesh(
+      new THREE.BoxGeometry(isEW ? 2.1 : span, 0.26, isEW ? span : 2.1),
+      accentMat
+    );
+    const soffit = new THREE.Mesh(
+      new THREE.BoxGeometry(isEW ? 1.5 : span * 0.92, 0.08, isEW ? span * 0.92 : 1.5),
+      soffitGlowMat
+    );
+    if (isEW) {
+      canopy.position.set(sign * (w / 2 + 1.02), groundH - 0.35, 0);
+      soffit.position.set(sign * (w / 2 + 0.96), groundH - 0.49, 0);
+    } else {
+      canopy.position.set(0, groundH - 0.35, sign * (d / 2 + 1.02));
+      soffit.position.set(0, groundH - 0.49, sign * (d / 2 + 0.96));
+    }
+    canopy.castShadow = true;
+    g.add(canopy, soffit);
+  }
+
+  // Signature Double-Height Lit Lobby Entrance Vestibule Portal
+  if (lobbyFace) {
+    const isEW = lobbyFace === 'east' || lobbyFace === 'west';
+    const sign = (lobbyFace === 'east' || lobbyFace === 'south') ? 1 : -1;
+    const portalH = Math.min(h - 0.4, groundH + 1.8);
+    const portalSpan = Math.min(7.2, (isEW ? d : w) * 0.36);
+    const frame = new THREE.Mesh(
+      new THREE.BoxGeometry(isEW ? 1.35 : portalSpan + 1.1, portalH, isEW ? portalSpan + 1.1 : 1.35),
+      ARCH_MATS.champagneMetal
+    );
+    const vestGlass = new THREE.Mesh(
+      new THREE.BoxGeometry(isEW ? 1.55 : portalSpan, portalH - 0.55, isEW ? portalSpan : 1.55),
+      soffitGlowMat
+    );
+    if (isEW) {
+      frame.position.set(sign * (w / 2 + 0.42), portalH / 2, 0);
+      vestGlass.position.set(sign * (w / 2 + 0.46), (portalH - 0.55) / 2 + 0.1, 0);
+    } else {
+      frame.position.set(0, portalH / 2, sign * (d / 2 + 0.42));
+      vestGlass.position.set(0, (portalH - 0.55) / 2 + 0.1, sign * (d / 2 + 0.46));
+    }
+    g.add(frame, vestGlass);
+  }
+
+  return g;
+}
+
+/**
+ * Builds a contemporary multi-story residential or mixed-use tower shaft above baseY,
+ * mixing warm brick/limestone piers, dark metal/aluminum spandrels & mullions,
+ * recessed reflective curtain-wall glass, scattered warm-glowing twilight/night suites,
+ * and batched projecting or corner-recessed glass-railed balconies.
+ */
+export function buildHighRiseTowerShaft3D({
+  w,
+  d,
+  baseY = 8.4,
+  shaftH = 34.0,
+  stories = 10,
+  primaryMat = ARCH_MATS.charcoalMetal,
+  secondaryMat = ARCH_MATS.limestone,
+  mullionMat = ARCH_MATS.steelMullion,
+  glassMat = ARCH_MATS.blueCurtainGlass,
+  litWindowMat = ARCH_MATS.warmWindowGlass,
+  balconyDeckMat = ARCH_MATS.precastWhite,
+  balconyGlassMat = ARCH_MATS.balconyGlass,
+  baysX = null,
+  baysZ = null,
+  balconyStyle = 'projecting', // 'projecting' | 'corner_recessed' | 'mixed' | 'none'
+  seed = 17,
+} = {}) {
+  const g = new THREE.Group();
+  const storyH = shaftH / Math.max(1, stories);
+  const numX = baysX || Math.max(3, Math.round(w / 4.8));
+  const numZ = baysZ || Math.max(3, Math.round(d / 4.8));
+  const recess = 0.48;
+
+  // 1. Floor-to-Ceiling Recessed Curtain-Wall Reflective Glass Core
+  const coreW = Math.max(2.0, w - recess * 2);
+  const coreD = Math.max(2.0, d - recess * 2);
+  const glassCore = new THREE.Mesh(new THREE.BoxGeometry(coreW, shaftH - 0.15, coreD), glassMat);
+  glassCore.position.y = baseY + shaftH / 2;
+  glassCore.castShadow = true;
+  g.add(glassCore);
+
+  // 2. Scattered Warm-Glowing Interior Rooms behind Glass (1 batched InstancedMesh!)
+  const litBoxes = [];
+  const bayW = coreW / numX;
+  const bayD = coreD / numZ;
+  for (let s = 0; s < stories; s++) {
+    const sy = baseY + (s + 0.5) * storyH;
+    // Deterministic scattered evening occupancy (~38% of bays glow warmly!)
+    for (let ix = 0; ix < numX; ix++) {
+      if (((s * 13 + ix * 7 + seed) % 5) <= 1) {
+        const lx = -coreW / 2 + (ix + 0.5) * bayW;
+        const side = ((s + ix + seed) % 2 === 0) ? 1 : -1;
+        litBoxes.push({
+          x: lx,
+          y: sy,
+          z: side * (coreD / 2 - 0.32),
+          w: bayW * 0.76,
+          h: storyH * 0.74,
+          d: 0.72,
+        });
+      }
+    }
+    for (let iz = 1; iz < numZ - 1; iz++) {
+      if (((s * 11 + iz * 9 + seed) % 5) === 0) {
+        const lz = -coreD / 2 + (iz + 0.5) * bayD;
+        const side = ((s + iz + seed) % 2 === 0) ? 1 : -1;
+        litBoxes.push({
+          x: side * (coreW / 2 - 0.32),
+          y: sy,
+          z: lz,
+          w: 0.72,
+          h: storyH * 0.74,
+          d: bayD * 0.76,
+        });
+      }
+    }
+  }
+  const litInst = createBatchedBoxInstances(litBoxes, litWindowMat);
+  if (litInst) g.add(litInst);
+
+  // 3. Full-Height Primary Brick/Limestone Vertical Framing Piers & Secondary Metal Panels
+  const primaryBoxes = [];
+  const secondaryBoxes = [];
+  const mullionBoxes = [];
+
+  for (let i = 0; i <= numX; i++) {
+    const px = -w / 2 + (i / numX) * w;
+    const isCorner = i === 0 || i === numX;
+    const isMajorBrickPier = isCorner || i % 2 === 0;
+    const pw = isCorner ? 1.05 : 0.68;
+    for (const sz of [-1, 1]) {
+      const targetArr = isMajorBrickPier ? secondaryBoxes : primaryBoxes;
+      targetArr.push({
+        x: px,
+        y: baseY + shaftH / 2,
+        z: sz * (d / 2 - recess * 0.45),
+        w: pw,
+        h: shaftH,
+        d: recess + 0.08,
+      });
+      if (i < numX) {
+        const midX = px + (w / numX) * 0.5;
+        mullionBoxes.push({
+          x: midX,
+          y: baseY + shaftH / 2,
+          z: sz * (coreD / 2 + 0.05),
+          w: 0.1,
+          h: shaftH,
+          d: 0.14,
+        });
+      }
+    }
+  }
+
+  for (let j = 0; j <= numZ; j++) {
+    const pz = -d / 2 + (j / numZ) * d;
+    const isCorner = j === 0 || j === numZ;
+    const isMajorBrickPier = j % 2 === 0;
+    if (!isCorner) {
+      for (const sx of [-1, 1]) {
+        const targetArr = isMajorBrickPier ? secondaryBoxes : primaryBoxes;
+        targetArr.push({
+          x: sx * (w / 2 - recess * 0.45),
+          y: baseY + shaftH / 2,
+          z: pz,
+          w: recess + 0.08,
+          h: shaftH,
+          d: 0.68,
+        });
+      }
+    }
+    if (j < numZ) {
+      const midZ = pz + (d / numZ) * 0.5;
+      for (const sx of [-1, 1]) {
+        mullionBoxes.push({
+          x: sx * (coreW / 2 + 0.05),
+          y: baseY + shaftH / 2,
+          z: midZ,
+          w: 0.14,
+          h: shaftH,
+          d: 0.1,
+        });
+      }
+    }
+  }
+
+  // Horizontal Floor Spandrel Bands across every story
+  for (let s = 0; s <= stories; s++) {
+    const sy = baseY + s * storyH;
+    const isAccentBand = s === stories || s % 3 === 0;
+    const bandH = s === stories ? 0.78 : 0.48;
+    (isAccentBand ? secondaryBoxes : primaryBoxes).push({
+      x: 0,
+      y: sy,
+      z: 0,
+      w: w + 0.1,
+      h: bandH,
+      d: d + 0.1,
+    });
+  }
+
+  // 4. Stacked Projecting Balconies & Recessed Corner Balcony Loggias (Batched!)
+  const balcSlabBoxes = [];
+  const balcGlassBoxes = [];
+
+  if (balconyStyle !== 'none') {
+    for (let s = 1; s < stories; s++) {
+      const fy = baseY + s * storyH;
+
+      // Projecting stacked balcony columns on North/South faces
+      if (balconyStyle === 'projecting' || balconyStyle === 'mixed') {
+        for (let ix = 1; ix < numX - 1; ix += 2) {
+          const bx = -w / 2 + (ix + 0.5) * (w / numX);
+          const bw = Math.min(3.8, (w / numX) * 0.84);
+          const proj = 1.18;
+          for (const sz of [-1, 1]) {
+            balcSlabBoxes.push({
+              x: bx,
+              y: fy + 0.12,
+              z: sz * (d / 2 + proj * 0.48),
+              w: bw,
+              h: 0.24,
+              d: proj,
+            });
+            balcGlassBoxes.push({
+              x: bx,
+              y: fy + 0.68,
+              z: sz * (d / 2 + proj - 0.06),
+              w: bw,
+              h: 0.92,
+              d: 0.08,
+            });
+            mullionBoxes.push({
+              x: bx,
+              y: fy + 1.16,
+              z: sz * (d / 2 + proj - 0.06),
+              w: bw + 0.06,
+              h: 0.07,
+              d: 0.11,
+            });
+          }
+        }
+      }
+
+      // Sleek Corner Balconies wrapping the building corners
+      if (balconyStyle === 'corner_recessed' || balconyStyle === 'mixed') {
+        const cw = Math.min(3.6, (w / numX) * 0.95);
+        const cd = Math.min(3.6, (d / numZ) * 0.95);
+        for (const sx of [-1, 1]) {
+          for (const sz of [-1, 1]) {
+            if ((sx + sz + s) % 2 !== 0 && balconyStyle === 'mixed') continue;
+            const cx = sx * (w / 2 - cw * 0.48 + 0.38);
+            const cz = sz * (d / 2 - cd * 0.48 + 0.38);
+            balcSlabBoxes.push({
+              x: cx,
+              y: fy + 0.12,
+              z: cz,
+              w: cw + 0.72,
+              h: 0.24,
+              d: cd + 0.72,
+            });
+            balcGlassBoxes.push({
+              x: cx,
+              y: fy + 0.68,
+              z: sz * (d / 2 + 0.7),
+              w: cw + 0.68,
+              h: 0.92,
+              d: 0.08,
+            });
+            balcGlassBoxes.push({
+              x: sx * (w / 2 + 0.7),
+              y: fy + 0.68,
+              z: cz,
+              w: 0.08,
+              h: 0.92,
+              d: cd + 0.68,
+            });
+          }
+        }
+      }
+    }
+  }
+
+  const pInst = createBatchedBoxInstances(primaryBoxes, primaryMat, { castShadow: true, receiveShadow: true });
+  const sInst = createBatchedBoxInstances(secondaryBoxes, secondaryMat, { castShadow: true, receiveShadow: true });
+  const mInst = createBatchedBoxInstances(mullionBoxes, mullionMat);
+  const bsInst = createBatchedBoxInstances(balcSlabBoxes, balconyDeckMat, { castShadow: true });
+  const bgInst = createBatchedBoxInstances(balcGlassBoxes, balconyGlassMat);
+
+  if (pInst) g.add(pInst);
+  if (sInst) g.add(sInst);
+  if (mInst) g.add(mInst);
+  if (bsInst) g.add(bsInst);
+  if (bgInst) g.add(bgInst);
+
+  return g;
+}
+
+/**
+ * Builds a stepped upper rooftop amenity terrace, glowing sky-lounge pavilion / pergola,
+ * perimeter glass windbreak, and architectural mechanical penthouse with HVAC chillers.
+ */
+export function buildHighRiseRooftopCrown3D({
+  w,
+  d,
+  baseY,
+  penthouseH = 4.2,
+  wallMat = ARCH_MATS.charcoalMetal,
+  trimMat = ARCH_MATS.limestoneLight,
+  glowMat = ARCH_MATS.warmWindowGlass,
+  hasSkyTerrace = true,
+} = {}) {
+  const g = new THREE.Group();
+
+  // Roof deck membrane + perimeter parapet / translucent glass terrace windscreen
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(w, 0.34, d), ARCH_MATS.roofMembrane);
+  deck.position.y = baseY + 0.17;
+  g.add(deck);
+
+  const railBoxes = [
+    { x: 0, y: baseY + 0.85, z: d / 2 - 0.12, w: w - 0.2, h: 1.05, d: 0.1 },
+    { x: 0, y: baseY + 0.85, z: -d / 2 + 0.12, w: w - 0.2, h: 1.05, d: 0.1 },
+    { x: w / 2 - 0.12, y: baseY + 0.85, z: 0, w: 0.1, h: 1.05, d: d - 0.2 },
+    { x: -w / 2 + 0.12, y: baseY + 0.85, z: 0, w: 0.1, h: 1.05, d: d - 0.2 },
+  ];
+  const railInst = createBatchedBoxInstances(railBoxes, ARCH_MATS.balconyGlass);
+  if (railInst) g.add(railInst);
+
+  // Stepped Mechanical & Sky-Lounge Penthouse (offset toward rear/center)
+  const pw = w * 0.54;
+  const pd = d * 0.52;
+  const pzOff = hasSkyTerrace ? -d * 0.14 : 0;
+  const pentBody = new THREE.Mesh(new THREE.BoxGeometry(pw, penthouseH, pd), wallMat);
+  pentBody.position.set(0, baseY + 0.3 + penthouseH / 2, pzOff);
+  pentBody.castShadow = true;
+  g.add(pentBody);
+
+  // Glowing Architectural Crown Clerestory Light Band around Penthouse
+  const crownGlow = new THREE.Mesh(
+    new THREE.BoxGeometry(pw + 0.22, 0.68, pd + 0.22),
+    glowMat
+  );
+  crownGlow.position.set(0, baseY + penthouseH - 0.35, pzOff);
+  g.add(crownGlow);
+
+  const pentCap = new THREE.Mesh(new THREE.BoxGeometry(pw + 0.85, 0.38, pd + 0.85), trimMat);
+  pentCap.position.set(0, baseY + 0.3 + penthouseH + 0.18, pzOff);
+  pentCap.castShadow = true;
+  g.add(pentCap);
+
+  // Twin Rooftop Chiller / Fan Units atop Mechanical Penthouse
+  for (const fx of [-pw * 0.24, pw * 0.24]) {
+    const hvac = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.35, 2.0), ARCH_MATS.steelMullion);
+    hvac.position.set(fx, baseY + penthouseH + 1.0, pzOff);
+    const fan = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.68, 0.32, 10), ARCH_MATS.darkIron);
+    fan.position.set(fx, baseY + penthouseH + 1.78, pzOff);
+    g.add(hvac, fan);
+  }
+
+  // Front Rooftop Amenity Sky-Terrace Pergola, Planters & Glowing Fire-Lounge!
+  if (hasSkyTerrace) {
+    const terraceZ = d * 0.24;
+    const tw = Math.min(w * 0.68, 14.0);
+    const td = Math.min(d * 0.34, 6.4);
+
+    const woodDeck = new THREE.Mesh(new THREE.BoxGeometry(tw, 0.16, td), ARCH_MATS.mahoganyWood);
+    woodDeck.position.set(0, baseY + 0.4, terraceZ);
+    g.add(woodDeck);
+
+    // Illuminated Metal Pergola Trellis + Warm Lantern Strip
+    const pergolaBoxes = [];
+    for (const px of [-tw * 0.44, 0, tw * 0.44]) {
+      for (const pz of [terraceZ - td * 0.4, terraceZ + td * 0.4]) {
+        pergolaBoxes.push({ x: px, y: baseY + 1.85, z: pz, w: 0.22, h: 2.8, d: 0.22 });
+      }
+    }
+    for (let lx = -tw * 0.44; lx <= tw * 0.45; lx += Math.max(1.2, tw / 7)) {
+      pergolaBoxes.push({ x: lx, y: baseY + 3.25, z: terraceZ, w: 0.16, h: 0.2, d: td * 0.92 });
+    }
+    const pergInst = createBatchedBoxInstances(pergolaBoxes, ARCH_MATS.darkIron, { castShadow: true });
+    if (pergInst) g.add(pergInst);
+
+    const terraceGlowStrip = new THREE.Mesh(
+      new THREE.BoxGeometry(tw * 0.84, 0.14, td * 0.68),
+      glowMat
+    );
+    terraceGlowStrip.position.set(0, baseY + 3.12, terraceZ);
+    g.add(terraceGlowStrip);
+
+    // Glowing Rooftop Fire-Pit Table
+    const fireBase = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.62, 1.2), ARCH_MATS.graniteDark);
+    fireBase.position.set(0, baseY + 0.75, terraceZ);
+    const fireFlame = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.25, 0.45), glowMat);
+    fireFlame.position.set(0, baseY + 1.12, terraceZ);
+    g.add(fireBase, fireFlame);
+  }
+
+  return g;
 }

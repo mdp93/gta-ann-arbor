@@ -4,6 +4,9 @@ import {
   ARCH_MATS,
   createPitchedRoofMesh,
   build3DArchitecturalWing,
+  buildHighRisePodium3D,
+  buildHighRiseTowerShaft3D,
+  buildHighRiseRooftopCrown3D,
 } from './architecture3D.js';
 import { SIDEWALK_HEIGHT } from './worldData.js';
 
@@ -489,4 +492,171 @@ export function buildDowntownUrbanPaving3D(worldGroup) {
   }
 
   worldGroup.add(urban);
+}
+
+// Shared twilight/night glowing interior window & lobby materials for Downtown Mixed-Use High-Rises
+const DOWNTOWN_TOWER_LIT_MAT = new THREE.MeshStandardMaterial({
+  color: 0xffe4b0,
+  emissive: 0xf59e0b,
+  emissiveIntensity: 0.32,
+  roughness: 0.14,
+  metalness: 0.44,
+});
+const DOWNTOWN_LOBBY_GLOW_MAT = new THREE.MeshStandardMaterial({
+  color: 0xfff3c9,
+  emissive: 0xfbbf24,
+  emissiveIntensity: 0.56,
+  roughness: 0.18,
+  metalness: 0.28,
+});
+const DOWNTOWN_AV_BEACON_MAT = new THREE.MeshStandardMaterial({
+  color: 0xff4d4d,
+  emissive: 0xef4444,
+  emissiveIntensity: 0.9,
+  roughness: 0.2,
+});
+
+// 8. CONTEMPORARY MIXED-USE DOWNTOWN TOWERS FLANKING HISTORIC MAIN STREET
+//    (One Fifth Avenue, Ashley Terrace & South Ashley Tower — curtain-wall glass + brick/limestone podiums!)
+export function buildDowntownMixedUseTower3D(makeSign, animatedList, {
+  w = 22,
+  d = 44,
+  podiumH = 10.4,
+  mainShaftH = 34.0,
+  mainStories = 10,
+  setbackH = 6.8,
+  setbackStories = 2,
+  podiumMat = ARCH_MATS.limestone,
+  shaftPrimaryMat = ARCH_MATS.charcoalMetal,
+  shaftSecondaryMat = ARCH_MATS.limestoneLight,
+  mullionMat = ARCH_MATS.steelMullion,
+  glassMat = ARCH_MATS.blueCurtainGlass,
+  canopyFaces = ['east', 'north'],
+  lobbyFace = 'east',
+  balconyStyle = 'corner_recessed',
+  signTitle = 'ONE FIFTH AVENUE',
+  signSub = 'DOWNTOWN RESIDENCES & OFFICES',
+  signBg = '#0f172a',
+  signFg = '#fde047',
+  signFace = 'east',
+  seed = 19,
+} = {}) {
+  const g = new THREE.Group();
+
+  // 1. Brick / Indiana Limestone Street-Wall Podium with Lit Double-Height Lobby Entrance & Metal Canopies
+  const podium = buildHighRisePodium3D({
+    w,
+    d,
+    h: podiumH,
+    podiumMat,
+    accentMat: ARCH_MATS.charcoalMetal,
+    trimMat: ARCH_MATS.limestoneLight,
+    lobbyGlassMat: DOWNTOWN_TOWER_LIT_MAT,
+    retailGlassMat: glassMat,
+    canopyFaces,
+    lobbyFace,
+    soffitGlowMat: DOWNTOWN_LOBBY_GLOW_MAT,
+  });
+  g.add(podium);
+
+  // 2. Sleek Curtain-Wall Glass Upper Shaft with Recessed Corner Balconies & Twilight/Night Interior Glow
+  const shaftW = Math.max(10.5, w - 2.4);
+  const shaftD = Math.max(18.0, d - 5.2);
+  const mainShaft = buildHighRiseTowerShaft3D({
+    w: shaftW,
+    d: shaftD,
+    baseY: podiumH + 0.3,
+    shaftH: mainShaftH,
+    stories: mainStories,
+    primaryMat: shaftPrimaryMat,
+    secondaryMat: shaftSecondaryMat,
+    mullionMat,
+    glassMat,
+    litWindowMat: DOWNTOWN_TOWER_LIT_MAT,
+    balconyDeckMat: ARCH_MATS.precastWhite,
+    balconyGlassMat: ARCH_MATS.balconyGlass,
+    balconyStyle,
+    seed,
+  });
+  g.add(mainShaft);
+
+  // 3. Stepped Upper Executive / Penthouse Setback
+  const upperBaseY = podiumH + 0.3 + mainShaftH;
+  const collar = new THREE.Mesh(
+    new THREE.BoxGeometry(shaftW + 0.6, 0.42, shaftD + 0.6),
+    ARCH_MATS.limestoneLight
+  );
+  collar.position.y = upperBaseY + 0.12;
+  collar.castShadow = true;
+  g.add(collar);
+
+  const upperW = shaftW * 0.78;
+  const upperD = shaftD * 0.76;
+  const upperShaft = buildHighRiseTowerShaft3D({
+    w: upperW,
+    d: upperD,
+    baseY: upperBaseY + 0.3,
+    shaftH: setbackH,
+    stories: setbackStories,
+    primaryMat: shaftPrimaryMat,
+    secondaryMat: ARCH_MATS.champagneMetal,
+    mullionMat: ARCH_MATS.champagneMetal,
+    glassMat,
+    litWindowMat: DOWNTOWN_TOWER_LIT_MAT,
+    balconyDeckMat: ARCH_MATS.precastWhite,
+    balconyGlassMat: ARCH_MATS.balconyGlass,
+    balconyStyle: 'corner_recessed',
+    seed: seed + 23,
+  });
+  g.add(upperShaft);
+
+  // 4. Rooftop Mechanical Penthouse, Illuminated Crown Band & Aviation Warning Beacon (for ARB Flights!)
+  const roofY = upperBaseY + 0.3 + setbackH;
+  const crown = buildHighRiseRooftopCrown3D({
+    w: upperW,
+    d: upperD,
+    baseY: roofY,
+    penthouseH: 4.3,
+    wallMat: shaftPrimaryMat,
+    trimMat: ARCH_MATS.limestoneLight,
+    glowMat: DOWNTOWN_LOBBY_GLOW_MAT,
+    hasSkyTerrace: true,
+  });
+  g.add(crown);
+
+  const mastH = 3.8;
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.1, mastH, 6), ARCH_MATS.steelMullion);
+  mast.position.set(0, roofY + 4.5 + mastH / 2, -upperD * 0.14);
+  const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), DOWNTOWN_AV_BEACON_MAT);
+  beacon.position.set(0, roofY + 4.5 + mastH + 0.14, -upperD * 0.14);
+  g.add(mast, beacon);
+
+  // 5. Lobby Entrance Architectural Signboard
+  const isEW = signFace === 'east' || signFace === 'west';
+  const fSign = (signFace === 'east' || signFace === 'south') ? 1 : -1;
+  const faceSpan = isEW ? d : w;
+  addSignRig(g, makeSign, signTitle, {
+    x: isEW ? fSign * (w / 2 + 0.36) : 0,
+    y: 5.8,
+    z: isEW ? 0 : fSign * (d / 2 + 0.36),
+    rotY: signFace === 'south' ? 0 : signFace === 'north' ? Math.PI : signFace === 'east' ? Math.PI / 2 : -Math.PI / 2,
+    w: Math.min(faceSpan * 0.54, 18.5),
+    h: 1.95,
+    bg: signBg,
+    fg: signFg,
+    subText: signSub,
+  });
+
+  if (animatedList) {
+    animatedList.push({
+      update(t, _dt, nightFactor = 0.25) {
+        DOWNTOWN_TOWER_LIT_MAT.emissiveIntensity = 0.18 + nightFactor * 0.85;
+        DOWNTOWN_LOBBY_GLOW_MAT.emissiveIntensity = 0.38 + nightFactor * 1.1;
+        const blink = Math.sin(t * 3.4) > 0.15 ? 1.0 : 0.22;
+        DOWNTOWN_AV_BEACON_MAT.emissiveIntensity = (0.45 + nightFactor * 1.35) * blink;
+      },
+    });
+  }
+
+  return g;
 }
