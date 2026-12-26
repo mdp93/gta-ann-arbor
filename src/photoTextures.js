@@ -312,7 +312,8 @@ export const PHOTO_FACADE_SPECS = {
     url: './assets/buildings/law_quad_wing.jpg',
     crop: [0.305, 0.420, 0.750, 0.815],
     w: 1024, h: 512,
-    frameHex: '#8d7f6c',
+    frameHex: '#6a5642',
+    tintHex: '#bfa88c',
     surfaceProfile: 'stone_glass',
     emissiveWindows: true,
   },
@@ -320,14 +321,16 @@ export const PHOTO_FACADE_SPECS = {
     url: './assets/buildings/law_quad.jpg',
     crop: [0.10, 0.27, 0.82, 0.81],
     w: 1024, h: 512,
-    frameHex: '#c8bfb0',
+    frameHex: '#7d6b57',
+    tintHex: '#b59d80',
     surfaceProfile: 'stone_glass',
   },
   law_quad_cathedral_window: {
     url: './assets/buildings/law_quad_cathedral.jpg',
     crop: [0.708, 0.440, 0.822, 0.705],
     w: 512, h: 1024,
-    frameHex: '#8b7e6b',
+    frameHex: '#695642',
+    tintHex: '#c4ae92',
     surfaceProfile: 'stone_glass',
     padRatio: 0.008,
     emissiveWindows: true,
@@ -336,7 +339,8 @@ export const PHOTO_FACADE_SPECS = {
     url: './assets/buildings/law_quad_cathedral.jpg',
     crop: [0.598, 0.168, 0.648, 0.292],
     w: 384, h: 512,
-    frameHex: '#9d917e',
+    frameHex: '#73614d',
+    tintHex: '#b59e82',
     surfaceProfile: 'stone_glass',
     padRatio: 0.01,
   },
@@ -344,7 +348,8 @@ export const PHOTO_FACADE_SPECS = {
     url: './assets/buildings/law_quad_cathedral.jpg',
     crop: [0.142, 0.356, 0.380, 0.735],
     w: 1024, h: 1024,
-    frameHex: '#8c7e6b',
+    frameHex: '#6b5743',
+    tintHex: '#b8a184',
     surfaceProfile: 'stone_glass',
     padRatio: 0.01,
     emissiveWindows: true,
@@ -353,7 +358,8 @@ export const PHOTO_FACADE_SPECS = {
     url: './assets/buildings/law_quad_wing.jpg',
     crop: [0.522, 0.485, 0.658, 0.815],
     w: 512, h: 768,
-    frameHex: '#cfc6b6',
+    frameHex: '#87755f',
+    tintHex: '#ad987d',
     surfaceProfile: 'stone_glass',
     padRatio: 0.008,
     emissiveWindows: true,
@@ -362,7 +368,8 @@ export const PHOTO_FACADE_SPECS = {
     url: './assets/buildings/law_quad_wing.jpg',
     crop: [0.320, 0.595, 0.498, 0.805],
     w: 512, h: 512,
-    frameHex: '#8a7c69',
+    frameHex: '#695642',
+    tintHex: '#bfa98d',
     surfaceProfile: 'stone_glass',
     padRatio: 0.01,
     emissiveWindows: true,
@@ -371,7 +378,8 @@ export const PHOTO_FACADE_SPECS = {
     url: './assets/buildings/law_quad_wing.jpg',
     crop: [0.686, 0.588, 0.748, 0.800],
     w: 384, h: 768,
-    frameHex: '#b9af9e',
+    frameHex: '#786651',
+    tintHex: '#b69f83',
     surfaceProfile: 'stone_glass',
     padRatio: 0.008,
     emissiveWindows: true,
@@ -380,7 +388,8 @@ export const PHOTO_FACADE_SPECS = {
     url: './assets/buildings/law_quad_portal.jpg',
     crop: [0.348, 0.180, 0.658, 0.865],
     w: 768, h: 1024,
-    frameHex: '#b7ae9e',
+    frameHex: '#7d6c57',
+    tintHex: '#b39d82',
     surfaceProfile: 'stone_glass',
     padRatio: 0.006,
     emissiveWindows: true,
@@ -389,16 +398,18 @@ export const PHOTO_FACADE_SPECS = {
     url: './assets/buildings/law_quad_arch.jpg',
     crop: [0.290, 0.008, 0.720, 0.285],
     w: 1024, h: 512,
-    frameHex: '#d5cdbd',
+    frameHex: '#8a7862',
+    tintHex: '#a89378',
     surfaceProfile: 'stone_glass',
     padRatio: 0.008,
     emissiveWindows: true,
   },
   law_quad_turret_stone: {
-    url: './assets/buildings/law_quad_arch.jpg',
-    crop: [0.072, 0.260, 0.248, 0.800],
-    w: 512, h: 1024,
-    frameHex: '#9d907d',
+    url: './assets/buildings/law_quad_wing.jpg',
+    crop: [0.312, 0.455, 0.505, 0.585],
+    w: 512, h: 512,
+    frameHex: '#695642',
+    tintHex: '#bfa88c',
     surfaceProfile: 'stone_glass',
     padRatio: 0.0,
   },
@@ -826,8 +837,10 @@ export function getPhotoFacadeMaterial(photoKey, fallbackMat, options = {}) {
 
       const profile = spec.surfaceProfile || 'brick_glass';
 
-      // Clear fallback tint color to white once real sRGB photo texture arrives so colors stay true-to-life
-      if (mat.color && mat.color.setHex) mat.color.setHex(0xffffff);
+      // Apply optional architectural stone/masonry warm tint (or clear to white for untinted sRGB photos)
+      const tint = options.tintHex || spec.tintHex || 0xffffff;
+      if (mat.color && mat.color.set) mat.color.set(tint);
+      else if (mat.color && mat.color.setHex && typeof tint === 'number') mat.color.setHex(tint);
       mat.map = colorTex;
       mat.bumpMap = bumpMap;
       mat.bumpScale = options.bumpScale !== undefined
@@ -837,7 +850,7 @@ export function getPhotoFacadeMaterial(photoKey, fallbackMat, options = {}) {
       mat.roughness = profile === 'curtain_glass' ? 0.42 : 0.92;
       mat.metalness = profile === 'curtain_glass' ? 0.34 : profile === 'metal_sign' ? 0.28 : 0.12;
       if (mat.envMapIntensity !== undefined) {
-        mat.envMapIntensity = profile === 'curtain_glass' ? 1.5 : 1.18;
+        mat.envMapIntensity = profile === 'curtain_glass' ? 1.5 : spec.tintHex ? 0.84 : 1.18;
       }
 
       if (emissiveMap) {

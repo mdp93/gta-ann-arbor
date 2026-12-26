@@ -88,7 +88,7 @@ Freely licensed Wikimedia Commons architectural reference and PBR facade photogr
 - **Bounding Boxes & Collision Registration**:
   - In `src/worldBuilder.js`, `placeLandmark3D(meshGroup, { x, z, w, d, h, label, minimapColor, plazaPad, brickPlaza, collide = true })` positions the 3D group, adds an optional plaza apron, pushes `{ minX: x - w/2, maxX: x + w/2, minZ: z - d/2, maxZ: z + d/2, height: h + 4, label }` into `colliders`, and pushes `{ x, z, w, d, color, label }` into `mapBuildings`.
   - `add3DBuilding(...)` wraps `build3DArchitecturalWing(...)` + optional signage and delegates to `placeLandmark3D(...)`.
-  - Custom structures (Big House bowl, Crisler Center, Huron River Quay barriers) push AABBs directly to `colliders`.
+  - Custom walk-in / drive-through structures (Big House bowl & tunnels, Nickels Arcade galleria, full-block 4-sided Law Quadrangle with 3 open Gothic gatehouse archways, Crisler Center, Huron River Quay barriers) push split wing AABBs directly to `colliders`.
 
 ---
 

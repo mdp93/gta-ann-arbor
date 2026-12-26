@@ -522,15 +522,32 @@ export function buildAnnArborWorld(scene) {
     minimapColor: '#9a3412',
   });
 
+  // Full-Block Walk-In & Drive-In 4-Sided Michigan Law Quadrangle (Split Wing Colliders leaving 3 Vaulted Gothic Archways open!)
   placeLandmark3D(buildLawQuadReadingRoom3D(makeLabelTexture, animated), {
-    x: 56, z: 196, w: 58, d: 16, h: 26,
-    label: 'Law Quad Reading Room', minimapColor: '#cbd5e1',
+    x: 50.25, z: 214.0, w: 66.5, d: 16.0, h: 27,
+    label: 'Law Quad Reading Room', minimapColor: '#8c785e', plazaPad: 0, collide: false,
   });
 
-  placeLandmark3D(buildLawyersClubTower3D(animated), {
-    x: 24, z: 176, w: 13, d: 24, h: 28,
-    label: 'Lawyers Club Tower', minimapColor: '#cbd5e1',
-  });
+  const lawyersClubGroup = buildLawyersClubTower3D(makeLabelTexture, animated);
+  lawyersClubGroup.position.set(22.0, 0, 182.9);
+  worldGroup.add(lawyersClubGroup);
+
+  // Split Quadrangle Colliders: South Cathedral + West, North & East Ranges with 3 Open Walk/Drive-Through Archways
+  colliders.push({ minX: 17.0, maxX: 83.5, minZ: 206.0, maxZ: 222.0, height: 31, label: 'Law Quad Reading Room' });
+  colliders.push({ minX: 17.0, maxX: 27.0, minZ: 159.8, maxZ: 178.0, height: 28, label: 'Lawyers Club North Wing' });
+  colliders.push({ minX: 17.0, maxX: 27.0, minZ: 188.0, maxZ: 206.0, height: 28, label: 'Lawyers Club South Wing' });
+  colliders.push({ minX: 27.0, maxX: 49.8, minZ: 159.8, maxZ: 168.2, height: 24, label: 'Law Quad Dining Commons' });
+  colliders.push({ minX: 62.2, maxX: 83.5, minZ: 159.8, maxZ: 168.2, height: 24, label: 'Law Quad North Wing' });
+  colliders.push({ minX: 75.5, maxX: 83.5, minZ: 168.2, maxZ: 178.2, height: 23, label: 'Law Quad East-North Wing' });
+  colliders.push({ minX: 75.5, maxX: 83.5, minZ: 187.8, maxZ: 206.0, height: 23, label: 'Law Quad East-South Wing' });
+
+  // Hollow Quadrangle Minimap Footprints showing the Open Courtyard & 3 Gatehouse Archway Entrances
+  mapBuildings.push({ x: 22.0,  z: 168.9, w: 10.0, d: 18.2, color: '#8c785e', label: 'Lawyers Club Tower' });
+  mapBuildings.push({ x: 22.0,  z: 197.0, w: 10.0, d: 18.0, color: '#8c785e', label: '' });
+  mapBuildings.push({ x: 38.4,  z: 164.0, w: 22.8, d: 8.4,  color: '#8c785e', label: '' });
+  mapBuildings.push({ x: 72.85, z: 164.0, w: 21.3, d: 8.4,  color: '#8c785e', label: '' });
+  mapBuildings.push({ x: 79.5,  z: 173.2, w: 8.0,  d: 10.0, color: '#8c785e', label: '' });
+  mapBuildings.push({ x: 79.5,  z: 196.9, w: 8.0,  d: 18.2, color: '#8c785e', label: '' });
 
   placeLandmark3D(buildRossBusiness3D(makeLabelTexture), {
     x: 98, z: 196, w: 22, d: 32, h: 26,
