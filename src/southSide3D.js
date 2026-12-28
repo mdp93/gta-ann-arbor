@@ -19,6 +19,9 @@ import {
 } from './pbrTextures.js';
 
 const GOLF_BRICK = getMasonryMaterial('#7d2f24', '#4d1a13', { style: 'brick', repeatX: 3, repeatY: 3 });
+const GOLF_FIELDSTONE = getMasonryMaterial('#8d8374', '#5c5448', { style: 'limestone', repeatX: 4, repeatY: 2 });
+const GOLF_TIMBER_MAT = new THREE.MeshStandardMaterial({ color: 0x3b2416, roughness: 0.78, metalness: 0.04 });
+const GOLF_CEDAR_MAT = new THREE.MeshStandardMaterial({ color: 0x7c4d2b, roughness: 0.84, metalness: 0.02 });
 const MALL_TRAVERTINE = getMasonryMaterial('#dfd7c8', '#bfb5a2', { style: 'limestone', repeatX: 3, repeatY: 2 });
 const MALL_BUFF_BRICK = getMasonryMaterial('#c6ad8f', '#9b8265', { style: 'brick', repeatX: 4, repeatY: 3 });
 const OFFICE_DARK_BRICK = getMasonryMaterial('#4e2b24', '#2e1612', { style: 'brick', repeatX: 4, repeatY: 3 });
@@ -392,65 +395,591 @@ function createRunwayTexture() {
 // ============================================================================
 // 1. UM GOLF COURSE (South & Southwest across from The Big House!)
 // ============================================================================
+
+// Smooth 2D Catmull-Rom spline sampler (headless-safe, no external curve deps)
+function sampleCatmullRom2D(pts, segmentsPerSpan = 8, closed = false) {
+  const n = pts.length;
+  if (n < 2) return pts.slice();
+  const out = [];
+  const count = closed ? n : n - 1;
+  for (let i = 0; i < count; i++) {
+    const p0 = pts[closed ? (i - 1 + n) % n : Math.max(0, i - 1)];
+    const p1 = pts[i];
+    const p2 = pts[closed ? (i + 1) % n : Math.min(n - 1, i + 1)];
+    const p3 = pts[closed ? (i + 2) % n : Math.min(n - 1, i + 2)];
+    for (let s = 0; s < segmentsPerSpan; s++) {
+      const t = s / segmentsPerSpan;
+      const t2 = t * t;
+      const t3 = t2 * t;
+      const x = 0.5 * (
+        2 * p1[0] +
+        (-p0[0] + p2[0]) * t +
+        (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 +
+        (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3
+      );
+      const z = 0.5 * (
+        2 * p1[1] +
+        (-p0[1] + p2[1]) * t +
+        (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 +
+        (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3
+      );
+      out.push([x, z]);
+    }
+  }
+  if (!closed) out.push(pts[n - 1]);
+  return out;
+}
+
+// Build a smooth closed sweeping fairway polygon from centerline control points & widths
+function buildFairwayRibbonPolygon(centerPts, widths, segmentsPerSpan = 8) {
+  const n = centerPts.length;
+  const sampled = [];
+  for (let i = 0; i < n - 1; i++) {
+    const p0 = centerPts[Math.max(0, i - 1)];
+    const p1 = centerPts[i];
+    const p2 = centerPts[Math.min(n - 1, i + 1)];
+    const p3 = centerPts[Math.min(n - 1, i + 2)];
+    const w1 = widths[i];
+    const w2 = widths[i + 1];
+    for (let s = 0; s < segmentsPerSpan; s++) {
+      const t = s / segmentsPerSpan;
+      const t2 = t * t;
+      const t3 = t2 * t;
+      const x = 0.5 * (
+        2 * p1[0] +
+        (-p0[0] + p2[0]) * t +
+        (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 +
+        (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3
+      );
+      const z = 0.5 * (
+        2 * p1[1] +
+        (-p0[1] + p2[1]) * t +
+        (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 +
+        (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3
+      );
+      const sm = t * t * (3 - 2 * t);
+      sampled.push({ x, z, hw: (w1 + (w2 - w1) * sm) * 0.5 });
+    }
+  }
+  sampled.push({
+    x: centerPts[n - 1][0],
+    z: centerPts[n - 1][1],
+    hw: widths[n - 1] * 0.5,
+  });
+
+  const leftPts = [];
+  const rightPts = [];
+  const m = sampled.length;
+  for (let i = 0; i < m; i++) {
+    const prev = sampled[Math.max(0, i - 1)];
+    const next = sampled[Math.min(m - 1, i + 1)];
+    let dx = next.x - prev.x;
+    let dz = next.z - prev.z;
+    const len = Math.hypot(dx, dz) || 1;
+    dx /= len;
+    dz /= len;
+    const nx = -dz;
+    const nz = dx;
+    leftPts.push([sampled[i].x + nx * sampled[i].hw, sampled[i].z + nz * sampled[i].hw]);
+    rightPts.push([sampled[i].x - nx * sampled[i].hw, sampled[i].z - nz * sampled[i].hw]);
+  }
+
+  // Smooth rounded endcaps so fairway ends look organically mowed rather than squared off
+  const addCap = (endPt, dirX, dirZ, hw, steps = 6) => {
+    const cap = [];
+    const baseAngle = Math.atan2(dirZ, dirX);
+    for (let k = 1; k < steps; k++) {
+      const a = baseAngle + (-Math.PI * 0.5 + (k / steps) * Math.PI);
+      cap.push([endPt.x + Math.cos(a) * hw * 0.85, endPt.z + Math.sin(a) * hw * 0.85]);
+    }
+    return cap;
+  };
+
+  const s0 = sampled[0];
+  const s1 = sampled[1];
+  const startLen = Math.hypot(s0.x - s1.x, s0.z - s1.z) || 1;
+  const startCap = addCap(s0, (s0.x - s1.x) / startLen, (s0.z - s1.z) / startLen, s0.hw, 6);
+
+  const e0 = sampled[m - 1];
+  const e1 = sampled[m - 2];
+  const endLen = Math.hypot(e0.x - e1.x, e0.z - e1.z) || 1;
+  const endCap = addCap(e0, (e0.x - e1.x) / endLen, (e0.z - e1.z) / endLen, e0.hw, 6);
+
+  return [...leftPts, ...endCap, ...rightPts.reverse(), ...startCap];
+}
+
+// Build organic kidney / crescent / lobed 2D contour points for greens, bunkers & ponds
+function buildOrganicBlobPoints(cx, cz, rx, rz, {
+  samples = 32,
+  rot = 0,
+  kidney = 0,
+  lobe2 = 0.08,
+  lobe3 = 0.06,
+  phase = 0,
+} = {}) {
+  const cosR = Math.cos(rot);
+  const sinR = Math.sin(rot);
+  const pts = [];
+  for (let i = 0; i < samples; i++) {
+    const a = (i / samples) * Math.PI * 2;
+    const mod = 1.0 + lobe2 * Math.sin(2 * a + phase) + lobe3 * Math.cos(3 * a - phase * 1.3);
+    const lx = Math.cos(a) * rx * mod;
+    const ly = Math.sin(a) * rz * mod + kidney * rz * Math.cos(a) * Math.cos(a) * 0.45;
+    pts.push([
+      cx + lx * cosR - ly * sinR,
+      cz + lx * sinR + ly * cosR,
+    ]);
+  }
+  return pts;
+}
+
+// Convert world (x, z) closed polygon into a flat XZ ShapeGeometry with guaranteed +Y normals & world-space UVs
+function createPlanarShapeGeometry(worldPts, { tileMeters = 14, stripeAngle = 0 } = {}) {
+  const shapePts = worldPts.map(([wx, wz]) => [wx, -wz]);
+  // Ensure counter-clockwise winding in XY so rotateX(-PI/2) faces straight UP (+Y)
+  let area2 = 0;
+  for (let i = 0; i < shapePts.length; i++) {
+    const a = shapePts[i];
+    const b = shapePts[(i + 1) % shapePts.length];
+    area2 += a[0] * b[1] - b[0] * a[1];
+  }
+  if (area2 < 0) shapePts.reverse();
+
+  const shape = new THREE.Shape();
+  shape.moveTo(shapePts[0][0], shapePts[0][1]);
+  for (let i = 1; i < shapePts.length; i++) {
+    shape.lineTo(shapePts[i][0], shapePts[i][1]);
+  }
+  shape.closePath();
+
+  const geo = new THREE.ShapeGeometry(shape, 1);
+  geo.rotateX(-Math.PI / 2);
+
+  const posAttr = geo.attributes && geo.attributes.position;
+  const uvAttr = geo.attributes && geo.attributes.uv;
+  if (posAttr && uvAttr && typeof uvAttr.setXY === 'function') {
+    const cosA = Math.cos(stripeAngle);
+    const sinA = Math.sin(stripeAngle);
+    const invTile = 1 / Math.max(1, tileMeters);
+    for (let i = 0; i < posAttr.count; i++) {
+      const wx = posAttr.getX(i);
+      const wz = posAttr.getZ(i);
+      uvAttr.setXY(i, (wx * cosA - wz * sinA) * invTile, (wx * sinA + wz * cosA) * invTile);
+    }
+    uvAttr.needsUpdate = true;
+  }
+  return geo;
+}
+
+// Build a continuous non-indexed quad-strip BufferGeometry along a 2D spline for smooth winding cart paths
+function createSplineStripGeometry(waypoints, width = 2.75, {
+  segmentsPerSpan = 8,
+  uvTileLen = 6.0,
+  closed = false,
+} = {}) {
+  const pts = sampleCatmullRom2D(waypoints, segmentsPerSpan, closed);
+  if (closed && pts.length > 2) pts.push(pts[0]);
+  const n = pts.length;
+  const hw = width * 0.5;
+  const left = [];
+  const right = [];
+  const arc = [0];
+
+  for (let i = 0; i < n; i++) {
+    if (i > 0) {
+      arc.push(arc[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+    }
+    const prev = pts[i > 0 ? i - 1 : (closed ? n - 2 : 0)];
+    const next = pts[i < n - 1 ? i + 1 : (closed ? 1 : n - 1)];
+    let dx = next[0] - prev[0];
+    let dz = next[1] - prev[1];
+    const len = Math.hypot(dx, dz) || 1;
+    dx /= len;
+    dz /= len;
+    const nx = -dz;
+    const nz = dx;
+    left.push([pts[i][0] + nx * hw, pts[i][1] + nz * hw]);
+    right.push([pts[i][0] - nx * hw, pts[i][1] - nz * hw]);
+  }
+
+  const segs = Math.max(0, n - 1);
+  const positions = new Float32Array(segs * 6 * 3);
+  const normals = new Float32Array(segs * 6 * 3);
+  const uvs = new Float32Array(segs * 6 * 2);
+
+  let pOff = 0;
+  let uOff = 0;
+  const pushV = (x, z, u, v) => {
+    positions[pOff] = x;
+    positions[pOff + 1] = 0;
+    positions[pOff + 2] = z;
+    normals[pOff] = 0;
+    normals[pOff + 1] = 1;
+    normals[pOff + 2] = 0;
+    pOff += 3;
+    uvs[uOff] = u;
+    uvs[uOff + 1] = v;
+    uOff += 2;
+  };
+
+  for (let i = 0; i < segs; i++) {
+    const v0 = arc[i] / uvTileLen;
+    const v1 = arc[i + 1] / uvTileLen;
+    const l0 = left[i];
+    const r0 = right[i];
+    const l1 = left[i + 1];
+    const r1 = right[i + 1];
+
+    // Two upward-facing (+Y) triangles per segment
+    pushV(l0[0], l0[1], 0, v0);
+    pushV(r1[0], r1[1], 1, v1);
+    pushV(r0[0], r0[1], 1, v0);
+
+    pushV(l0[0], l0[1], 0, v0);
+    pushV(l1[0], l1[1], 0, v1);
+    pushV(r1[0], r1[1], 1, v1);
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  return geo;
+}
+
+// Procedural weather-compatible striped mowed turf PBR material (fairways, greens, tees)
+const golfStripedMatCache = new Map();
+function createGolfStripedTurfMaterial(tintHex, {
+  stripeCycles = 4,
+  stripeContrast = 0.085,
+  roughness = 0.94,
+  normalScale = 0.45,
+  polygonOffsetFactor = -1,
+} = {}) {
+  const key = `${tintHex}_${stripeCycles}_${stripeContrast}_${roughness}_${polygonOffsetFactor}`;
+  if (golfStripedMatCache.has(key)) return golfStripedMatCache.get(key);
+
+  const { albedo: grassBase, normal: grassNormal, rough: grassRough } = getSurfaceBaseCanvases('grass', 'mowed');
+  const S = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = S;
+  canvas.height = S;
+  const ctx = canvas.getContext('2d');
+  if (!tileCanvasOnto(ctx, grassBase, S, S, 1, 1)) {
+    ctx.fillStyle = '#dce8d6';
+    ctx.fillRect(0, 0, S, S);
+  }
+
+  // Crisp alternating mower-pass directional sheen stripes (smooth cosine transitions)
+  const bands = Math.max(2, stripeCycles * 2);
+  const bandW = S / bands;
+  for (let b = 0; b < bands; b++) {
+    const isLight = b % 2 === 0;
+    ctx.fillStyle = isLight
+      ? `rgba(255, 255, 240, ${stripeContrast.toFixed(3)})`
+      : `rgba(18, 42, 16, ${(stripeContrast * 0.95).toFixed(3)})`;
+    ctx.fillRect(b * bandW, 0, bandW, S);
+  }
+
+  const map = applyPbrTextureSettings(new THREE.CanvasTexture(canvas), { repeatX: 1, repeatY: 1, srgb: true });
+  const normalMap = applyPbrTextureSettings(new THREE.CanvasTexture(grassNormal), { repeatX: 1, repeatY: 1, srgb: false });
+  const roughnessMap = applyPbrTextureSettings(new THREE.CanvasTexture(grassRough), { repeatX: 1, repeatY: 1, srgb: false });
+
+  const mat = new THREE.MeshStandardMaterial({
+    color: tintHex,
+    map,
+    normalMap,
+    normalScale: new THREE.Vector2(normalScale, normalScale),
+    roughnessMap,
+    roughness,
+    metalness: 0.0,
+    polygonOffset: polygonOffsetFactor !== 0,
+    polygonOffsetFactor,
+    polygonOffsetUnits: polygonOffsetFactor,
+  });
+  mat.userData = { pbrSurface: 'grass', origHex: tintHex };
+  golfStripedMatCache.set(key, mat);
+  return mat;
+}
+
+// Procedural raked silica bunker sand PBR material (soft warm gold with fine rake contours)
+let _golfSandMat = null;
+function getGolfRakedSandMaterial() {
+  if (_golfSandMat) return _golfSandMat;
+  const S = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = S;
+  canvas.height = S;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#e8d4a6';
+  ctx.fillRect(0, 0, S, S);
+  // Subtle raked wave grooves
+  for (let y = 0; y < S; y += 8) {
+    ctx.fillStyle = (y / 8) % 2 === 0 ? 'rgba(255, 248, 232, 0.20)' : 'rgba(150, 118, 68, 0.14)';
+    ctx.fillRect(0, y, S, 4);
+  }
+  // Fine silica & warm mineral grain speckle
+  for (let i = 0; i < 2600; i++) {
+    const gx = (i * 137) % S;
+    const gy = (i * 251) % S;
+    ctx.fillStyle = i % 3 === 0 ? 'rgba(255, 250, 238, 0.24)' : 'rgba(136, 104, 58, 0.16)';
+    ctx.fillRect(gx, gy, 2, 2);
+  }
+
+  const map = applyPbrTextureSettings(new THREE.CanvasTexture(canvas), { repeatX: 1, repeatY: 1, srgb: true });
+  const { normalMap, roughnessMap } = getOverlayPbrDetailMaps('concrete', { width: 512, height: 512, tilesX: 2, tilesY: 2 });
+  _golfSandMat = new THREE.MeshStandardMaterial({
+    color: 0xf7ecd0,
+    map,
+    normalMap,
+    normalScale: new THREE.Vector2(0.32, 0.32),
+    roughnessMap,
+    roughness: 0.95,
+    metalness: 0.0,
+    polygonOffset: true,
+    polygonOffsetFactor: -3,
+    polygonOffsetUnits: -3,
+  });
+  return _golfSandMat;
+}
+
+// Procedural paved golf cart path material (weathered tan-gray asphalt/concrete with subtle curbed edges)
+let _golfCartPathMat = null;
+function getGolfCartPathMaterial() {
+  if (_golfCartPathMat) return _golfCartPathMat;
+  const S = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = S;
+  canvas.height = S;
+  const ctx = canvas.getContext('2d');
+
+  const { albedo: concBase } = getSurfaceBaseCanvases('concrete');
+  if (!tileCanvasOnto(ctx, concBase, S, S, 1, 1)) {
+    ctx.fillStyle = '#c8c3b6';
+    ctx.fillRect(0, 0, S, S);
+  }
+  // Warm weathered golf-cart path tint & softened dark asphalt/turf border shoulders along u=0 and u=1
+  ctx.fillStyle = 'rgba(218, 210, 194, 0.26)';
+  ctx.fillRect(0, 0, S, S);
+  ctx.fillStyle = 'rgba(58, 62, 54, 0.34)';
+  ctx.fillRect(0, 0, 14, S);
+  ctx.fillRect(S - 14, 0, 14, S);
+  ctx.fillStyle = 'rgba(248, 245, 236, 0.24)';
+  ctx.fillRect(14, 0, 4, S);
+  ctx.fillRect(S - 18, 0, 4, S);
+
+  const map = applyPbrTextureSettings(new THREE.CanvasTexture(canvas), { repeatX: 1, repeatY: 1, srgb: true });
+  const { normal: concNorm, rough: concRough } = getSurfaceBaseCanvases('concrete');
+  const normalMap = applyPbrTextureSettings(new THREE.CanvasTexture(concNorm), { repeatX: 1, repeatY: 1, srgb: false });
+  const roughnessMap = applyPbrTextureSettings(new THREE.CanvasTexture(concRough), { repeatX: 1, repeatY: 1, srgb: false });
+
+  _golfCartPathMat = new THREE.MeshStandardMaterial({
+    color: 0xd9d2c3,
+    map,
+    normalMap,
+    normalScale: new THREE.Vector2(0.45, 0.45),
+    roughnessMap,
+    roughness: 0.89, // Avoid 0.82 so WeatherController keeps cart paths distinct from wet city asphalt
+    metalness: 0.03,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
+  return _golfCartPathMat;
+}
+
+// Reflective natural pond water material with subtle ripples
+let _golfPondWaterMat = null;
+function getGolfPondWaterMaterial() {
+  if (_golfPondWaterMat) return _golfPondWaterMat;
+  const S = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = S;
+  canvas.height = S;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#0d5e80';
+  ctx.fillRect(0, 0, S, S);
+  for (let i = 0; i < 420; i++) {
+    const x = (i * 83) % S;
+    const y = (i * 149) % S;
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(125, 211, 252, 0.14)' : 'rgba(6, 46, 68, 0.18)';
+    ctx.fillRect(x, y, 16 + (i % 18), 3);
+  }
+  const map = applyPbrTextureSettings(new THREE.CanvasTexture(canvas), { repeatX: 2, repeatY: 2, srgb: true });
+  _golfPondWaterMat = THREE.MeshPhysicalMaterial
+    ? new THREE.MeshPhysicalMaterial({
+        color: 0x0e7490,
+        map,
+        roughness: 0.07,
+        metalness: 0.58,
+        clearcoat: 0.92,
+        clearcoatRoughness: 0.05,
+        envMapIntensity: 1.55,
+        polygonOffset: true,
+        polygonOffsetFactor: -4,
+        polygonOffsetUnits: -4,
+      })
+    : new THREE.MeshStandardMaterial({
+        color: 0x0e7490,
+        map,
+        roughness: 0.08,
+        metalness: 0.68,
+        polygonOffset: true,
+        polygonOffsetFactor: -4,
+        polygonOffsetUnits: -4,
+      });
+  return _golfPondWaterMat;
+}
+
+// Shared lightweight UM Golf Cart builder (zero shadow casting on tiny parts, reused geometries)
+let _golfCartAssets = null;
+function getGolfCartAssets() {
+  if (_golfCartAssets) return _golfCartAssets;
+  const wheelGeo = new THREE.CylinderGeometry(0.23, 0.23, 0.17, 10);
+  wheelGeo.rotateZ(Math.PI / 2);
+  _golfCartAssets = {
+    bodyMat: new THREE.MeshStandardMaterial({ color: 0x00274c, roughness: 0.34, metalness: 0.38 }),
+    creamBodyMat: new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.38, metalness: 0.18 }),
+    roofMat: new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.42 }),
+    seatMat: new THREE.MeshStandardMaterial({ color: 0xd6c7a9, roughness: 0.78 }),
+    windshieldMat: new THREE.MeshStandardMaterial({ color: 0xbae6fd, roughness: 0.12, metalness: 0.25, transparent: true, opacity: 0.52 }),
+    bagMaizeMat: new THREE.MeshStandardMaterial({ color: 0xffcb05, roughness: 0.62 }),
+    bagRedMat: new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.62 }),
+    hullGeo: new THREE.BoxGeometry(1.32, 0.62, 2.38),
+    noseGeo: new THREE.BoxGeometry(1.24, 0.42, 0.78),
+    seatGeo: new THREE.BoxGeometry(1.18, 0.22, 0.68),
+    backGeo: new THREE.BoxGeometry(1.16, 0.34, 0.14),
+    roofGeo: new THREE.BoxGeometry(1.42, 0.08, 2.18),
+    windGeo: new THREE.BoxGeometry(1.16, 0.64, 0.05),
+    strutGeo: new THREE.CylinderGeometry(0.026, 0.026, 0.96, 6),
+    bagGeo: new THREE.CylinderGeometry(0.14, 0.16, 0.88, 7),
+    wheelGeo,
+  };
+  return _golfCartAssets;
+}
+
+function buildDetailedGolfCart3D(x, z, rotY = 0, creamPaint = false) {
+  const a = getGolfCartAssets();
+  const cg = new THREE.Group();
+  cg.position.set(x, 0.12, z);
+  cg.rotation.y = rotY;
+
+  const paintMat = creamPaint ? a.creamBodyMat : a.bodyMat;
+  const hull = new THREE.Mesh(a.hullGeo, paintMat);
+  hull.position.set(0, 0.46, 0);
+  const nose = new THREE.Mesh(a.noseGeo, paintMat);
+  nose.position.set(0, 0.62, 0.74);
+  const seat = new THREE.Mesh(a.seatGeo, a.seatMat);
+  seat.position.set(0, 0.84, -0.08);
+  const back = new THREE.Mesh(a.backGeo, a.seatMat);
+  back.position.set(0, 1.06, -0.38);
+  const top = new THREE.Mesh(a.roofGeo, a.roofMat);
+  top.position.set(0, 1.82, -0.05);
+  const wind = new THREE.Mesh(a.windGeo, a.windshieldMat);
+  wind.position.set(0, 1.38, 0.68);
+  wind.rotation.x = -0.18;
+  cg.add(hull, nose, seat, back, top, wind);
+
+  // Rear twin golf club bags tucked on the back rack
+  const bagL = new THREE.Mesh(a.bagGeo, a.bagMaizeMat);
+  bagL.position.set(-0.24, 1.06, -0.84);
+  bagL.rotation.x = -0.16;
+  const bagR = new THREE.Mesh(a.bagGeo, creamPaint ? a.bodyMat : a.bagRedMat);
+  bagR.position.set(0.24, 1.06, -0.84);
+  bagR.rotation.x = -0.16;
+  cg.add(bagL, bagR);
+
+  for (const px of [-0.58, 0.58]) {
+    for (const pz of [-0.84, 0.74]) {
+      const strut = new THREE.Mesh(a.strutGeo, ARCH_MATS.steelMullion);
+      strut.position.set(px, 1.32, pz);
+      const wh = new THREE.Mesh(a.wheelGeo, ARCH_MATS.darkIron);
+      wh.position.set(px, 0.23, pz);
+      cg.add(strut, wh);
+    }
+  }
+  return cg;
+}
+
 export function buildUmGolfCourseGrounds3D(worldGroup, makeSign, animated = []) {
   const golf = new THREE.Group();
 
-  // Nature-compatible PBR greens so WeatherController snow/autumn seasons transform the course cleanly!
+  // --------------------------------------------------------------------------
+  // 1A. LAYERED TURF MATERIALS (All weather-reactive PBR grass, zero z-fighting!)
+  // --------------------------------------------------------------------------
   const roughTurfMat = createTiledPbrMaterial('grass', {
     width: 192,
     depth: 174,
     tileMeters: 16,
-    tintHex: 0x2b6830,
+    tintHex: 0x26592b,
     variant: 'natural',
-    roughness: 0.96,
+    roughness: 0.97,
     metalness: 0.0,
-    normalScale: 0.55,
+    normalScale: 0.58,
   });
   const westRoughTurfMat = createTiledPbrMaterial('grass', {
     width: 52,
     depth: 174,
     tileMeters: 16,
-    tintHex: 0x2b6830,
+    tintHex: 0x26592b,
+    variant: 'natural',
+    roughness: 0.97,
+    metalness: 0.0,
+    normalScale: 0.58,
+  });
+  const moundRoughMat = createTiledPbrMaterial('grass', {
+    width: 28,
+    depth: 28,
+    tileMeters: 12,
+    tintHex: 0x2d6431,
     variant: 'natural',
     roughness: 0.96,
     metalness: 0.0,
-    normalScale: 0.55,
+    normalScale: 0.54,
   });
-  const fairwayTurfMat = createTiledPbrMaterial('grass', {
-    width: 38,
-    depth: 148,
-    tileMeters: 12,
-    tintHex: 0x3b733c,
-    variant: 'mowed',
-    roughness: 0.95,
-    metalness: 0.0,
-    normalScale: 0.48,
+  const fairwayTurfMat = createGolfStripedTurfMaterial(0x458640, {
+    stripeCycles: 4,
+    stripeContrast: 0.085,
+    roughness: 0.94,
+    normalScale: 0.44,
+    polygonOffsetFactor: -1,
   });
-  const puttingGreenMat = createTiledPbrMaterial('grass', {
-    width: 18,
-    depth: 18,
-    tileMeters: 8,
-    tintHex: 0x386c34,
-    variant: 'mowed',
+  const collarTurfMat = createGolfStripedTurfMaterial(0x4f9946, {
+    stripeCycles: 4,
+    stripeContrast: 0.05,
     roughness: 0.93,
+    normalScale: 0.40,
+    polygonOffsetFactor: -3,
+  });
+  const puttingGreenMat = createGolfStripedTurfMaterial(0x5eb84e, {
+    stripeCycles: 6,
+    stripeContrast: 0.065,
+    roughness: 0.91,
+    normalScale: 0.34,
+    polygonOffsetFactor: -5,
+  });
+  const teeBoxMat = createGolfStripedTurfMaterial(0x52a647, {
+    stripeCycles: 4,
+    stripeContrast: 0.07,
+    roughness: 0.92,
+    normalScale: 0.38,
+    polygonOffsetFactor: -5,
+  });
+  const bunkerLipMat = createTiledPbrMaterial('grass', {
+    width: 16,
+    depth: 16,
+    tileMeters: 8,
+    tintHex: 0x336f35,
+    variant: 'natural',
+    roughness: 0.96,
     metalness: 0.0,
-    normalScale: 0.42,
+    normalScale: 0.52,
   });
-  const sandBunkerMat = new THREE.MeshStandardMaterial({ color: 0xe7cfa1, roughness: 0.94 });
-  const pondWaterMat = new THREE.MeshStandardMaterial({
-    color: 0x0ea5e9,
-    roughness: 0.08,
-    metalness: 0.7,
-  });
-  const cartPathMat = createTiledPbrMaterial('concrete', {
-    width: 4,
-    depth: 48,
-    tileMeters: 6,
-    tintHex: 0xe6e0d2,
-    roughness: 0.88,
-    metalness: 0.03,
-    normalScale: 0.55,
-  });
+
+  const sandBunkerMat = getGolfRakedSandMaterial();
+  const pondWaterMat = getGolfPondWaterMaterial();
+  const cartPathMat = getGolfCartPathMaterial();
   const lotAsphaltMat = createTiledPbrMaterial('asphalt', {
     width: 48,
     depth: 32,
@@ -460,222 +989,993 @@ export function buildUmGolfCourseGrounds3D(worldGroup, makeSign, animated = []) 
     normalScale: 0.65,
   });
 
-  // Main Championship Course Rough Base (-206..-14, 425..599) & West Nine Rough (-286..-234, 425..599)
+  // --------------------------------------------------------------------------
+  // 1B. BASE ROUGH TURF PARCELS (Y = 0.045)
+  // --------------------------------------------------------------------------
   const eastCourseBase = new THREE.Mesh(new THREE.PlaneGeometry(192, 174), roughTurfMat);
   eastCourseBase.rotation.x = -Math.PI / 2;
-  eastCourseBase.position.set(-110, 0.04, 512);
+  eastCourseBase.position.set(-110, 0.045, 512);
   eastCourseBase.receiveShadow = true;
   golf.add(eastCourseBase);
 
   const westCourseBase = new THREE.Mesh(new THREE.PlaneGeometry(52, 174), westRoughTurfMat);
   westCourseBase.rotation.x = -Math.PI / 2;
-  westCourseBase.position.set(-260, 0.04, 512);
+  westCourseBase.position.set(-260, 0.045, 512);
   westCourseBase.receiveShadow = true;
   golf.add(westCourseBase);
 
-  // Rolling contoured fairways & gentle low drivable terrain swells (open for high-speed off-road chases!)
-  const fairways = [
-    { x: -168, z: 508, w: 36, len: 148, rot: 0.14 },
-    { x: -108, z: 514, w: 40, len: 152, rot: -0.16 },
-    { x: -48,  z: 506, w: 34, len: 144, rot: 0.11 },
-    { x: -260, z: 562, w: 32, len: 62,  rot: -0.08 },
+  // --------------------------------------------------------------------------
+  // 1C. SUBTLE GLACIAL ELEVATION MOUNDS & HOLE-DIVIDING CONTOURS
+  // (Smooth low rolling berms framed outside greens, bunkers, ponds & mission spawns)
+  // --------------------------------------------------------------------------
+  const contourMounds = [
+    // Perimeter & hole-framing rolling hills inspired by Alister MacKenzie's Ann Arbor topography
+    { x: -194, z: 462, rx: 14, rz: 20, h: 0.95, rot: 0.18 },
+    { x: -192, z: 530, rx: 14, rz: 22, h: 0.88, rot: -0.12 },
+    { x: -140, z: 454, rx: 13, rz: 16, h: 0.82, rot: 0.25 },
+    { x: -140, z: 562, rx: 15, rz: 18, h: 0.92, rot: -0.20 },
+    { x: -84,  z: 450, rx: 14, rz: 15, h: 0.78, rot: 0.10 },
+    { x: -84,  z: 506, rx: 13, rz: 18, h: 0.86, rot: -0.15 },
+    { x: -80,  z: 536, rx: 12, rz: 14, h: 0.72, rot: 0.22 },
+    { x: -24,  z: 472, rx: 11, rz: 19, h: 0.98, rot: -0.08 },
+    { x: -24,  z: 546, rx: 11, rz: 20, h: 0.90, rot: 0.12 },
+    { x: -152, z: 590, rx: 16, rz: 9,  h: 0.70, rot: 0.05 },
+    { x: -64,  z: 590, rx: 16, rz: 9,  h: 0.74, rot: -0.06 },
+    { x: -276, z: 542, rx: 10, rz: 15, h: 0.76, rot: 0.10 },
+    { x: -276, z: 582, rx: 10, rz: 14, h: 0.68, rot: -0.14 },
   ];
-  for (const fw of fairways) {
-    const ribbon = new THREE.Mesh(new THREE.PlaneGeometry(fw.w, fw.len), fairwayTurfMat);
-    ribbon.rotation.order = 'YXZ';
-    ribbon.rotation.y = fw.rot;
-    ribbon.rotation.x = -Math.PI / 2;
-    ribbon.position.set(fw.x, 0.08, fw.z);
-    ribbon.receiveShadow = true;
-    golf.add(ribbon);
+  const domeGeo = new THREE.SphereGeometry(1, 18, 9, 0, Math.PI * 2, 0, Math.PI * 0.5);
+  {
+    const mInst = new THREE.InstancedMesh(domeGeo, moundRoughMat, contourMounds.length);
+    mInst.receiveShadow = true;
+    mInst.castShadow = false;
+    const cm4 = new THREE.Matrix4();
+    const cPos = new THREE.Vector3();
+    const cQuat = new THREE.Quaternion();
+    const cScl = new THREE.Vector3();
+    const yAxis = new THREE.Vector3(0, 1, 0);
+    for (let i = 0; i < contourMounds.length; i++) {
+      const m = contourMounds[i];
+      cPos.set(m.x, -0.05, m.z);
+      cQuat.setFromAxisAngle(yAxis, m.rot || 0);
+      cScl.set(m.rx, m.h, m.rz);
+      cm4.compose(cPos, cQuat, cScl);
+      mInst.setMatrixAt(i, cm4);
+    }
+    if (mInst.instanceMatrix) mInst.instanceMatrix.needsUpdate = true;
+    if (typeof mInst.computeBoundingSphere === 'function') mInst.computeBoundingSphere();
+    else mInst.frustumCulled = false;
+    golf.add(mInst);
   }
 
-  // Gentle rolling glacial fairway mounds (smooth low 0.65m–0.9m domes for authentic rolling topography)
-  const swells = [
-    { x: -182, z: 452, rx: 22, rz: 18, h: 0.75 },
-    { x: -132, z: 462, rx: 20, rz: 16, h: 0.7 },
-    { x: -78,  z: 512, rx: 24, rz: 19, h: 0.82 },
-    { x: -145, z: 572, rx: 25, rz: 16, h: 0.72 },
-    { x: -34,  z: 574, rx: 18, rz: 16, h: 0.68 },
+  // --------------------------------------------------------------------------
+  // 1D. SWEEPING CURVED FAIRWAYS (ShapeGeometry ribbons, Y = 0.095)
+  // --------------------------------------------------------------------------
+  const fairwayDefs = [
+    {
+      // Hole 1: West Championship Par 4 (South -> North subtle S-dogleg weaving past bunkers & west pond)
+      center: [
+        [-176, 578],
+        [-170, 548],
+        [-159, 514],
+        [-162, 478],
+        [-166, 448],
+      ],
+      widths: [18, 28, 30, 27, 22],
+      stripeAngle: 0.34,
+    },
+    {
+      // Hole 2: Center Signature Par 5 (North -> South graceful double-dogleg around center bunker & pond)
+      center: [
+        [-116, 448],
+        [-106, 478],
+        [-108, 512],
+        [-105, 548],
+        [-104, 576],
+      ],
+      widths: [20, 30, 32, 29, 24],
+      stripeAngle: -0.38,
+    },
+    {
+      // Hole 3: East Ridge Par 4 (South -> North scenic dogleg curving around the East Pond)
+      center: [
+        [-42, 576],
+        [-58, 550],
+        [-64, 518],
+        [-52, 480],
+        [-44, 448],
+      ],
+      widths: [19, 26, 28, 27, 22],
+      stripeAngle: 0.42,
+    },
+    {
+      // Hole 10: West Nine Par 4 south of Clubhouse Lot (curving smoothly past West Nine Bunker)
+      center: [
+        [-260, 536],
+        [-255, 554],
+        [-256, 572],
+        [-258, 584],
+      ],
+      widths: [17, 24, 24, 20],
+      stripeAngle: -0.28,
+    },
   ];
-  for (const sw of swells) {
-    const dome = new THREE.Mesh(
-      new THREE.SphereGeometry(1, 16, 8, 0, Math.PI * 2, 0, Math.PI * 0.5),
-      fairwayTurfMat
-    );
-    dome.scale.set(sw.rx, sw.h, sw.rz);
-    dome.position.set(sw.x, -0.05, sw.z);
-    dome.receiveShadow = true;
-    golf.add(dome);
+  for (const fw of fairwayDefs) {
+    const poly = buildFairwayRibbonPolygon(fw.center, fw.widths, 9);
+    const fwGeo = createPlanarShapeGeometry(poly, { tileMeters: 16, stripeAngle: fw.stripeAngle });
+    const fwMesh = new THREE.Mesh(fwGeo, fairwayTurfMat);
+    fwMesh.position.y = 0.095;
+    fwMesh.receiveShadow = true;
+    fwMesh.castShadow = false;
+    golf.add(fwMesh);
   }
 
-  // 4 Elevated Putting Greens + Fiberglass Pins & Maize-and-Blue UM Golf Flags!
-  const flagClothMat = new THREE.MeshStandardMaterial({
-    color: 0xffcb05,
-    roughness: 0.45,
-    side: THREE.DoubleSide,
-  });
-  const pinMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3 });
-  const flagMeshes = [];
+  // --------------------------------------------------------------------------
+  // 1E. WINDING PAVED CART PATHS (Smooth spline ribbons, Y = 0.122)
+  // --------------------------------------------------------------------------
+  const cartPathRoutes = [
+    // East Course Main Scenic Loop (S Main crossing -> Hole 1 Green -> Hole 2 Tee -> Hole 3 Green -> East Flank -> Hole 3 Tee -> Hole 2 Green -> Hole 1 Tee -> West Flank)
+    {
+      pts: [
+        [-205, 484],
+        [-190, 464],
+        [-184, 440],
+        [-152, 434],
+        [-128, 444],
+        [-126, 476],
+        [-124, 496],
+        [-94,  495],
+        [-74,  482],
+        [-32,  456],
+        [-24,  484],
+        [-24,  526],
+        [-26,  564],
+        [-34,  588],
+        [-74,  590],
+        [-122, 588],
+        [-168, 590],
+        [-194, 572],
+        [-198, 530],
+        [-198, 496],
+        [-205, 484],
+      ],
+      width: 2.65,
+    },
+    // West Clubhouse Cart Staging East Exit -> S Main St Golf Crossing (meets apron cleanly without overlap!)
+    {
+      pts: [
+        [-243.1, 478.2],
+        [-239.2, 480.2],
+        [-235.2, 483.2],
+      ],
+      width: 2.8,
+    },
+    // Clubhouse Staging West Exit -> West Lot Edge -> Hole 10 Tee -> Hole 10 Green
+    {
+      pts: [
+        [-276.9, 478.2],
+        [-283.8, 487.0],
+        [-284.0, 518.0],
+        [-274.0, 529.0],
+        [-250.0, 534.0],
+        [-242.0, 558.0],
+        [-244.0, 582.0],
+      ],
+      width: 2.45,
+    },
+  ];
+  for (const route of cartPathRoutes) {
+    const stripGeo = createSplineStripGeometry(route.pts, route.width, {
+      segmentsPerSpan: 7,
+      uvTileLen: 5.5,
+      closed: false,
+    });
+    const stripMesh = new THREE.Mesh(stripGeo, cartPathMat);
+    stripMesh.position.y = 0.122;
+    stripMesh.receiveShadow = true;
+    stripMesh.castShadow = false;
+    golf.add(stripMesh);
+  }
+
+  // --------------------------------------------------------------------------
+  // 1F. SCULPTED KIDNEY/OVAL PUTTING GREENS, FRINGES, PIN CUPS & WAVING FLAGS
+  // --------------------------------------------------------------------------
+  const flagRedMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.45, side: THREE.DoubleSide });
+  const flagMaizeMat = new THREE.MeshStandardMaterial({ color: 0xffcb05, roughness: 0.42, side: THREE.DoubleSide });
+  const pinPoleMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.28 });
+  const cupLinerMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.35 });
+  const flagPivots = [];
+
+  // Shared flagstick & cup geometries
+  const cupOuterGeo = new THREE.CylinderGeometry(0.18, 0.18, 0.06, 12);
+  const cupInnerGeo = new THREE.CylinderGeometry(0.14, 0.14, 0.07, 12);
+  const pinStickGeo = new THREE.CylinderGeometry(0.036, 0.036, 2.85, 7);
+  const pinFinialGeo = new THREE.SphereGeometry(0.065, 8, 6);
+  const flagSeg1Geo = new THREE.PlaneGeometry(0.56, 0.54);
+  const flagSeg2Geo = new THREE.PlaneGeometry(0.46, 0.44);
+
   const greens = [
-    { x: -164, z: 446, r: 12.5 },
-    { x: -102, z: 580, r: 13.5 },
-    { x: -46,  z: 448, r: 12.0 },
-    { x: -258, z: 580, r: 10.5 },
+    { x: -166, z: 444, rx: 12.2, rz: 8.8,  rot: 0.28,  kidney: 0.42, phase: 0.4, pinOff: [2.2, -1.1],  color: 'red',   stripe: 0.5 },
+    { x: -104, z: 580, rx: 13.4, rz: 9.2,  rot: -0.22, kidney: -0.45, phase: 1.5, pinOff: [-2.4, 0.8], color: 'maize', stripe: -0.4 },
+    { x: -44,  z: 444, rx: 11.8, rz: 8.4,  rot: -0.34, kidney: 0.38, phase: 2.3, pinOff: [1.8, 1.3],   color: 'red',   stripe: 0.25 },
+    { x: -258, z: 584, rx: 10.6, rz: 7.4,  rot: 0.18,  kidney: -0.35, phase: 0.9, pinOff: [-1.5, -0.8], color: 'maize', stripe: -0.2 },
+    // Clubhouse Warm-Up Practice Putting Green on the North Lawn (Z = 437, clear of Stadium Blvd & Clubhouse)
+    { x: -260, z: 437, rx: 9.4,  rz: 4.8,  rot: 0.04,  kidney: 0.22, phase: 1.1, pinOff: null, practice: true, stripe: 0.0 },
   ];
-  for (const gr of greens) {
-    const pad = new THREE.Mesh(new THREE.CylinderGeometry(gr.r, gr.r + 1.2, 0.14, 24), puttingGreenMat);
-    pad.position.set(gr.x, 0.11, gr.z);
-    pad.receiveShadow = true;
-    golf.add(pad);
 
-    const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.18, 10), ARCH_MATS.darkIron);
-    cup.position.set(gr.x + 1.5, 0.12, gr.z - 1.0);
-    const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.7, 6), pinMat);
-    pin.position.set(gr.x + 1.5, 1.48, gr.z - 1.0);
-    const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.58), flagClothMat);
-    flag.position.set(gr.x + 1.98, 2.52, gr.z - 1.0);
-    golf.add(cup, pin, flag);
-    flagMeshes.push(flag);
-  }
-
-  // 6 Sculpted Golden Sand Bunkers matching worldData.js UM_GOLF_SAND_ZONES
-  for (const bk of UM_GOLF_SAND_ZONES) {
-    const sand = new THREE.Mesh(new THREE.CylinderGeometry(1, 1.06, 0.11, 22), sandBunkerMat);
-    sand.scale.set(bk.rx, 1, bk.rz);
-    sand.position.set(bk.x, 0.095, bk.z);
-    sand.receiveShadow = true;
-    golf.add(sand);
-  }
-
-  // 2 Shimmering Water-Hazard Ponds with Cut-Stone Banks & Fountain Jets
-  const pondJets = [];
-  for (const pz of UM_GOLF_WATER_ZONES) {
-    const stoneRim = new THREE.Mesh(new THREE.CylinderGeometry(1.06, 1.1, 0.14, 24), ARCH_MATS.limestone);
-    stoneRim.scale.set(pz.rx, 1, pz.rz);
-    stoneRim.position.set(pz.x, 0.09, pz.z);
-
-    const water = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 0.16, 24), pondWaterMat);
-    water.scale.set(pz.rx, 1, pz.rz);
-    water.position.set(pz.x, 0.125, pz.z);
-
-    const jet = new THREE.Mesh(
-      new THREE.ConeGeometry(0.65, 2.4, 8),
-      new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.72 })
+  for (let gi = 0; gi < greens.length; gi++) {
+    const gr = greens[gi];
+    // Outer fringe / collar (Y = 0.142)
+    const collarPts = buildOrganicBlobPoints(gr.x, gr.z, gr.rx + 2.1, gr.rz + 1.9, {
+      samples: 36, rot: gr.rot, kidney: gr.kidney, lobe2: 0.07, lobe3: 0.04, phase: gr.phase,
+    });
+    const collarMesh = new THREE.Mesh(
+      createPlanarShapeGeometry(collarPts, { tileMeters: 10, stripeAngle: gr.stripe }),
+      collarTurfMat
     );
-    jet.position.set(pz.x, 1.3, pz.z);
-    golf.add(stoneRim, water, jet);
-    pondJets.push(jet);
+    collarMesh.position.y = 0.142;
+    collarMesh.receiveShadow = true;
+    golf.add(collarMesh);
+
+    // Subtle elevated beveled green apron mound (soft 0.04m rise around green edge)
+    const greenPts = buildOrganicBlobPoints(gr.x, gr.z, gr.rx, gr.rz, {
+      samples: 36, rot: gr.rot, kidney: gr.kidney, lobe2: 0.07, lobe3: 0.04, phase: gr.phase,
+    });
+    const greenMesh = new THREE.Mesh(
+      createPlanarShapeGeometry(greenPts, { tileMeters: 7.5, stripeAngle: gr.stripe }),
+      puttingGreenMat
+    );
+    greenMesh.position.y = 0.178;
+    greenMesh.receiveShadow = true;
+    golf.add(greenMesh);
+
+    const addPinFlag = (px, pz, isMaize, phaseSeed, shortPin = false) => {
+      const liner = new THREE.Mesh(cupOuterGeo, cupLinerMat);
+      liner.position.set(px, 0.165, pz);
+      const hole = new THREE.Mesh(cupInnerGeo, ARCH_MATS.darkIron);
+      hole.position.set(px, 0.17, pz);
+      const stickH = shortPin ? 1.55 : 2.85;
+      const pin = new THREE.Mesh(pinStickGeo, pinPoleMat);
+      pin.scale.y = stickH / 2.85;
+      pin.position.set(px, 0.18 + stickH * 0.5, pz);
+      const finial = new THREE.Mesh(pinFinialGeo, isMaize ? flagMaizeMat : flagRedMat);
+      finial.position.set(px, 0.18 + stickH + 0.04, pz);
+
+      const pivot = new THREE.Group();
+      pivot.position.set(px, 0.18 + stickH - (shortPin ? 0.20 : 0.30), pz);
+      const mat = isMaize ? flagMaizeMat : flagRedMat;
+      const flagSc = shortPin ? 0.62 : 1.0;
+      const seg1 = new THREE.Mesh(flagSeg1Geo, mat);
+      seg1.scale.set(flagSc, flagSc, flagSc);
+      seg1.position.x = shortPin ? 0.18 : 0.28;
+      const tailPivot = new THREE.Group();
+      tailPivot.position.x = shortPin ? 0.34 : 0.54;
+      const seg2 = new THREE.Mesh(flagSeg2Geo, mat);
+      seg2.scale.set(flagSc, flagSc, flagSc);
+      seg2.position.x = shortPin ? 0.14 : 0.22;
+      tailPivot.add(seg2);
+      pivot.add(seg1, tailPivot);
+
+      golf.add(liner, hole, pin, finial, pivot);
+      flagPivots.push({ pivot, tailPivot, phase: phaseSeed });
+    };
+
+    if (gr.practice) {
+      addPinFlag(gr.x - 4.4, gr.z - 0.6, true, 0.4, true);
+      addPinFlag(gr.x + 0.4, gr.z + 1.0, false, 1.9, true);
+      addPinFlag(gr.x + 4.8, gr.z - 0.8, true, 3.2, true);
+    } else if (gr.pinOff) {
+      addPinFlag(gr.x + gr.pinOff[0], gr.z + gr.pinOff[1], gr.color === 'maize', gi * 1.35, false);
+    }
   }
 
-  // Winding Crushed-Stone Golf Cart Path snaking smoothly across the fairways
-  const cartPts = [
-    [-204, 488], [-178, 488], [-146, 476], [-108, 492], [-72, 484], [-36, 498], [-16, 498],
+  // --------------------------------------------------------------------------
+  // 1G. RAISED TEE BOXES + COLORED TEE MARKERS + BALL WASHERS & BENCHES
+  // --------------------------------------------------------------------------
+  const teeMarkerBlue = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.35 });
+  const teeMarkerMaize = new THREE.MeshStandardMaterial({ color: 0xffcb05, roughness: 0.35 });
+  const teeMarkerRed = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.35 });
+  const washerGreenMat = new THREE.MeshStandardMaterial({ color: 0x14532d, roughness: 0.42, metalness: 0.35 });
+  const markerSphereGeo = new THREE.SphereGeometry(0.15, 8, 6);
+  const washerPostGeo = new THREE.CylinderGeometry(0.045, 0.055, 1.15, 7);
+  const washerHeadGeo = new THREE.BoxGeometry(0.24, 0.32, 0.22);
+
+  const teeBoxes = [
+    // Hole 1 Tee (South end of West Fairway, aiming North)
+    { x: -176, z: 584, w: 9.0, d: 6.2, rotY: 0.08,  holeNum: '1', par: 'PAR 4 • 418 YDS' },
+    // Hole 2 Tee (North end of Center Fairway near Stadium Blvd, aiming South)
+    { x: -116, z: 438, w: 9.4, d: 6.4, rotY: Math.PI - 0.1, holeNum: '2', par: 'PAR 5 • 545 YDS' },
+    // Hole 3 Tee (South end of East Fairway, aiming North-West)
+    { x: -39,  z: 584, w: 8.8, d: 6.0, rotY: -0.22, holeNum: '3', par: 'PAR 4 • 392 YDS' },
+    // Hole 10 Tee (West Nine south of Clubhouse Lot, aiming South)
+    { x: -261, z: 531, w: 8.4, d: 5.6, rotY: Math.PI + 0.06, holeNum: '10', par: 'PAR 4 • 384 YDS' },
   ];
-  for (let i = 0; i < cartPts.length - 1; i++) {
-    const [x1, z1] = cartPts[i];
-    const [x2, z2] = cartPts[i + 1];
-    const dx = x2 - x1;
-    const dz = z2 - z1;
-    const len = Math.hypot(dx, dz);
-    const seg = new THREE.Mesh(new THREE.PlaneGeometry(3.2, len + 1.0), cartPathMat);
-    seg.rotation.order = 'YXZ';
-    seg.rotation.y = Math.atan2(dx, dz);
-    seg.rotation.x = -Math.PI / 2;
-    seg.position.set((x1 + x2) / 2, 0.122, (z1 + z2) / 2);
-    golf.add(seg);
+
+  const benchWoodBoxes = [];
+  const benchIronBoxes = [];
+
+  for (const tb of teeBoxes) {
+    const tg = new THREE.Group();
+    tg.position.set(tb.x, 0.08, tb.z);
+    tg.rotation.y = tb.rotY;
+
+    // Stepped beveled raised tee pad mound (base turf skirt + crisp flat tee deck top at Y = 0.25)
+    const skirt = new THREE.Mesh(new THREE.BoxGeometry(tb.w + 1.4, 0.12, tb.d + 1.4), collarTurfMat);
+    skirt.position.y = 0.06;
+    skirt.receiveShadow = true;
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(tb.w, 0.16, tb.d), teeBoxMat);
+    deck.position.y = 0.14;
+    deck.receiveShadow = true;
+    tg.add(skirt, deck);
+
+    // Colored Championship (Blue), Regular (Maize) & Forward (Red) Tee Marker pairs
+    const rows = [
+      { zOff: 1.6,  mat: teeMarkerBlue },
+      { zOff: 0.0,  mat: teeMarkerMaize },
+      { zOff: -1.6, mat: teeMarkerRed },
+    ];
+    for (const r of rows) {
+      for (const sx of [-2.4, 2.4]) {
+        const mk = new THREE.Mesh(markerSphereGeo, r.mat);
+        mk.position.set(sx, 0.30, r.zOff);
+        tg.add(mk);
+      }
+    }
+
+    // Ball Washer + Towel Post on right shoulder of tee deck
+    const wPost = new THREE.Mesh(washerPostGeo, washerGreenMat);
+    wPost.position.set(tb.w * 0.5 + 1.25, 0.58, 0.6);
+    const wHead = new THREE.Mesh(washerHeadGeo, washerGreenMat);
+    wHead.position.set(tb.w * 0.5 + 1.25, 1.18, 0.6);
+    const wKnob = new THREE.Mesh(markerSphereGeo, teeMarkerMaize);
+    wKnob.scale.set(0.55, 0.55, 0.55);
+    wKnob.position.set(tb.w * 0.5 + 1.25, 1.40, 0.6);
+    tg.add(wPost, wHead, wKnob);
+
+    // Small Cedar Hole Info Sign Post
+    const sPost = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.15, 0.14), GOLF_TIMBER_MAT);
+    sPost.position.set(-tb.w * 0.5 - 1.25, 0.58, 0.5);
+    const sPlaque = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.44, 0.08), ARCH_MATS.brassGold);
+    sPlaque.position.set(-tb.w * 0.5 - 1.25, 1.12, 0.5);
+    sPlaque.rotation.x = -0.35;
+    tg.add(sPost, sPlaque);
+
+    golf.add(tg);
+
+    // Wooden Tee Bench positioned cleanly beside the tee box (batched via InstancedMesh!)
+    const cosY = Math.cos(tb.rotY);
+    const sinY = Math.sin(tb.rotY);
+    const localBx = tb.w * 0.5 + 2.4;
+    const localBz = -1.2;
+    const bx = tb.x + localBx * cosY + localBz * sinY;
+    const bz = tb.z - localBx * sinY + localBz * cosY;
+    const bRot = tb.rotY - Math.PI / 2;
+    const bc = Math.cos(bRot);
+    const bs = Math.sin(bRot);
+    benchWoodBoxes.push(
+      { x: bx, y: 0.48, z: bz, w: 1.85, h: 0.07, d: 0.46, rotY: bRot },
+      { x: bx - bs * 0.21, y: 0.78, z: bz - bc * 0.21, w: 1.85, h: 0.38, d: 0.07, rotY: bRot }
+    );
+    for (const side of [-0.7, 0.7]) {
+      benchIronBoxes.push({
+        x: bx + bc * side,
+        y: 0.26,
+        z: bz - bs * side,
+        w: 0.08,
+        h: 0.44,
+        d: 0.46,
+        rotY: bRot,
+      });
+    }
   }
 
-  // Paved Clubhouse Parking Lot (-260, 502) + Driveway Apron to S Main St (-220)
+  // --------------------------------------------------------------------------
+  // 1H. ORGANIC SCULPTED SAND BUNKERS (Aligned to all 6 UM_GOLF_SAND_ZONES)
+  // (Keep bunker centers & guard offsets (x+3.2, z+2.4) completely unobstructed!)
+  // --------------------------------------------------------------------------
+  const bunkerStyles = [
+    { rot: 0.24,  kidney: 0.55, phase: 0.3, lipArcStart: -0.9, lipArcEnd: 1.2 },
+    { rot: -0.28, kidney: -0.5, phase: 1.4, lipArcStart: 0.8,  lipArcEnd: 2.9 },
+    { rot: -0.22, kidney: 0.48, phase: 2.1, lipArcStart: -1.1, lipArcEnd: 1.0 },
+    { rot: 0.16,  kidney: -0.52, phase: 0.9, lipArcStart: 1.2, lipArcEnd: 3.4 },
+    { rot: 0.32,  kidney: 0.46, phase: 2.6, lipArcStart: -0.7, lipArcEnd: 1.5 },
+    { rot: -0.15, kidney: 0.44, phase: 1.8, lipArcStart: 1.0,  lipArcEnd: 3.1 },
+  ];
+  const lipMoundGeo = new THREE.SphereGeometry(1, 12, 7, 0, Math.PI * 2, 0, Math.PI * 0.5);
+  const bunkerLipList = [];
+
+  for (let bi = 0; bi < UM_GOLF_SAND_ZONES.length; bi++) {
+    const bk = UM_GOLF_SAND_ZONES[bi];
+    const st = bunkerStyles[bi % bunkerStyles.length];
+
+    // Sculpted organic recessed sand floor matching UM_GOLF_SAND_ZONES footprint (Y = 0.148)
+    const sandPts = buildOrganicBlobPoints(bk.x, bk.z, bk.rx * 0.92, bk.rz * 0.90, {
+      samples: 30, rot: st.rot, kidney: st.kidney, lobe2: 0.09, lobe3: 0.06, phase: st.phase,
+    });
+    const sandMesh = new THREE.Mesh(
+      createPlanarShapeGeometry(sandPts, { tileMeters: 9, stripeAngle: st.rot }),
+      sandBunkerMat
+    );
+    sandMesh.position.y = 0.148;
+    sandMesh.receiveShadow = true;
+    golf.add(sandMesh);
+
+    // Subtle organic raised grass lips rimming the bunker edges (smooth, drivable mounds — batched into 1 InstancedMesh!)
+    const lipPts = buildOrganicBlobPoints(bk.x, bk.z, bk.rx * 1.03, bk.rz * 1.05, {
+      samples: 14, rot: st.rot, kidney: st.kidney, lobe2: 0.09, lobe3: 0.06, phase: st.phase,
+    });
+    for (let li = 0; li < lipPts.length; li++) {
+      const a = (li / lipPts.length) * Math.PI * 2;
+      const isBackLip = Math.sin(a - st.lipArcStart) > -0.15;
+      bunkerLipList.push([
+        lipPts[li][0],
+        0.04,
+        lipPts[li][1],
+        isBackLip ? 3.2 : 2.4,
+        isBackLip ? 0.42 : 0.24,
+        isBackLip ? 2.8 : 2.1,
+      ]);
+    }
+  }
+  if (bunkerLipList.length > 0) {
+    const lipInst = new THREE.InstancedMesh(lipMoundGeo, bunkerLipMat, bunkerLipList.length);
+    lipInst.receiveShadow = true;
+    lipInst.castShadow = false;
+    const lm4 = new THREE.Matrix4();
+    const lPos = new THREE.Vector3();
+    const lQuat = new THREE.Quaternion();
+    const lScl = new THREE.Vector3();
+    for (let i = 0; i < bunkerLipList.length; i++) {
+      const [lx, ly, lz, sx, sy, sz] = bunkerLipList[i];
+      lPos.set(lx, ly, lz);
+      lScl.set(sx, sy, sz);
+      lm4.compose(lPos, lQuat, lScl);
+      lipInst.setMatrixAt(i, lm4);
+    }
+    if (lipInst.instanceMatrix) lipInst.instanceMatrix.needsUpdate = true;
+    if (typeof lipInst.computeBoundingSphere === 'function') lipInst.computeBoundingSphere();
+    else lipInst.frustumCulled = false;
+    golf.add(lipInst);
+  }
+
+  // --------------------------------------------------------------------------
+  // 1I. NATURAL WATER HAZARD PONDS (Aligned to both UM_GOLF_WATER_ZONES)
+  // (Organic banks, reflective surface, shoreline boulders, reeds/cattails & fountains)
+  // --------------------------------------------------------------------------
+  const pondBankMat = new THREE.MeshStandardMaterial({
+    color: 0x6e6450,
+    roughness: 0.95,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
+  const pondFoamMat = new THREE.MeshBasicMaterial({ color: 0xdbeafe, transparent: true, opacity: 0.42 });
+  const boulderMats = [
+    new THREE.MeshStandardMaterial({ color: 0x7c7b74, roughness: 0.92 }),
+    new THREE.MeshStandardMaterial({ color: 0x918879, roughness: 0.90 }),
+  ];
+  const reedStalkMat = new THREE.MeshStandardMaterial({ color: 0x3b6e35, roughness: 0.88 });
+  const cattailTopMat = new THREE.MeshStandardMaterial({ color: 0x5c361d, roughness: 0.86 });
+
+  const rockGeo = new THREE.DodecahedronGeometry(0.62, 0);
+  const reedGeo = new THREE.CylinderGeometry(0.025, 0.04, 1.35, 5);
+  const cattailGeo = new THREE.CylinderGeometry(0.055, 0.055, 0.28, 6);
+
+  const pondJets = [];
+  const pondRipples = [];
+  const reedPositions = [];
+  const cattailPositions = [];
+
+  for (let pi = 0; pi < UM_GOLF_WATER_ZONES.length; pi++) {
+    const pz = UM_GOLF_WATER_ZONES[pi];
+    const pRot = pi === 0 ? 0.22 : -0.32;
+    const pKidney = pi === 0 ? -0.35 : 0.42;
+
+    // Natural earth/pebble shoreline bank edging (Y = 0.132)
+    const bankPts = buildOrganicBlobPoints(pz.x, pz.z, pz.rx * 1.08, pz.rz * 1.09, {
+      samples: 34, rot: pRot, kidney: pKidney, lobe2: 0.11, lobe3: 0.07, phase: pi * 1.7,
+    });
+    const bankMesh = new THREE.Mesh(
+      createPlanarShapeGeometry(bankPts, { tileMeters: 10 }),
+      pondBankMat
+    );
+    bankMesh.position.y = 0.132;
+    bankMesh.receiveShadow = true;
+    golf.add(bankMesh);
+
+    // Reflective water hazard surface (Y = 0.158)
+    const waterPts = buildOrganicBlobPoints(pz.x, pz.z, pz.rx * 0.96, pz.rz * 0.96, {
+      samples: 34, rot: pRot, kidney: pKidney, lobe2: 0.11, lobe3: 0.07, phase: pi * 1.7,
+    });
+    const waterMesh = new THREE.Mesh(
+      createPlanarShapeGeometry(waterPts, { tileMeters: 14 }),
+      pondWaterMat
+    );
+    waterMesh.position.y = 0.158;
+    waterMesh.receiveShadow = true;
+    golf.add(waterMesh);
+
+    // Natural shoreline boulder clusters & marsh reed / cattail tufts along outer bank
+    const rimPts = buildOrganicBlobPoints(pz.x, pz.z, pz.rx * 1.02, pz.rz * 1.02, {
+      samples: 16, rot: pRot, kidney: pKidney, lobe2: 0.11, lobe3: 0.07, phase: pi * 1.7,
+    });
+    for (let ri = 0; ri < rimPts.length; ri++) {
+      const [rxp, rzp] = rimPts[ri];
+      // Keep the side closest to Center Pond Bunker (-112, 512) clear of big rocks
+      if (Math.hypot(rxp - (-112), rzp - 512) < 16) continue;
+
+      if (ri % 3 === 0) {
+        const rock = new THREE.Mesh(rockGeo, boulderMats[ri % 2]);
+        const sc = 0.72 + ((ri * 7 + pi * 3) % 5) * 0.18;
+        rock.scale.set(sc * 1.25, sc * 0.58, sc * 1.05);
+        rock.rotation.set(0.2, ri * 1.1, 0.15);
+        rock.position.set(rxp, 0.24, rzp);
+        rock.castShadow = false;
+        golf.add(rock);
+      }
+      if (ri % 2 === 1) {
+        for (let k = 0; k < 5; k++) {
+          const ang = k * 1.25 + ri;
+          const dist = 0.22 + (k % 3) * 0.24;
+          const ox = rxp + Math.cos(ang) * dist;
+          const oz = rzp + Math.sin(ang) * dist;
+          const hScale = 0.75 + ((k + ri) % 4) * 0.18;
+          reedPositions.push([ox, oz, hScale, (k % 2 === 0 ? 0.12 : -0.10)]);
+          if (k < 2) cattailPositions.push([ox, oz, hScale]);
+        }
+      }
+    }
+
+    // Subtle Pond Aerator Fountain Plume & Animated Expanding Ripple Ring
+    const jet = new THREE.Mesh(
+      new THREE.ConeGeometry(0.58, 2.25, 8),
+      new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.68 })
+    );
+    jet.position.set(pz.x, 1.28, pz.z);
+    const ripple = new THREE.Mesh(new THREE.RingGeometry(1.1, 1.65, 22), pondFoamMat);
+    ripple.rotation.x = -Math.PI / 2;
+    ripple.position.set(pz.x, 0.172, pz.z);
+    golf.add(jet, ripple);
+    pondJets.push(jet);
+    pondRipples.push(ripple);
+  }
+
+  // Batch all shoreline reeds & cattail heads into 2 lightweight InstancedMeshes (castShadow = false)
+  if (reedPositions.length > 0) {
+    const rInst = new THREE.InstancedMesh(reedGeo, reedStalkMat, reedPositions.length);
+    const m4 = new THREE.Matrix4();
+    const pos = new THREE.Vector3();
+    const quat = new THREE.Quaternion();
+    const scl = new THREE.Vector3();
+    const axisZ = new THREE.Vector3(0, 0, 1);
+    for (let i = 0; i < reedPositions.length; i++) {
+      const [rx, rz, hs, tilt] = reedPositions[i];
+      pos.set(rx, 0.12 + 0.65 * hs, rz);
+      quat.setFromAxisAngle(axisZ, tilt);
+      scl.set(1, hs, 1);
+      m4.compose(pos, quat, scl);
+      rInst.setMatrixAt(i, m4);
+    }
+    if (rInst.instanceMatrix) rInst.instanceMatrix.needsUpdate = true;
+    if (typeof rInst.computeBoundingSphere === 'function') rInst.computeBoundingSphere();
+    else rInst.frustumCulled = false;
+    golf.add(rInst);
+  }
+  if (cattailPositions.length > 0) {
+    const cInst = new THREE.InstancedMesh(cattailGeo, cattailTopMat, cattailPositions.length);
+    const m4 = new THREE.Matrix4();
+    const pos = new THREE.Vector3();
+    const quat = new THREE.Quaternion();
+    const scl = new THREE.Vector3(1, 1, 1);
+    for (let i = 0; i < cattailPositions.length; i++) {
+      const [cx, cz, hs] = cattailPositions[i];
+      pos.set(cx, 0.12 + 1.18 * hs, cz);
+      m4.compose(pos, quat, scl);
+      cInst.setMatrixAt(i, m4);
+    }
+    if (cInst.instanceMatrix) cInst.instanceMatrix.needsUpdate = true;
+    if (typeof cInst.computeBoundingSphere === 'function') cInst.computeBoundingSphere();
+    else cInst.frustumCulled = false;
+    golf.add(cInst);
+  }
+
+  // --------------------------------------------------------------------------
+  // 1J. CLUBHOUSE PARKING LOT, LIMESTONE CURB EDGING, CART APRON & PARKED CARTS
+  // (Preserves exact stall rows at z=488 & z=516, driveway at (-234,502),
+  //  mission beacon at (-240,502), and parked vehicles at (-258,502) & (-264,502)!)
+  // --------------------------------------------------------------------------
   const clubLot = new THREE.Mesh(new THREE.BoxGeometry(44, 0.12, 36), lotAsphaltMat);
   clubLot.position.set(-260, 0.06, 502);
   clubLot.receiveShadow = true;
   const clubDrive = new THREE.Mesh(new THREE.BoxGeometry(22, 0.12, 11), lotAsphaltMat);
   clubDrive.position.set(-234, 0.06, 502);
+  clubDrive.receiveShadow = true;
   golf.add(clubLot, clubDrive);
 
-  // White parking stripes in Clubhouse parking lot
+  // Crisp limestone parking lot perimeter curbs + cart staging apron (Z = 475.1..481.3)
+  const cartApron = new THREE.Mesh(new THREE.PlaneGeometry(34, 6.2), cartPathMat);
+  cartApron.rotation.x = -Math.PI / 2;
+  cartApron.position.set(-260, 0.125, 478.2);
+  cartApron.receiveShadow = true;
+  golf.add(cartApron);
+
+  const curbBoxes = [
+    // North, South, West & split East curbs framing the Clubhouse lot (-282..-238, 484..520)
+    { x: -260, y: 0.14, z: 483.7, w: 44.8, h: 0.18, d: 0.55 },
+    { x: -260, y: 0.14, z: 520.3, w: 44.8, h: 0.18, d: 0.55 },
+    { x: -282.3, y: 0.14, z: 502, w: 0.55, h: 0.18, d: 37.1 },
+    { x: -237.7, y: 0.14, z: 489.6, w: 0.55, h: 0.18, d: 11.4 },
+    { x: -237.7, y: 0.14, z: 514.4, w: 0.55, h: 0.18, d: 11.4 },
+    // Short stone entry cheek curbs flanking driveway to S Main St
+    { x: -231.0, y: 0.14, z: 496.2, w: 12.8, h: 0.18, d: 0.45 },
+    { x: -231.0, y: 0.14, z: 507.8, w: 12.8, h: 0.18, d: 0.45 },
+  ];
+  const curbInst = createBatchedBoxInstances(curbBoxes, ARCH_MATS.limestoneLight, { castShadow: false, receiveShadow: true });
+  if (curbInst) golf.add(curbInst);
+
+  // White parking stripes in Clubhouse parking lot (batched into 1 InstancedMesh!)
   const stripeMat = new THREE.MeshBasicMaterial({ color: 0xe2e8f0 });
+  const stripeBoxes = [];
   for (let sx = -278; sx <= -242; sx += 4.5) {
-    const stN = new THREE.Mesh(new THREE.PlaneGeometry(0.18, 5.2), stripeMat);
-    stN.rotation.x = -Math.PI / 2;
-    stN.position.set(sx, 0.13, 488);
-    const stS = stN.clone();
-    stS.position.set(sx, 0.13, 516);
-    golf.add(stN, stS);
+    stripeBoxes.push(
+      { x: sx, y: 0.134, z: 488, w: 0.18, h: 0.014, d: 5.2 },
+      { x: sx, y: 0.134, z: 516, w: 0.18, h: 0.014, d: 5.2 }
+    );
+  }
+  const stripeInst = createBatchedBoxInstances(stripeBoxes, stripeMat, { castShadow: false, receiveShadow: false });
+  if (stripeInst) golf.add(stripeInst);
+
+  // Landscaped evergreen boxwood shrubs flanking the clubhouse lot corners (1 InstancedMesh!)
+  const shrubGeo = new THREE.DodecahedronGeometry(0.75, 1);
+  const shrubMat = new THREE.MeshStandardMaterial({ color: 0x2b6830, roughness: 0.88 });
+  const shrubSpots = [
+    [-280.5, 482.5], [-278.8, 482.5], [-241.2, 482.5], [-239.5, 482.5],
+    [-280.5, 521.6], [-278.6, 521.6], [-241.0, 521.6], [-239.2, 521.6],
+    [-236.2, 495.2], [-236.2, 508.8],
+  ];
+  {
+    const shInst = new THREE.InstancedMesh(shrubGeo, shrubMat, shrubSpots.length);
+    const sm4 = new THREE.Matrix4();
+    const sPos = new THREE.Vector3();
+    const sQuat = new THREE.Quaternion();
+    const sScl = new THREE.Vector3(1.1, 0.72, 1.0);
+    for (let i = 0; i < shrubSpots.length; i++) {
+      sPos.set(shrubSpots[i][0], 0.48, shrubSpots[i][1]);
+      sm4.compose(sPos, sQuat, sScl);
+      shInst.setMatrixAt(i, sm4);
+    }
+    if (shInst.instanceMatrix) shInst.instanceMatrix.needsUpdate = true;
+    if (typeof shInst.computeBoundingSphere === 'function') shInst.computeBoundingSphere();
+    else shInst.frustumCulled = false;
+    golf.add(shInst);
   }
 
-  // Row of 4 Parked White-Canopy UM Golf Carts outside the Clubhouse Veranda
-  const cartBodyMat = new THREE.MeshStandardMaterial({ color: 0x00274c, roughness: 0.35, metalness: 0.4 });
-  const cartRoofMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 });
-  for (let c = 0; c < 4; c++) {
-    const cg = new THREE.Group();
-    cg.position.set(-273 + c * 4.2, 0.12, 476.5);
-    const hull = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.72, 2.35), cartBodyMat);
-    hull.position.y = 0.52;
-    const seat = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.25, 0.75), ARCH_MATS.limestoneLight);
-    seat.position.set(0, 0.94, -0.15);
-    const top = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.1, 2.15), cartRoofMat);
-    top.position.set(0, 1.82, -0.05);
-    cg.add(hull, seat, top);
-    for (const px of [-0.6, 0.6]) {
-      for (const pz of [-0.85, 0.75]) {
-        const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.98, 6), ARCH_MATS.steelMullion);
-        strut.position.set(px, 1.32, pz);
-        const wh = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.18, 10), ARCH_MATS.darkIron);
-        wh.rotation.z = Math.PI / 2;
-        wh.position.set(px, 0.24, pz);
-        cg.add(strut, wh);
+  // 7 Detailed Parked UM Golf Carts (4 at Clubhouse Staging Apron + 3 along scenic cart path turnouts!)
+  const parkedCarts = [
+    { x: -272.5, z: 478.2, rotY: 0.12,  cream: false },
+    { x: -268.2, z: 478.2, rotY: 0.08,  cream: true },
+    { x: -263.9, z: 478.2, rotY: 0.05,  cream: false },
+    { x: -259.6, z: 478.2, rotY: 0.10,  cream: true },
+    // Course cart-path turnouts (clear of fairways, bunkers, and mission spawns!)
+    { x: -186.5, z: 583.0, rotY: 0.35,  cream: false },
+    { x: -129.0, z: 441.0, rotY: 3.05,  cream: true },
+    { x: -29.0,  z: 582.5, rotY: -0.25, cream: false },
+  ];
+  for (const pc of parkedCarts) {
+    golf.add(buildDetailedGolfCart3D(pc.x, pc.z, pc.rotY, pc.cream));
+  }
+
+  // --------------------------------------------------------------------------
+  // 1K. YARDAGE STAKES, TEE BENCHES & WOODEN SPLIT-RAIL PERIMETER FENCING
+  // --------------------------------------------------------------------------
+  const stakeGeo = new THREE.CylinderGeometry(0.045, 0.055, 1.12, 6);
+  const stakeCapGeo = new THREE.CylinderGeometry(0.05, 0.05, 0.28, 6);
+  const stakeWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 });
+  const stakeBlueMat = new THREE.MeshStandardMaterial({ color: 0x00274c, roughness: 0.4 });
+  const stakeRedMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.4 });
+
+  // 150-yd (Maize/Blue-White) and 100-yd (Red-White) yardage stakes along fairway edges
+  const yardageStakes = [
+    { x: -179, z: 518, is150: true },
+    { x: -145, z: 486, is150: false },
+    { x: -121, z: 526, is150: true },
+    { x: -91,  z: 542, is150: false },
+    { x: -75,  z: 518, is150: true },
+    { x: -37,  z: 486, is150: false },
+    { x: -246, z: 556, is150: false },
+  ];
+  for (const ys of yardageStakes) {
+    const post = new THREE.Mesh(stakeGeo, stakeWhiteMat);
+    post.position.set(ys.x, 0.62, ys.z);
+    const band = new THREE.Mesh(stakeCapGeo, ys.is150 ? stakeBlueMat : stakeRedMat);
+    band.position.set(ys.x, 1.06, ys.z);
+    golf.add(post, band);
+  }
+
+  // Flush batched tee benches
+  const bWoodInst = createBatchedBoxInstances(benchWoodBoxes, GOLF_CEDAR_MAT, { castShadow: false, receiveShadow: true });
+  const bIronInst = createBatchedBoxInstances(benchIronBoxes, ARCH_MATS.darkIron, { castShadow: false, receiveShadow: false });
+  if (bWoodInst) golf.add(bWoodInst);
+  if (bIronInst) golf.add(bIronInst);
+
+  // Subtle Wooden Split-Rail Fencing along road edges (wide open shortcut gaps, batched, zero colliders!)
+  const fencePostBoxes = [];
+  const fenceRailBoxes = [];
+  const addSplitRailRun = (x1, z1, x2, z2, step = 4.6) => {
+    const dx = x2 - x1;
+    const dz = z2 - z1;
+    const totalLen = Math.hypot(dx, dz);
+    const count = Math.max(1, Math.round(totalLen / step));
+    const rotY = Math.atan2(dx, dz);
+    for (let i = 0; i <= count; i++) {
+      const t = i / count;
+      const px = x1 + dx * t;
+      const pz = z1 + dz * t;
+      fencePostBoxes.push({ x: px, y: 0.54, z: pz, w: 0.16, h: 1.04, d: 0.16, rotY });
+      if (i < count) {
+        const mx = px + (dx / count) * 0.5;
+        const mz = pz + (dz / count) * 0.5;
+        const segLen = totalLen / count + 0.08;
+        fenceRailBoxes.push(
+          { x: mx, y: 0.86, z: mz, w: 0.08, h: 0.11, d: segLen, rotY },
+          { x: mx, y: 0.48, z: mz, w: 0.08, h: 0.11, d: segLen, rotY }
+        );
       }
     }
-    golf.add(cg);
-  }
+  };
 
-  // Scattered Tall Michigan White Pines & Fairway Oaks (widely spaced so shortcut driving lines stay open!)
-  const pineTrunkMat = new THREE.MeshStandardMaterial({ color: 0x4a3222, roughness: 0.94 });
-  const pineNeedleMat = new THREE.MeshStandardMaterial({ color: 0x225429, roughness: 0.86 });
-  const golfTrees = [
-    [-196, 440], [-196, 542], [-196, 588],
-    [-136, 438], [-132, 590],
-    [-76, 438],  [-74, 590],
-    [-22, 444],  [-22, 522],  [-22, 586],
-    [-280, 442], [-280, 544], [-242, 590],
+  // Stadium Blvd North Edge (leaves wide open shortcut gaps between runs + clears entrance monument at -196,430)
+  addSplitRailRun(-184, 425.8, -142, 425.8);
+  addSplitRailRun(-96,  425.8, -56,  425.8);
+  addSplitRailRun(-284, 425.8, -242, 425.8);
+  // S State St East Edge (open middle shortcut gap)
+  addSplitRailRun(-15.2, 434, -15.2, 480);
+  addSplitRailRun(-15.2, 536, -15.2, 588);
+  // W Eisenhower Pkwy South Edge (open middle gap)
+  addSplitRailRun(-196, 597.8, -148, 597.8);
+  addSplitRailRun(-74,  597.8, -26,  597.8);
+  addSplitRailRun(-282, 597.8, -242, 597.8);
+  // S Main St East Course Edge (leaves wide cart crossing at Z = 472..498 & shortcut gap south)
+  addSplitRailRun(-205.0, 438, -205.0, 470);
+  addSplitRailRun(-205.0, 514, -205.0, 560);
+
+  const postInst = createBatchedBoxInstances(fencePostBoxes, GOLF_TIMBER_MAT, { castShadow: false, receiveShadow: false });
+  const railInst = createBatchedBoxInstances(fenceRailBoxes, GOLF_CEDAR_MAT, { castShadow: false, receiveShadow: false });
+  if (postInst) golf.add(postInst);
+  if (railInst) golf.add(railInst);
+
+  // --------------------------------------------------------------------------
+  // 1L. NATURAL MULTI-SPECIES TREE LINES (Oaks, Maples & Michigan White Pines)
+  // (Programmatically filtered so zero trees ever overlap greens, tees, bunkers,
+  //  ponds, fairways, cart paths, parking lot, clubhouse, or mission beacons/briefcases!)
+  // --------------------------------------------------------------------------
+  const isTreePositionClear = (x, z) => {
+    // Keep within course boundaries with sidewalk buffer
+    const inEast = x >= -202 && x <= -18 && z >= 429 && z <= 594;
+    const inWest = x >= -283 && x <= -237 && z >= 429 && z <= 594;
+    if (!inEast && !inWest) return false;
+    // Clear Clubhouse, Practice Green, Cart Staging & Parking Lot + Driveway
+    if (x >= -285 && x <= -232 && z >= 430 && z <= 525) {
+      // Allow scenic perimeter trees only on the very far NW & NE corners of Clubhouse lawn
+      if (!(z < 448 && (x < -274 || x > -244))) return false;
+    }
+    // Clear Monument Sign (-196, 430) & Sand Trap Sabotage mission spawns (-240,502), (-258,502), (-264,502), (-120,488)
+    if (Math.hypot(x - (-196), z - 430) < 11) return false;
+    if (Math.hypot(x - (-120), z - 488) < 10) return false;
+    // Clear all 6 Sand Bunkers + Sand Trap Sabotage guard offsets (bk.x + 3.2, bk.z + 2.4)
+    for (const bk of UM_GOLF_SAND_ZONES) {
+      const nx = (x - bk.x) / (bk.rx + 4.5);
+      const nz = (z - bk.z) / (bk.rz + 4.5);
+      if (nx * nx + nz * nz <= 1.0) return false;
+      if (Math.hypot(x - (bk.x + 3.2), z - (bk.z + 2.4)) < 7.0) return false;
+    }
+    // Clear both Water Hazard Ponds + shoreline buffer
+    for (const pz of UM_GOLF_WATER_ZONES) {
+      const nx = (x - pz.x) / (pz.rx + 4.5);
+      const nz = (z - pz.z) / (pz.rz + 4.5);
+      if (nx * nx + nz * nz <= 1.0) return false;
+    }
+    // Clear all Putting Greens & Collars
+    for (const gr of greens) {
+      const nx = (x - gr.x) / (gr.rx + 5.5);
+      const nz = (z - gr.z) / (gr.rz + 5.5);
+      if (nx * nx + nz * nz <= 1.0) return false;
+    }
+    // Clear all Tee Boxes & Benches
+    for (const tb of teeBoxes) {
+      if (Math.hypot(x - tb.x, z - tb.z) < 10.5) return false;
+    }
+    // Clear Fairway center corridors so holes stay open, scenic, and fast to drive!
+    for (const fw of fairwayDefs) {
+      const pts = sampleCatmullRom2D(fw.center, 6, false);
+      for (let i = 0; i < pts.length; i++) {
+        if (Math.hypot(x - pts[i][0], z - pts[i][1]) < 13.0) return false;
+      }
+    }
+    // Clear Winding Cart Paths
+    for (const rt of cartPathRoutes) {
+      const pts = sampleCatmullRom2D(rt.pts, 5, false);
+      for (let i = 0; i < pts.length; i++) {
+        if (Math.hypot(x - pts[i][0], z - pts[i][1]) < 4.5) return false;
+      }
+    }
+    return true;
+  };
+
+  // Curated natural groves framing the course perimeter & separating holes 1, 2, 3, and 10
+  // Format: [x, z, species ('oak'|'maple'|'pine'), scale, toneIdx]
+  const rawTreeGroves = [
+    // North Stadium Blvd Perimeter Grove (framing views from The Big House!)
+    [-198, 444, 'pine', 1.15, 0], [-195, 456, 'oak', 1.08, 0], [-197, 468, 'maple', 0.96, 1],
+    [-144, 434, 'oak', 1.12, 0],  [-136, 446, 'pine', 1.22, 0], [-139, 458, 'maple', 1.02, 2],
+    [-86,  434, 'pine', 1.18, 0], [-78,  444, 'oak', 1.10, 1], [-88,  454, 'maple', 0.95, 0],
+    [-25,  434, 'oak', 1.14, 0],  [-20,  448, 'pine', 1.25, 0], [-21,  462, 'maple', 1.04, 1],
+
+    // West Flank of Hole 1 (along S Main St, leaving wide S Main crossing clear)
+    [-200, 508, 'pine', 1.16, 0], [-194, 520, 'oak', 1.05, 1], [-200, 536, 'maple', 0.98, 2],
+    [-196, 548, 'pine', 1.20, 0], [-200, 562, 'oak', 1.12, 0], [-196, 584, 'maple', 1.00, 1],
+
+    // Hole 1 / Hole 2 Scenic Fairway Divider Island Groves (creates unmistakable aerial hole definition!)
+    [-138, 474, 'oak', 1.06, 0],  [-142, 486, 'pine', 1.14, 0],
+    [-138, 542, 'maple', 1.02, 1], [-144, 554, 'oak', 1.12, 0], [-136, 566, 'pine', 1.18, 0],
+    [-142, 578, 'oak', 1.05, 1],  [-134, 588, 'maple', 0.94, 2],
+
+    // Hole 2 / Hole 3 Scenic Fairway Divider Island Groves
+    [-84, 466, 'oak', 1.08, 0],   [-82, 480, 'pine', 1.15, 0],
+    [-84, 508, 'oak', 1.10, 1],   [-86, 522, 'maple', 1.04, 2], [-80, 534, 'pine', 1.18, 0],
+    [-76, 544, 'oak', 0.96, 0],   [-72, 582, 'maple', 1.02, 1],
+
+    // East State St Perimeter Tree Line (tall pines & oaks framing Hole 3)
+    [-20, 478, 'oak', 1.15, 0],   [-20, 496, 'pine', 1.26, 0], [-20, 512, 'maple', 1.06, 1],
+    [-20, 534, 'pine', 1.22, 0],  [-20, 552, 'oak', 1.14, 0],  [-20, 570, 'maple', 1.02, 2],
+    [-21, 588, 'pine', 1.16, 0],
+
+    // South W Eisenhower Pkwy Perimeter Clusters
+    [-186, 592, 'pine', 1.12, 0], [-160, 592, 'oak', 1.08, 1], [-148, 591, 'maple', 0.96, 0],
+    [-86,  592, 'pine', 1.16, 0], [-62,  591, 'oak', 1.10, 0], [-52,  592, 'maple', 0.98, 2],
+
+    // West Nine & Clubhouse Lawn Groves (framing the historic Clubhouse & Hole 10!)
+    [-280, 434, 'oak', 1.12, 0],  [-277, 444, 'pine', 1.18, 0],
+    [-240, 434, 'maple', 1.04, 1], [-241, 444, 'oak', 1.06, 0],
+    [-280, 534, 'pine', 1.18, 0], [-280, 548, 'oak', 1.08, 0], [-279, 564, 'maple', 1.02, 2],
+    [-280, 580, 'pine', 1.20, 0], [-276, 591, 'oak', 1.04, 1],
+    [-239, 544, 'oak', 1.02, 0],  [-239, 566, 'pine', 1.14, 0], [-240, 588, 'maple', 0.96, 1],
   ];
-  for (const [tx, tz] of golfTrees) {
-    const t = new THREE.Group();
-    t.position.set(tx, 0, tz);
-    const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.42, 3.6, 7), pineTrunkMat);
-    tr.position.y = 1.8;
-    const c1 = new THREE.Mesh(new THREE.ConeGeometry(2.7, 4.5, 8), pineNeedleMat);
-    c1.position.y = 4.6;
-    c1.castShadow = false;
-    const c2 = new THREE.Mesh(new THREE.ConeGeometry(2.1, 3.8, 8), pineNeedleMat);
-    c2.position.y = 6.9;
-    c2.castShadow = false;
-    t.add(tr, c1, c2);
-    golf.add(t);
+
+  // Expand each anchor grove naturally with 1-2 companion trees for organic clustered silhouettes
+  const candidateTrees = [];
+  for (let i = 0; i < rawTreeGroves.length; i++) {
+    const [gx, gz, sp, sc, tone] = rawTreeGroves[i];
+    candidateTrees.push([gx, gz, sp, sc, tone]);
+    const compAng = i * 2.17 + 0.5;
+    const cx1 = gx + Math.cos(compAng) * 5.2;
+    const cz1 = gz + Math.sin(compAng) * 5.2;
+    const compSp = sp === 'pine' ? 'oak' : sp === 'oak' ? 'maple' : 'pine';
+    candidateTrees.push([cx1, cz1, compSp, sc * 0.84, (tone + 1) % 3]);
   }
 
-  // UM Golf Course Stone Entrance Monument Sign facing Stadium Blvd & S Main St (-200, 432)
+  const placedTrees = [];
+  for (const cand of candidateTrees) {
+    const [tx, tz] = cand;
+    if (!isTreePositionClear(tx, tz)) continue;
+    let tooClose = false;
+    for (const pt of placedTrees) {
+      if (Math.hypot(tx - pt[0], tz - pt[1]) < 4.2) {
+        tooClose = true;
+        break;
+      }
+    }
+    if (!tooClose) placedTrees.push(cand);
+  }
+
+  // Weather-compatible canopy materials (exact hexes indexed by WeatherController in weather.js!)
+  const golfCanopyMats = [
+    new THREE.MeshStandardMaterial({ color: 0x2b6830, roughness: 0.85 }), // Deep Michigan Oak green
+    new THREE.MeshStandardMaterial({ color: 0x3b7d34, roughness: 0.84 }), // Bright summer Maple green
+    new THREE.MeshStandardMaterial({ color: 0xc86a19, roughness: 0.83 }), // Warm golden-amber Maple accent
+    new THREE.MeshStandardMaterial({ color: 0xa83226, roughness: 0.83 }), // Rich crimson Maple accent
+  ];
+  const golfPineNeedleMat = new THREE.MeshStandardMaterial({ color: 0x225429, roughness: 0.86 });
+
+  const trunkMatrices = [];
+  const pineConeMatrices = [];
+  const crownBuckets = golfCanopyMats.map(() => []);
+
+  const m4 = new THREE.Matrix4();
+  const pos = new THREE.Vector3();
+  const quat = new THREE.Quaternion();
+  const scl = new THREE.Vector3();
+
+  for (let i = 0; i < placedTrees.length; i++) {
+    const [tx, tz, sp, sc, tone] = placedTrees[i];
+    if (sp === 'pine') {
+      // Tall 3-tiered Michigan White Pine
+      trunkMatrices.push([tx, 2.2 * sc, tz, 0.85 * sc, 1.25 * sc, 0.85 * sc]);
+      pineConeMatrices.push([tx, 4.4 * sc, tz, 2.55 * sc, 3.8 * sc, 2.55 * sc]);
+      pineConeMatrices.push([tx, 6.7 * sc, tz, 2.05 * sc, 3.4 * sc, 2.05 * sc]);
+      pineConeMatrices.push([tx, 8.7 * sc, tz, 1.38 * sc, 2.7 * sc, 1.38 * sc]);
+    } else if (sp === 'oak') {
+      // Broad spreading Michigan Oak silhouette
+      const bIdx = tone % 2; // Forest & summer greens
+      trunkMatrices.push([tx, 1.9 * sc, tz, 1.12 * sc, 1.05 * sc, 1.12 * sc]);
+      crownBuckets[bIdx].push([tx, 5.1 * sc, tz, 2.55 * sc, 1.95 * sc, 2.55 * sc]);
+      crownBuckets[bIdx].push([tx + 1.45 * sc, 4.5 * sc, tz + 0.75 * sc, 1.80 * sc, 1.45 * sc, 1.72 * sc]);
+      crownBuckets[bIdx].push([tx - 1.35 * sc, 4.65 * sc, tz - 0.85 * sc, 1.75 * sc, 1.42 * sc, 1.68 * sc]);
+      crownBuckets[bIdx].push([tx + 0.25 * sc, 6.15 * sc, tz - 0.35 * sc, 1.65 * sc, 1.28 * sc, 1.60 * sc]);
+    } else {
+      // Ann Arbor Sugar Maple (taller rounded crown with occasional warm autumn accent!)
+      const bIdx = (i % 7 === 0) ? 3 : (tone === 2 ? 2 : 1);
+      trunkMatrices.push([tx, 2.05 * sc, tz, 0.92 * sc, 1.12 * sc, 0.92 * sc]);
+      crownBuckets[bIdx].push([tx, 5.4 * sc, tz, 2.15 * sc, 2.35 * sc, 2.15 * sc]);
+      crownBuckets[bIdx].push([tx + 1.05 * sc, 4.65 * sc, tz - 0.65 * sc, 1.50 * sc, 1.55 * sc, 1.50 * sc]);
+      crownBuckets[bIdx].push([tx - 1.0 * sc, 4.8 * sc, tz + 0.75 * sc, 1.45 * sc, 1.50 * sc, 1.45 * sc]);
+    }
+  }
+
+  const addInstancedBatch = (geo, mat, list) => {
+    if (!list.length) return;
+    const inst = new THREE.InstancedMesh(geo, mat, list.length);
+    inst.castShadow = false;
+    inst.receiveShadow = false;
+    for (let k = 0; k < list.length; k++) {
+      const [ix, iy, iz, sx, sy, sz] = list[k];
+      pos.set(ix, iy, iz);
+      scl.set(sx, sy, sz);
+      m4.compose(pos, quat, scl);
+      inst.setMatrixAt(k, m4);
+    }
+    if (inst.instanceMatrix) inst.instanceMatrix.needsUpdate = true;
+    if (typeof inst.computeBoundingSphere === 'function') inst.computeBoundingSphere();
+    else inst.frustumCulled = false;
+    golf.add(inst);
+  };
+
+  addInstancedBatch(new THREE.CylinderGeometry(0.26, 0.42, 3.6, 7), SHARED_TREE_TRUNK_MAT, trunkMatrices);
+  addInstancedBatch(new THREE.ConeGeometry(1.0, 1.0, 8), golfPineNeedleMat, pineConeMatrices);
+  const oakCrownGeo = new THREE.DodecahedronGeometry(1.0, 1);
+  for (let c = 0; c < crownBuckets.length; c++) {
+    addInstancedBatch(oakCrownGeo, golfCanopyMats[c], crownBuckets[c]);
+  }
+
+  // --------------------------------------------------------------------------
+  // 1M. HISTORIC FIELDSTONE ENTRANCE MONUMENT SIGN (Stadium Blvd & S Main St)
+  // --------------------------------------------------------------------------
   const mon = new THREE.Group();
   mon.position.set(-196, 0, 430);
-  const plinth = new THREE.Mesh(new THREE.BoxGeometry(8.6, 1.1, 1.5), ARCH_MATS.limestone);
-  plinth.position.y = 0.55;
-  mon.add(plinth);
+  const plinth = new THREE.Mesh(new THREE.BoxGeometry(9.0, 1.15, 1.7), GOLF_FIELDSTONE);
+  plinth.position.y = 0.575;
+  const plinthCap = new THREE.Mesh(new THREE.BoxGeometry(9.3, 0.16, 1.9), ARCH_MATS.limestoneLight);
+  plinthCap.position.y = 1.22;
+  for (const px of [-4.45, 4.45]) {
+    const pier = new THREE.Mesh(new THREE.BoxGeometry(0.85, 3.1, 1.85), GOLF_FIELDSTONE);
+    pier.position.set(px, 1.55, 0);
+    const pierCap = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.18, 2.02), ARCH_MATS.limestoneLight);
+    pierCap.position.set(px, 3.18, 0);
+    mon.add(pier, pierCap);
+  }
+  mon.add(plinth, plinthCap);
   addSignRig(mon, makeSign, 'M  UNIVERSITY OF MICHIGAN GOLF COURSE', {
-    x: 0, y: 2.15, z: 0, rotY: Math.PI, w: 8.2, h: 1.85,
+    x: 0, y: 2.22, z: 0, rotY: Math.PI, w: 8.1, h: 1.85,
     bg: '#00274c', fg: '#ffcb05', fontSize: 34,
     subText: 'DESIGNED BY ALISTER MACKENZIE • EST. 1931',
   });
   golf.add(mon);
 
+  // --------------------------------------------------------------------------
+  // 1N. GENTLE ANIMATIONS (Waving flags & pond aerator fountains)
+  // --------------------------------------------------------------------------
   animated.push({
     update(t) {
-      for (let i = 0; i < flagMeshes.length; i++) {
-        flagMeshes[i].rotation.y = Math.sin(t * 3.4 + i) * 0.22;
+      for (let i = 0; i < flagPivots.length; i++) {
+        const fp = flagPivots[i];
+        fp.pivot.rotation.y = Math.sin(t * 3.2 + fp.phase) * 0.24;
+        fp.tailPivot.rotation.y = Math.sin(t * 5.8 + fp.phase + 0.9) * 0.34;
       }
       for (let i = 0; i < pondJets.length; i++) {
-        pondJets[i].scale.y = 0.88 + Math.sin(t * 5.2 + i * 1.7) * 0.14;
+        pondJets[i].scale.y = 0.88 + Math.sin(t * 5.2 + i * 1.7) * 0.15;
+        const rPhase = (t * 0.65 + i * 0.5) % 1;
+        const rSc = 0.65 + rPhase * 2.1;
+        pondRipples[i].scale.set(rSc, rSc, rSc);
       }
     },
   });
@@ -686,45 +1986,189 @@ export function buildUmGolfCourseGrounds3D(worldGroup, makeSign, animated = []) 
 export function buildUmGolfClubhouse3D(makeSign) {
   const g = new THREE.Group();
 
-  // Classic Collegiate Brick Gabled Main Lodge + White Pillars Fairway Veranda
+  // Historic 1931 Ann Arbor Brick, Fieldstone & Half-Timbered Tudor/Craftsman Main Lodge
+  // (Preserves exact 28 x 18 collision footprint registered at (-260, 460) in worldBuilder.js!)
   const lodge = build3DArchitecturalWing({
     w: 26, d: 16, h: 9.8,
     wallMat: GOLF_BRICK,
     trimMat: ARCH_MATS.limestoneLight,
     glassMat: ARCH_MATS.warmWindowGlass,
     baysX: 6, baysZ: 3, stories: 2,
-    groundHeight: 4.0,
+    groundHeight: 4.1,
     hasStorefront: true,
     awningColor: 0x00274c,
     awningFaces: ['south', 'east'],
     roofType: 'gable_ew',
     roofMat: ARCH_MATS.slateRoof,
-    roofHeight: 3.8,
+    roofHeight: 4.1,
     hasDormers: true,
   });
   g.add(lodge);
 
-  // Covered Fairway-View Colonnade Porch along South Face (+Z)
-  const porchDeck = new THREE.Mesh(new THREE.BoxGeometry(24, 0.36, 3.6), ARCH_MATS.limestoneLight);
-  porchDeck.position.set(0, 0.18, 9.6);
-  const porchRoof = new THREE.Mesh(new THREE.BoxGeometry(24.6, 0.32, 3.9), ARCH_MATS.slateRoof);
-  porchRoof.position.set(0, 3.95, 9.7);
-  g.add(porchDeck, porchRoof);
+  // Sculpted Fieldstone Foundation Plinth / Wainscot wrapping ground story
+  const stonePlinth = new THREE.Mesh(new THREE.BoxGeometry(26.5, 1.55, 16.5), GOLF_FIELDSTONE);
+  stonePlinth.position.set(0, 0.78, 0);
+  stonePlinth.receiveShadow = true;
+  const stoneBelt = new THREE.Mesh(new THREE.BoxGeometry(26.7, 0.22, 16.7), ARCH_MATS.limestoneLight);
+  stoneBelt.position.set(0, 1.62, 0);
+  g.add(stonePlinth, stoneBelt);
 
-  for (let px = -10.5; px <= 10.5; px += 4.2) {
-    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.25, 3.6, 10), ARCH_MATS.precastWhite);
-    col.position.set(px, 1.98, 11.2);
-    g.add(col);
+  // Central Half-Timbered Tudor Cross-Gable Pediment & Roof Accent (South & North Faces)
+  const crossGableCore = new THREE.Mesh(new THREE.BoxGeometry(9.4, 4.4, 16.8), ARCH_MATS.stuccoWarm);
+  crossGableCore.position.set(0, 7.6, 0);
+  const crossGableRoof = createPitchedRoofMesh(9.8, 17.0, 4.3, ARCH_MATS.slateRoof, false);
+  crossGableRoof.position.set(0, 9.8, 0);
+  g.add(crossGableCore, crossGableRoof);
+
+  // Dark Oak Half-Timbering Beams across the Cross-Gable Stucco & East/West Gables
+  const timberBoxes = [];
+  for (const sz of [-8.46, 8.46]) {
+    timberBoxes.push(
+      { x: 0, y: 5.55, z: sz, w: 9.5, h: 0.22, d: 0.16 },
+      { x: 0, y: 9.75, z: sz, w: 9.5, h: 0.22, d: 0.16 },
+      { x: -4.5, y: 7.65, z: sz, w: 0.22, h: 4.2, d: 0.16 },
+      { x: -1.5, y: 7.65, z: sz, w: 0.20, h: 4.2, d: 0.16 },
+      { x: 1.5,  y: 7.65, z: sz, w: 0.20, h: 4.2, d: 0.16 },
+      { x: 4.5,  y: 7.65, z: sz, w: 0.22, h: 4.2, d: 0.16 }
+    );
+  }
+  // Copper Roof Ridge Cap
+  const ridgeCap = new THREE.Mesh(new THREE.BoxGeometry(26.8, 0.24, 0.34), ARCH_MATS.copperPatina);
+  ridgeCap.position.set(0, 13.95, 0);
+  g.add(ridgeCap);
+
+  // Classic Octagonal Louvered Rooftop Cupola & Maize-Gold Weathervane
+  const cupolaBase = new THREE.Mesh(new THREE.BoxGeometry(2.7, 1.25, 2.7), ARCH_MATS.precastWhite);
+  cupolaBase.position.set(0, 14.3, 0);
+  const cupolaLouver = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.22, 1.35, 8), ARCH_MATS.darkIron);
+  cupolaLouver.position.set(0, 15.5, 0);
+  const cupolaDome = new THREE.Mesh(new THREE.ConeGeometry(1.48, 1.45, 8), ARCH_MATS.copperPatina);
+  cupolaDome.position.set(0, 16.85, 0);
+  const vaneMast = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 1.25, 6), ARCH_MATS.brassGold);
+  vaneMast.position.set(0, 17.9, 0);
+  const vaneBar = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.08, 0.08), ARCH_MATS.brassGold);
+  vaneBar.position.set(0, 18.25, 0);
+  g.add(cupolaBase, cupolaLouver, cupolaDome, vaneMast, vaneBar);
+
+  // Twin Fieldstone-and-Brick Fireplace Chimneys with Terracotta Chimney Pots
+  for (const cx of [-10.2, 10.2]) {
+    const chBase = new THREE.Mesh(new THREE.BoxGeometry(2.1, 5.2, 2.1), GOLF_FIELDSTONE);
+    chBase.position.set(cx, 2.6, -2.6);
+    const chStack = new THREE.Mesh(new THREE.BoxGeometry(1.75, 10.2, 1.75), GOLF_BRICK);
+    chStack.position.set(cx, 9.9, -2.6);
+    chStack.castShadow = true;
+    const chCrown = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.28, 2.05), ARCH_MATS.limestoneLight);
+    chCrown.position.set(cx, 15.1, -2.6);
+    g.add(chBase, chStack, chCrown);
+    for (const po of [-0.4, 0.4]) {
+      const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 0.65, 8), ARCH_MATS.redTileRoof);
+      pot.position.set(cx + po, 15.52, -2.6);
+      g.add(pot);
+    }
   }
 
-  // Brick Chimney Stack
-  const chimney = new THREE.Mesh(new THREE.BoxGeometry(1.8, 14.6, 1.8), GOLF_BRICK);
-  chimney.position.set(-9.5, 7.3, -2.5);
-  chimney.castShadow = true;
-  g.add(chimney);
+  // --------------------------------------------------------------------------
+  // COVERED SOUTH FAIRWAY PATIO / VERANDA (local z = +8.0..+13.3, world Z = 468..473.3)
+  // (Comfortably clear of Cart Staging at Z = 478.2 and Parking Lot at Z = 484!)
+  // --------------------------------------------------------------------------
+  const patioDeck = new THREE.Mesh(new THREE.BoxGeometry(24.8, 0.34, 5.2), ARCH_MATS.limestoneLight);
+  patioDeck.position.set(0, 0.17, 10.6);
+  patioDeck.receiveShadow = true;
+  const patioRoof = new THREE.Mesh(new THREE.BoxGeometry(25.4, 0.28, 5.4), ARCH_MATS.slateRoof);
+  patioRoof.position.set(0, 4.02, 10.7);
+  patioRoof.rotation.x = 0.08;
+  patioRoof.castShadow = true;
+  const patioBeam = new THREE.Mesh(new THREE.BoxGeometry(25.0, 0.26, 0.26), GOLF_TIMBER_MAT);
+  patioBeam.position.set(0, 3.74, 13.05);
+  g.add(patioDeck, patioRoof, patioBeam);
+
+  // Craftsman Stone Piers + Tapered Timber Columns + Low Stone Terrace Walls + Warm Sconces
+  const lanternMat = new THREE.MeshStandardMaterial({
+    color: 0xfef3c7,
+    emissive: 0xf59e0b,
+    emissiveIntensity: 0.9,
+    roughness: 0.25,
+  });
+  for (const px of [-11.4, -7.6, -3.8, 3.8, 7.6, 11.4]) {
+    const pier = new THREE.Mesh(new THREE.BoxGeometry(0.76, 1.25, 0.76), GOLF_FIELDSTONE);
+    pier.position.set(px, 0.92, 13.05);
+    const pierCap = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.12, 0.88), ARCH_MATS.limestoneLight);
+    pierCap.position.set(px, 1.58, 13.05);
+    const col = new THREE.Mesh(new THREE.BoxGeometry(0.32, 2.25, 0.32), GOLF_TIMBER_MAT);
+    col.position.set(px, 2.72, 13.05);
+    g.add(pier, pierCap, col);
+    if (Math.abs(px) === 3.8 || Math.abs(px) === 11.4) {
+      const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.34, 0.22), lanternMat);
+      lamp.position.set(px, 2.65, 13.28);
+      g.add(lamp);
+    }
+  }
+  // Low stone terrace cheek walls leaving a wide central step opening (x = -3.4..+3.4)
+  for (const sx of [-7.6, 7.6]) {
+    const lowWall = new THREE.Mesh(new THREE.BoxGeometry(7.6, 0.78, 0.42), GOLF_FIELDSTONE);
+    lowWall.position.set(sx, 0.72, 13.05);
+    const railCap = new THREE.Mesh(new THREE.BoxGeometry(7.7, 0.1, 0.52), ARCH_MATS.limestoneLight);
+    railCap.position.set(sx, 1.15, 13.05);
+    g.add(lowWall, railCap);
+  }
+  const patioSteps = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.20, 0.95), ARCH_MATS.limestone);
+  patioSteps.position.set(0, 0.10, 13.55);
+  g.add(patioSteps);
+
+  // 4 Patio Dining Tables with Alternating UM Maize & Navy Patio Umbrellas (castShadow = false!)
+  const umbNavyMat = new THREE.MeshStandardMaterial({ color: 0x00274c, roughness: 0.55 });
+  const umbMaizeMat = new THREE.MeshStandardMaterial({ color: 0xffcb05, roughness: 0.52 });
+  const tableTopGeo = new THREE.CylinderGeometry(0.72, 0.72, 0.08, 12);
+  const tableLegGeo = new THREE.CylinderGeometry(0.055, 0.12, 0.76, 8);
+  const umbPoleGeo = new THREE.CylinderGeometry(0.035, 0.035, 2.35, 7);
+  const umbCanopyGeo = new THREE.ConeGeometry(1.55, 0.48, 8);
+  const chairGeo = new THREE.BoxGeometry(0.46, 0.48, 0.46);
+
+  const patioTables = [
+    { x: -9.5, z: 10.7, maize: false },
+    { x: -5.6, z: 10.7, maize: true },
+    { x: 5.6,  z: 10.7, maize: false },
+    { x: 9.5,  z: 10.7, maize: true },
+  ];
+  for (const pt of patioTables) {
+    const leg = new THREE.Mesh(tableLegGeo, ARCH_MATS.darkIron);
+    leg.position.set(pt.x, 0.72, pt.z);
+    const top = new THREE.Mesh(tableTopGeo, GOLF_CEDAR_MAT);
+    top.position.set(pt.x, 1.12, pt.z);
+    const pole = new THREE.Mesh(umbPoleGeo, ARCH_MATS.steelMullion);
+    pole.position.set(pt.x, 1.92, pt.z);
+    const canopy = new THREE.Mesh(umbCanopyGeo, pt.maize ? umbMaizeMat : umbNavyMat);
+    canopy.position.set(pt.x, 3.12, pt.z);
+    g.add(leg, top, pole, canopy);
+    for (const [cx, cz] of [[-0.86, 0], [0.86, 0]]) {
+      const ch = new THREE.Mesh(chairGeo, GOLF_TIMBER_MAT);
+      ch.position.set(pt.x + cx, 0.58, pt.z + cz);
+      g.add(ch);
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  // NORTH ARRIVAL ENTRANCE CANOPY / PORTICO (facing Stadium Blvd, local z = -8..-11.2)
+  // --------------------------------------------------------------------------
+  const northStoop = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.30, 3.2), ARCH_MATS.limestoneLight);
+  northStoop.position.set(0, 0.15, -9.6);
+  const northPorticoRoof = createPitchedRoofMesh(8.8, 3.4, 2.0, ARCH_MATS.slateRoof, false);
+  northPorticoRoof.position.set(0, 3.95, -9.65);
+  g.add(northStoop, northPorticoRoof);
+  for (const px of [-3.6, 3.6]) {
+    const nPier = new THREE.Mesh(new THREE.BoxGeometry(0.75, 1.3, 0.75), GOLF_FIELDSTONE);
+    nPier.position.set(px, 0.85, -10.85);
+    const nCol = new THREE.Mesh(new THREE.BoxGeometry(0.30, 2.55, 0.30), GOLF_TIMBER_MAT);
+    nCol.position.set(px, 2.72, -10.85);
+    g.add(nPier, nCol);
+  }
+
+  // Flush batched half-timbering beams
+  const timberInst = createBatchedBoxInstances(timberBoxes, GOLF_TIMBER_MAT, { castShadow: false, receiveShadow: false });
+  if (timberInst) g.add(timberInst);
 
   addSignRig(g, makeSign, 'UM GOLF COURSE CLUBHOUSE & PRO SHOP', {
-    x: 0, y: 5.2, z: 8.45, rotY: 0, w: 17.5, h: 1.9,
+    x: 0, y: 5.35, z: 8.62, rotY: 0, w: 17.5, h: 1.9,
     bg: '#00274c', fg: '#ffcb05',
     subText: 'WOLVERINE LINKS • LOUNGE & CART RENTALS',
   });
