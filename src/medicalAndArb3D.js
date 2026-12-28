@@ -487,7 +487,7 @@ export function buildKahnPavilion3D(makeSign) {
 }
 
 // 8. EXPANDED NICHOLS ARBORETUM ("THE ARB"): PEONY GARDEN, WOODEN GATEHOUSE, MEANDERING TRAILS, ROLLING BLUFFS, AMPHITHEATER & RIVER DOCK!
-export function buildNicholsArboretumExpansion3D(worldGroup, makeSign) {
+export function buildNicholsArboretumExpansion3D(worldGroup, makeSign, registerCircleCollider = null) {
   const arb = new THREE.Group();
 
   // (A) Rustic Timber & Fieldstone Washington Heights Arb Entrance Gatehouse & Map Kiosk (257, -72)
@@ -500,6 +500,9 @@ export function buildNicholsArboretumExpansion3D(worldGroup, makeSign) {
     timberPost.position.set(0, 3.4, pz);
     timberPost.castShadow = true;
     gate.add(stoneBase, timberPost);
+    if (registerCircleCollider) {
+      registerCircleCollider(257, -72 + pz, 0.62, 'Arb Gatehouse Pillar', { height: 5.5, kind: 'pillar' });
+    }
   }
   const crossLog = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.55, 11.2), ARCH_MATS.mahoganyWood);
   crossLog.position.y = 5.3;
@@ -517,6 +520,9 @@ export function buildNicholsArboretumExpansion3D(worldGroup, makeSign) {
   kioskBoard.position.set(2.5, 1.35, -7.2);
   gate.add(kioskRoof, kioskBoard);
   arb.add(gate);
+  if (registerCircleCollider) {
+    registerCircleCollider(259.5, -79.2, 0.55, 'Arb Trail Kiosk', { height: 3.4, kind: 'monument' });
+  }
 
   // (B) THE FAMOUS W.E. UPJOHN PEONY GARDEN (266..298, -88..-56) — 8 Heirloom Flowerbeds bursting with 3D Pink/Magenta/White Peonies + Cedar Pergola!
   const brickWalkMat = new THREE.MeshStandardMaterial({ color: 0x8f4434, roughness: 0.88 });
@@ -567,6 +573,9 @@ export function buildNicholsArboretumExpansion3D(worldGroup, makeSign) {
       const post = new THREE.Mesh(new THREE.BoxGeometry(0.26, 3.3, 0.26), ARCH_MATS.mahoganyWood);
       post.position.set(px, 1.65, pz);
       pergola.add(post);
+      if (registerCircleCollider) {
+        registerCircleCollider(302 + px, -72 + pz, 0.36, 'Peony Pergola Post', { height: 3.6, kind: 'pillar' });
+      }
     }
   }
   for (let rz = -4.6; rz <= 4.6; rz += 0.92) {

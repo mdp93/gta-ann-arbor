@@ -2288,6 +2288,19 @@ export class VehicleManager {
         return false;
       }
     }
+    if (this.world?.forEachNearbyCircleCollider) {
+      let blocked = false;
+      this.world.forEachNearbyCircleCollider(x, z, 3.2, (c) => {
+        const minR = c.r + 2.2;
+        const dx = x - c.x;
+        const dz = z - c.z;
+        if (dx * dx + dz * dz < minR * minR) {
+          blocked = true;
+          return true;
+        }
+      });
+      if (blocked) return false;
+    }
     return true;
   }
 
@@ -3317,43 +3330,155 @@ export class VehicleManager {
       v.speed *= Math.max(0.92, 1 - 0.35 * dt);
     }
 
-    // Smash street props & collide with heavy signal masts
-    if (Math.abs(v.speed) > 1) {
-      for (const p of this.world.props) {
-        if (p.knocked) continue;
-        const propR = p.radius || 0.7;
-        const dx = v.x - p.x;
-        const dz = v.z - p.z;
-        const dist = Math.hypot(dx, dz);
-        if (dist < r + propR) {
-          if (p.heavy) {
-            const d = dist || 0.001;
-            const nx = dx / d;
-            const nz = dz / d;
-            v.x = p.x + nx * (r + propR + 0.05);
-            v.z = p.z + nz * (r + propR + 0.05);
-            if (isPlayer && Math.abs(v.speed) > 14) {
-              this.audio.playCrash(Math.min(0.75, Math.abs(v.speed) / 55));
-              this.damageVehicle(v, (Math.abs(v.speed) - 12) * 0.25, false);
+    // Tier-1 Solid Circle Colliders (tree trunks, heavy utility/signal/floodlight poles, statues, bollards) via O(1) spatial grid
+    if (this.world?.forEachNearbyCircleCollider) {
+      this.world.forEachNearbyCircleCollider(v.x, v.z, r + 1.1, (c) => {
+        if (v.y > (c.height ?? 7.5)) return;
+        const minDist = r + c.r;
+        const dx = v.x - c.x;
+        const dz = v.z - c.z;
+        const dSq = dx * dx + dz * dz;
+        if (dSq >= minDist * minDist) return;
+
+        let nx;
+        let nz;
+        if (dSq < 1e-6) {
+          nx = -fx;
+          nz = -fz;
+        } else {
+          const d = Math.sqrt(dSq);
+          nx = dx / d;
+          nz = dz / d;
+        }
+        v.x = c.x + nx * (minDist + 0.06);
+        v.z = c.z + nz * (minDist + 0.06);
+
+        const absSpd = Math.abs(v.speed);
+        const impactDot = Math.abs(fx * nx + fz * nz);
+
+        if (absSpd > 14 && impactDot > 0.35) {
+          const intensity = Math.min(1.0, (absSpd - 10) / 40);
+          const retain = Math.max(0.16, 0.58 - impactDot * 0.42);
+          v.speed *= retain;
+          // Deflect slightly off-center so cars slide past rather than gluing to trunks
+          const crossSide = fx * nz - fz * nx;
+          if (Math.abs(crossSide) > 0.08 && impactDot < 0.92) {
+            v.heading += Math.sign(crossSide) * (1 - impactDot) * 0.08;
+          }
+          if (v.bodyGroup) {
+            v.bodyPitch = Math.min(0.12, (v.bodyPitch || 0) + 0.065 * intensity);
+          }
+          if (isPlayer) {
+            if (typeof this.audio.playTrunkThud === 'function') {
+              this.audio.playTrunkThud(intensity);
+            } else {
+              this.audio.playCrash(Math.min(0.85, 0.25 + intensity * 0.6));
             }
-            v.speed *= 0.48;
-          } else if (Math.abs(v.speed) > 6) {
-            p.knocked = true;
-            p.vx = fx * Math.max(14, Math.abs(v.speed) * 0.7) + (Math.random() - 0.5) * 6;
-            p.vz = fz * Math.max(14, Math.abs(v.speed) * 0.7) + (Math.random() - 0.5) * 6;
-            p.vy = 8 + Math.random() * 6;
-            if (p.speedMult) {
-              v.speed *= p.speedMult;
+            if (absSpd > 26) {
+              this.audio.playCrash(Math.min(0.75, intensity * 0.72));
             }
-            if (isPlayer) {
-              if (p.sfx === 'clang') {
-                this.audio.playSignClang(Math.min(1, Math.abs(v.speed) / 45));
-              } else {
-                this.audio.playCrash(0.22);
-              }
+            if (playerState?.onCameraShake) {
+              playerState.onCameraShake(
+                Math.min(0.68, 0.20 + intensity * 0.46),
+                Math.min(0.32, 0.14 + intensity * 0.16)
+              );
+            }
+            this.damageVehicle(v, (absSpd - 13) * 0.26 * impactDot, false);
+            if (absSpd > 18) {
+              this.emitSmoke(c.x + nx * (c.r + 0.3), 0.7, c.z + nz * (c.r + 0.3), 0xd6d3d1, 0.75, 0.36);
             }
           }
+        } else if (absSpd > 4) {
+          // Glancing brush or moderate bump: deflect smoothly without brick-walling
+          v.speed *= impactDot < 0.45 ? 0.84 : 0.55;
+          if (isPlayer && impactDot > 0.3) {
+            if (typeof this.audio.playTrunkThud === 'function') {
+              this.audio.playTrunkThud(0.28);
+            } else {
+              this.audio.playCurbThump(0.38);
+            }
+          }
+        } else {
+          v.speed *= 0.68;
         }
+      });
+    }
+
+    // Tier-2 Knockable Small Props (benches, trash cans, mailboxes, small fences, light posts, signs, cones/barrels) via O(1) spatial grid
+    if (Math.abs(v.speed) > 0.5) {
+      const resolveKnockableProp = (p) => {
+        if (p.knocked) return;
+        if (v.y > (p.height ?? 3.5)) return;
+        const propR = p.radius || 0.6;
+        const dx = v.x - p.x;
+        const dz = v.z - p.z;
+        const minDist = r + propR;
+        const dSq = dx * dx + dz * dz;
+        if (dSq >= minDist * minDist) return;
+
+        const absSpd = Math.abs(v.speed);
+        if (p.heavy) {
+          const d = Math.sqrt(dSq) || 0.001;
+          const nx = dx / d;
+          const nz = dz / d;
+          v.x = p.x + nx * (minDist + 0.05);
+          v.z = p.z + nz * (minDist + 0.05);
+          if (isPlayer && absSpd > 14) {
+            if (typeof this.audio.playTrunkThud === 'function') {
+              this.audio.playTrunkThud(Math.min(0.85, absSpd / 55));
+            } else {
+              this.audio.playCrash(Math.min(0.75, absSpd / 55));
+            }
+            if (playerState?.onCameraShake) {
+              playerState.onCameraShake(Math.min(0.55, 0.18 + absSpd / 70), 0.22);
+            }
+            this.damageVehicle(v, (absSpd - 12) * 0.25, false);
+          }
+          v.speed *= 0.48;
+          return;
+        }
+
+        const knockMinSpeed = p.sfx === 'plastic' ? 2.0 : 4.5;
+        if (absSpd > knockMinSpeed) {
+          p.knocked = true;
+          p.timer = 0;
+          const travelDir = Math.sign(v.speed) || 1;
+          const launchSpd = Math.max(10, Math.min(34, absSpd * 0.72));
+          const sideSign = ((p.x - v.x) * (-fz) + (p.z - v.z) * fx) >= 0 ? 1 : -1;
+          p.vx = fx * travelDir * launchSpd + (-fz) * sideSign * (2.5 + Math.random() * 3.5);
+          p.vz = fz * travelDir * launchSpd + fx * sideSign * (2.5 + Math.random() * 3.5);
+          p.vy = 5.5 + Math.min(8.0, absSpd * 0.22) + Math.random() * 2.5;
+          p.rotSpeedX = (4.5 + Math.random() * 4.0) * (Math.random() < 0.5 ? 1 : -1);
+          p.rotSpeedZ = (3.5 + Math.random() * 4.0) * (Math.random() < 0.5 ? 1 : -1);
+          v.speed *= (p.speedMult || 0.93);
+          if (isPlayer) {
+            const intensity = Math.min(1, absSpd / 42);
+            if (typeof this.audio.playPropKnock === 'function') {
+              this.audio.playPropKnock(p.sfx || 'clang', intensity);
+            } else if (p.sfx === 'clang') {
+              this.audio.playSignClang(intensity);
+            } else {
+              this.audio.playCrash(0.22);
+            }
+            if (playerState?.onCameraShake && p.sfx !== 'plastic' && absSpd > 10) {
+              playerState.onCameraShake(Math.min(0.18, 0.06 + intensity * 0.1), 0.11);
+            }
+          }
+        } else {
+          // Very low creep speed: gentle radial push-out without brick-walling
+          const d = Math.sqrt(dSq) || 0.001;
+          const nx = dx / d;
+          const nz = dz / d;
+          v.x = p.x + nx * (minDist + 0.02);
+          v.z = p.z + nz * (minDist + 0.02);
+          v.speed *= 0.82;
+        }
+      };
+
+      if (this.world?.forEachNearbyProp) {
+        this.world.forEachNearbyProp(v.x, v.z, r + 1.5, resolveKnockableProp);
+      } else {
+        for (const p of this.world.props) resolveKnockableProp(p);
       }
     }
 
@@ -3578,6 +3703,34 @@ export class VehicleManager {
         if (distToEnd < turnEntryDist + 12) {
           targetSpd = Math.min(targetSpd, Math.max(13.5, cruiseSpd * 0.78));
         }
+      }
+    }
+
+    // Smooth jitter-free lookahead avoidance around solid trunk/pole colliders (if nudged near curb)
+    if (this.world?.forEachNearbyCircleCollider) {
+      const curFx = Math.sin(v.heading);
+      const curFz = Math.cos(v.heading);
+      const curRx = -curFz;
+      const curRz = curFx;
+      let avoidLat = 0;
+      const halfW = v.spec.width * 0.5 + 0.65;
+      this.world.forEachNearbyCircleCollider(v.x + curFx * 4.5, v.z + curFz * 4.5, 5.5, (c) => {
+        const odx = c.x - v.x;
+        const odz = c.z - v.z;
+        const fwd = odx * curFx + odz * curFz;
+        if (fwd <= 0.4 || fwd >= 8.5) return;
+        const lat = odx * curRx + odz * curRz;
+        const clearance = halfW + c.r;
+        if (Math.abs(lat) < clearance) {
+          const weight = (1 - fwd / 8.5) * (clearance - Math.abs(lat));
+          avoidLat += (lat >= 0 ? -1 : 1) * weight * 1.4;
+          if (fwd < 4.5) targetSpd = Math.min(targetSpd, 8.0);
+        }
+      });
+      if (avoidLat !== 0) {
+        const clampedShift = Math.max(-3.0, Math.min(3.0, avoidLat));
+        aimX += curRx * clampedShift;
+        aimZ += curRz * clampedShift;
       }
     }
 

@@ -432,7 +432,7 @@ export function buildAadlAndBlakeTransit3D(makeSign) {
 }
 
 // 7. DOWNTOWN PAVED CITY BLOCKS, BRICK ALLEYS & MAIN STREET ACORN LAMPS (Eliminates bare grass between Downtown buildings!)
-export function buildDowntownUrbanPaving3D(worldGroup) {
+export function buildDowntownUrbanPaving3D(worldGroup, props = null) {
   const urban = new THREE.Group();
   const concreteBlockMat = new THREE.MeshStandardMaterial({ color: 0x8f949e, roughness: 0.9 });
 
@@ -488,6 +488,16 @@ export function buildDowntownUrbanPaving3D(worldGroup) {
       globe.position.y = 4.38;
       lamp.add(pole, globe);
       urban.add(lamp);
+      if (props) {
+        props.push({
+          mesh: lamp,
+          x: lx, z: lz, baseY: SIDEWALK_HEIGHT,
+          vx: 0, vy: 0, vz: 0,
+          knocked: false, timer: 0,
+          origX: lx, origZ: lz, origRotY: 0,
+          kind: 'lamp', sfx: 'clang', speedMult: 0.90, radius: 0.38, height: 4.6,
+        });
+      }
     }
   }
 

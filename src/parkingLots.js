@@ -506,6 +506,18 @@ export class ParkingLotManager {
       if (Math.hypot(x - p.x, z - p.z) < 2.8) return false;
     }
 
+    // 3B. Check against solid tree trunks & heavy prop circle colliders (+2.1m clear)
+    if (this.world?.forEachNearbyCircleCollider) {
+      let hitCircle = false;
+      this.world.forEachNearbyCircleCollider(x, z, 3.2, (c) => {
+        if (Math.hypot(x - c.x, z - c.z) < c.r + 2.1) {
+          hitCircle = true;
+          return true;
+        }
+      });
+      if (hitCircle) return false;
+    }
+
     // 4. Check against pre-existing persistent parked vehicles (+4.2m clear)
     for (let i = 0; i < existingVehicles.length; i++) {
       const v = existingVehicles[i];

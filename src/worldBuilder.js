@@ -7,9 +7,12 @@ import {
   BIG_HOUSE,
   DIAG_CENTER,
   SIDEWALK_HEIGHT,
+  ROAD_WIDTH,
+  NODES,
+  ROADS,
 } from './worldData.js';
 import { buildRealisticStreetsAndSigns } from './streetscape.js';
-import { buildAdditionalParkingLotPads3D } from './parkingLots.js';
+import { buildAdditionalParkingLotPads3D, PARKING_LOT_DEFS } from './parkingLots.js';
 import { createTiledPbrMaterial } from './pbrTextures.js';
 import {
   getMasonryMaterial,
@@ -168,11 +171,266 @@ export function makeLabelTexture(text, {
 
 export function buildAnnArborWorld(scene) {
   const colliders = [];
+  const circleColliders = [];
   const mapBuildings = [];
   const props = [];
   const ramps = [];
   const trees = [];
   const animated = [];
+
+  // ---------------------------------------------------------------------------
+  // 2-TIER PROP COLLISION SYSTEM — O(1) 20m x 20m Spatial Grid & Safety Filter
+  // ---------------------------------------------------------------------------
+  const GRID_CELL_SIZE = 20;
+  const circleGrid = new Map();
+  const propGrid = new Map();
+  let queryStamp = 0;
+
+  function gridCellKey(cx, cz) {
+    return ((cx + 512) << 10) | (cz + 512);
+  }
+
+  function insertIntoGrid(grid, item, x, z, r) {
+    const rad = Math.max(0.1, r || 0.45);
+    const minCx = Math.floor((x - rad) / GRID_CELL_SIZE);
+    const maxCx = Math.floor((x + rad) / GRID_CELL_SIZE);
+    const minCz = Math.floor((z - rad) / GRID_CELL_SIZE);
+    const maxCz = Math.floor((z + rad) / GRID_CELL_SIZE);
+    for (let cx = minCx; cx <= maxCx; cx++) {
+      for (let cz = minCz; cz <= maxCz; cz++) {
+        const key = gridCellKey(cx, cz);
+        let bucket = grid.get(key);
+        if (!bucket) {
+          bucket = [];
+          grid.set(key, bucket);
+        }
+        bucket.push(item);
+      }
+    }
+  }
+
+  function forEachNearbyInGrid(grid, x, z, searchRadius, cb) {
+    const stamp = ++queryStamp;
+    const rad = Math.max(0.5, searchRadius || 2.0);
+    const minCx = Math.floor((x - rad) / GRID_CELL_SIZE);
+    const maxCx = Math.floor((x + rad) / GRID_CELL_SIZE);
+    const minCz = Math.floor((z - rad) / GRID_CELL_SIZE);
+    const maxCz = Math.floor((z + rad) / GRID_CELL_SIZE);
+    for (let cx = minCx; cx <= maxCx; cx++) {
+      for (let cz = minCz; cz <= maxCz; cz++) {
+        const bucket = grid.get(gridCellKey(cx, cz));
+        if (!bucket) continue;
+        for (let i = 0; i < bucket.length; i++) {
+          const item = bucket[i];
+          if (item._qStamp === stamp) continue;
+          item._qStamp = stamp;
+          if (cb(item) === true) return;
+        }
+      }
+    }
+  }
+
+  // Precompute active ROADS segments, parking bays, stunt ramp footprints & core beacon safety zones
+  const roadSegments = ROADS.map((r) => {
+    const na = NODES[r.a];
+    const nb = NODES[r.b];
+    const dx = nb.x - na.x;
+    const dz = nb.z - na.z;
+    return {
+      ax: na.x,
+      az: na.z,
+      dx,
+      dz,
+      lenSq: dx * dx + dz * dz || 1,
+      minX: Math.min(na.x, nb.x),
+      maxX: Math.max(na.x, nb.x),
+      minZ: Math.min(na.z, nb.z),
+      maxZ: Math.max(na.z, nb.z),
+    };
+  });
+
+  const parkingBayRects = [];
+  for (const lot of PARKING_LOT_DEFS) {
+    for (const row of lot.rows) {
+      if (row.axis === 'x') {
+        parkingBayRects.push({
+          minX: row.x0 - 2.3,
+          maxX: row.x1 + 2.3,
+          minZ: row.z - 2.8,
+          maxZ: row.z + 2.8,
+        });
+      } else {
+        parkingBayRects.push({
+          minX: row.x - 2.8,
+          maxX: row.x + 2.8,
+          minZ: row.z0 - 2.3,
+          maxZ: row.z1 + 2.3,
+        });
+      }
+    }
+  }
+
+  // Unique Stunt Jump ramp specs declared up front so the safety filter always keeps ramps & launch lanes clear
+  const STUNT_RAMP_SPECS = [
+    ['stunt_1',  60,   68,   0, -1, "Diag Bronze Block 'M' Launch", 18.8],
+    ['stunt_2',  -135, 348,  0, -1, 'Big House 50-Yard Goalpost Launch', 18.8],
+    ['stunt_3',  48,   -398, 0, -1, 'Lurie Bell Tower Spire Launch', 18.8],
+    ['stunt_4',  -72,  -242, 0,  1, 'Kerrytown Depot Riverside Jump', 18.8],
+    ['stunt_5',  18,   -256, 0, -1, 'Huron River Jump to North Campus', 29.5],
+    ['stunt_6',  -57,  36,   0, -1, 'Maynard & Nickels Courtyard Launch', 18.8],
+    ['stunt_7',  148,  -140, 0,  1, 'Michigan Medicine Loading Dock Launch', 18.8],
+    ['stunt_8',  355,  -356, 1,  0, 'Fuller Court Bluff Megajump', 18.8],
+    ['stunt_9',  296,  18,   0,  1, 'Nichols Arboretum Overlook Jump', 18.8],
+    ['stunt_10', -166, -54,  0, -1, 'Downtown Courthouse Alley Jump', 18.8],
+  ];
+
+  // Core safehouse, venue, garage carport & key mission start beacon exclusion zones
+  const safeBeaconZones = [
+    { x: MAIZE_N_SPRAY.x, z: MAIZE_N_SPRAY.z, r: 7.5 },
+    // Shops, safehouses & personal garage carports
+    { x: -159.5, z: -188.5, r: 4.0 },
+    { x: -287.5, z: -3.5,   r: 4.0 },
+    { x: 168.0,  z: 163.5,  r: 4.0 },
+    { x: -13.8,  z: -98.5,  r: 4.0 },
+    { x: -76.0,  z: 122.0,  r: 4.0 },
+    { x: 82.5,   z: -362.5, r: 4.0 },
+    { x: 45.5,   z: -353.0, r: 5.5 },
+    { x: -60.0,  z: 24.0,   r: 4.0 },
+    { x: -74.0,  z: 37.5,   r: 5.5 },
+    // Story mission start beacons
+    { x: -76,  z: 52,    r: 4.5 }, { x: 48,   z: 42,    r: 4.5 }, { x: 60,   z: -512, r: 4.5 },
+    { x: -98,  z: -420,  r: 4.5 }, { x: -158, z: -456,  r: 4.5 }, { x: 18,   z: -460, r: 4.5 },
+    { x: 54,   z: -460,  r: 4.5 }, { x: -92,  z: -162,  r: 4.5 }, { x: 14,   z: -48,  r: 4.5 },
+    { x: -80,  z: -62,   r: 4.5 }, { x: 132,  z: 158,   r: 4.5 }, { x: -150, z: 652,  r: 4.5 },
+    { x: 22,   z: 652,   r: 4.5 }, { x: 184,  z: 980,   r: 4.5 }, { x: -240, z: 502,  r: 4.5 },
+    { x: -250, z: 472,   r: 4.5 }, { x: 255,  z: 660,   r: 4.5 }, { x: 180,  z: 325,  r: 4.5 },
+    { x: 32,   z: -362,  r: 4.5 }, { x: -222, z: 1126,  r: 4.5 }, { x: -12,  z: 102,  r: 4.5 },
+    { x: 254,  z: -72,   r: 4.5 }, { x: -56,  z: 300,   r: 4.5 },
+    // Player spawn sidewalk clear zone
+    { x: 10.8, z: 52.0,  r: 3.5 },
+  ];
+
+  function isBlockedBySafetyFilter(x, z, r) {
+    // 1. Never intrude into active ROADS asphalt driving lanes
+    const laneClear = ROAD_WIDTH * 0.5 + r + 0.22;
+    const laneClearSq = laneClear * laneClear;
+    for (let i = 0; i < roadSegments.length; i++) {
+      const s = roadSegments[i];
+      if (x < s.minX - laneClear || x > s.maxX + laneClear || z < s.minZ - laneClear || z > s.maxZ + laneClear) {
+        continue;
+      }
+      const t = Math.max(0, Math.min(1, ((x - s.ax) * s.dx + (z - s.az) * s.dz) / s.lenSq));
+      const px = s.ax + t * s.dx;
+      const pz = s.az + t * s.dz;
+      const ddx = x - px;
+      const ddz = z - pz;
+      if (ddx * ddx + ddz * ddz < laneClearSq) return true;
+    }
+
+    // 2. Never intrude into active PARKING_LOT_DEFS parking bays
+    const pad = r + 0.45;
+    for (let i = 0; i < parkingBayRects.length; i++) {
+      const b = parkingBayRects[i];
+      if (x + pad > b.minX && x - pad < b.maxX && z + pad > b.minZ && z - pad < b.maxZ) {
+        return true;
+      }
+    }
+
+    // 3. Never obstruct ARB Runway 06/24
+    if (x + r > -348 && x - r < 348 && z + r > 1122 && z - r < 1158) {
+      return true;
+    }
+
+    // 4. Never block any Unique Stunt Jump ramp or its approach/launch corridor
+    for (let i = 0; i < STUNT_RAMP_SPECS.length; i++) {
+      const [, rx, rz, dirX, dirZ] = STUNT_RAMP_SPECS[i];
+      const dx = x - rx;
+      const dz = z - rz;
+      if (dx * dx + dz * dz < (6.8 + r) * (6.8 + r)) return true;
+      const along = dx * dirX + dz * dirZ;
+      const perp = Math.abs(dx * (-dirZ) + dz * dirX);
+      if (along > -10 && along < 14 && perp < 4.5 + r) return true;
+    }
+
+    // 5. Never block mission start beacons, safehouses, venues, or personal garage carports
+    for (let i = 0; i < safeBeaconZones.length; i++) {
+      const zObj = safeBeaconZones[i];
+      const ddx = x - zObj.x;
+      const ddz = z - zObj.z;
+      const minR = zObj.r + r;
+      if (ddx * ddx + ddz * ddz < minR * minR) return true;
+    }
+
+    return false;
+  }
+
+  function registerCircleCollider(x, z, r = 0.48, label = 'Solid Prop', opts = {}) {
+    const radius = Math.max(0.28, Math.min(0.85, r));
+    if (!opts.skipSafety && isBlockedBySafetyFilter(x, z, radius)) {
+      return null;
+    }
+    const entry = {
+      x,
+      z,
+      r: radius,
+      height: opts.height ?? 7.5,
+      label,
+      kind: opts.kind || 'solid',
+      _qStamp: 0,
+    };
+    circleColliders.push(entry);
+    insertIntoGrid(circleGrid, entry, x, z, radius);
+    return entry;
+  }
+
+  function registerKnockableProp(prop) {
+    if (!prop) return null;
+    if (prop.radius === undefined) prop.radius = 0.55;
+    if (prop.height === undefined) prop.height = 3.2;
+    if (prop.origX === undefined) prop.origX = prop.x;
+    if (prop.origZ === undefined) prop.origZ = prop.z;
+    if (prop.origRotY === undefined) prop.origRotY = prop.mesh?.rotation?.y || 0;
+    if (prop.baseY === undefined) prop.baseY = prop.mesh?.position?.y || 0;
+    if (prop.vx === undefined) prop.vx = 0;
+    if (prop.vy === undefined) prop.vy = 0;
+    if (prop.vz === undefined) prop.vz = 0;
+    if (prop.knocked === undefined) prop.knocked = false;
+    if (prop.timer === undefined) prop.timer = 0;
+    prop._qStamp = 0;
+    prop._indexed = true;
+    props.push(prop);
+    insertIntoGrid(propGrid, prop, prop.x, prop.z, prop.radius);
+    return prop;
+  }
+
+  function rebuildCircleGrid() {
+    circleGrid.clear();
+    for (let i = 0; i < circleColliders.length; i++) {
+      const c = circleColliders[i];
+      insertIntoGrid(circleGrid, c, c.x, c.z, c.r);
+    }
+  }
+
+  function pruneCircleColliders(avoidPoints = []) {
+    if (!avoidPoints || !avoidPoints.length) return 0;
+    let removed = 0;
+    for (let i = circleColliders.length - 1; i >= 0; i--) {
+      const c = circleColliders[i];
+      for (let j = 0; j < avoidPoints.length; j++) {
+        const ap = avoidPoints[j];
+        const minR = (ap.r ?? 4.5) + c.r;
+        const dx = c.x - ap.x;
+        const dz = c.z - ap.z;
+        if (dx * dx + dz * dz < minR * minR) {
+          circleColliders.splice(i, 1);
+          removed++;
+          break;
+        }
+      }
+    }
+    if (removed > 0) rebuildCircleGrid();
+    return removed;
+  }
 
   const worldGroup = new THREE.Group();
   scene.add(worldGroup);
@@ -436,7 +694,7 @@ export function buildAnnArborWorld(scene) {
   colliders.push({ minX: B.minX, maxX: B.maxX, minZ: B.maxZ, maxZ: B.maxZ + 20, height: 30, label: 'South Border' });
 
   // 2. LANE-MARKED STREETS, GREEN BIKE LANES, RAISED SIDEWALKS & STREET SIGNS
-  buildRealisticStreetsAndSigns(worldGroup, colliders, props);
+  buildRealisticStreetsAndSigns(worldGroup, colliders, props, registerCircleCollider);
 
   // UM Blue Bus Shelters
   function addBusShelter(x, z, rotY = 0) {
@@ -641,6 +899,7 @@ export function buildAnnArborWorld(scene) {
     props,
     animated,
     makeLabelTexture,
+    registerCircleCollider,
   });
 
   add3DBuilding({
@@ -711,10 +970,12 @@ export function buildAnnArborWorld(scene) {
     minimapColor: '#78716c',
   });
 
-  buildStateStreetCorridorDetails(worldGroup, animated);
+  buildStateStreetCorridorDetails(worldGroup, animated, props, registerCircleCollider);
   colliders.push({
     minX: -25.6, maxX: -22.4, minZ: 77.9, maxZ: 81.1, height: 5, label: "Regents' Plaza Cube",
   });
+  // UMMA Red "Orion" modern steel sculpture on State St lawn
+  registerCircleCollider(17.2, 101.2, 0.65, 'UMMA Orion Sculpture', { height: 8.5, kind: 'statue' });
 
   placeLandmark3D(buildTowerPlaza3D(animated), {
     x: -74, z: 20, w: 24, d: 24, h: 58,
@@ -733,7 +994,7 @@ export function buildAnnArborWorld(scene) {
   });
 
   // DENSE DOWNTOWN MAIN STREET, ASHLEY STREET & FOURTH/FIFTH AVE URBAN CORE!
-  buildDowntownUrbanPaving3D(worldGroup);
+  buildDowntownUrbanPaving3D(worldGroup, props);
 
   placeLandmark3D(buildFirstNationalBuilding3D(makeLabelTexture), {
     x: -187, z: -53, w: 22, d: 18, h: 37,
@@ -1103,7 +1364,7 @@ export function buildAnnArborWorld(scene) {
     label: 'Argo Canoe Livery', minimapColor: '#059669',
   });
 
-  buildKerrytownMarketCourtyardDetails(worldGroup, makeLabelTexture);
+  buildKerrytownMarketCourtyardDetails(worldGroup, makeLabelTexture, props, registerCircleCollider);
 
   // EXPANDED MICHIGAN MEDICINE MEDICAL CENTER COMPLEX!
   placeLandmark3D(buildMichiganMedicine3D(makeLabelTexture), {
@@ -1291,21 +1552,21 @@ export function buildAnnArborWorld(scene) {
 
   // 7B. SOUTH SIDE EXPANSION — UM GOLF COURSE, EISENHOWER & BRIARWOOD MALL, RESERVED I-94 CORRIDOR, ARB AIRPORT & COSTCO!
   // (1) UM Golf Course (South & Southwest across from The Big House)
-  buildUmGolfCourseGrounds3D(worldGroup, makeLabelTexture, animated);
+  buildUmGolfCourseGrounds3D(worldGroup, makeLabelTexture, animated, props, registerCircleCollider);
   placeLandmark3D(buildUmGolfClubhouse3D(makeLabelTexture), {
     x: -260, z: 460, w: 28, d: 18, h: 12,
     label: 'UM Golf Course Clubhouse', minimapColor: '#15803d', brickPlaza: true,
   });
 
   // (2) Eisenhower Pkwy, Briarwood Mall Ring Road & Parking Lots, plus East Eisenhower / Boardwalk & Buhr Park!
-  buildBriarwoodParkingAndRingRoad3D(worldGroup, makeLabelTexture, props);
+  buildBriarwoodParkingAndRingRoad3D(worldGroup, makeLabelTexture, props, registerCircleCollider);
   placeLandmark3D(buildBriarwoodMall3D(makeLabelTexture), {
     x: -150, z: 710, w: 148, d: 54, h: 15,
     label: 'Briarwood Mall', minimapColor: '#0284c7', plazaPad: 3.5,
   });
 
   // East-of-Briarwood Paved Lots, Looped Access Drives, Medians & Light Poles
-  buildEastEisenhowerGrounds3D(worldGroup, makeLabelTexture, props, animated);
+  buildEastEisenhowerGrounds3D(worldGroup, makeLabelTexture, props, animated, registerCircleCollider);
 
   // Revel & Roll (Colonial Lanes) — Bowling Alley & Arcade just east of Briarwood Mall
   placeLandmark3D(buildRevelAndRoll3D(makeLabelTexture, animated), {
@@ -1369,7 +1630,7 @@ export function buildAnnArborWorld(scene) {
   });
 
   // Buhr Park (Northeast of Eisenhower/Boardwalk, bridging toward Burns Park via Packard / Stone School Rd)
-  buildBuhrParkGrounds3D(worldGroup, makeLabelTexture);
+  buildBuhrParkGrounds3D(worldGroup, makeLabelTexture, props, registerCircleCollider);
   placeLandmark3D(buildBuhrParkPavilion3D(makeLabelTexture, animated), {
     x: 284, z: 662, w: 34, d: 22, h: 11,
     label: 'Buhr Park Ice Arena & Pool', minimapColor: '#16a34a', plazaPad: 2.0,
@@ -1470,6 +1731,11 @@ export function buildAnnArborWorld(scene) {
     const matIdx = Math.abs(Math.round(tx * 3 + tz * 7)) % canopyMats.length;
     treeInstances.push({ tx, tz, scale, baseY, matIdx });
     trees.push({ x: tx, z: tz, r: 2.1 * scale, h: baseY + 7.2 * scale });
+    const trunkR = Math.max(0.36, Math.min(0.64, 0.46 * scale));
+    registerCircleCollider(tx, tz, trunkR, 'Tree Trunk', {
+      height: baseY + 7.2 * scale,
+      kind: 'tree',
+    });
   }
 
   // 8. NORTH CAMPUS — MULTI-BLOCK GERSTACKER GROVE QUAD, LURIE BELL TOWER, BEYSTER / EECS & SURROUNDING LANDMARKS!
@@ -1479,6 +1745,8 @@ export function buildAnnArborWorld(scene) {
     animated,
     makeSign: makeLabelTexture,
     addTree,
+    props,
+    registerCircleCollider,
   });
 
   // Focal Centerpiece of Gerstacker Grove
@@ -1511,6 +1779,7 @@ export function buildAnnArborWorld(scene) {
     x: -68, z: -492, w: 22, d: 42, h: 17,
     label: 'Stamps Art & Taubman Arch', minimapColor: '#64748b', plazaPad: 2.6,
   });
+  registerCircleCollider(-55, -478, 0.65, 'Stamps Courtyard Sculpture', { height: 4.5, kind: 'statue' });
 
   // North / Northeast Edge Facing the Quad: Beyster (BBB / EECS procedural 3D mesh) & G.G. Brown MechE
   placeLandmark3D(buildBeysterEecs3D(makeLabelTexture), {
@@ -1563,7 +1832,7 @@ export function buildAnnArborWorld(scene) {
   buildNorthCampusMusicPond3D(worldGroup);
 
   // Huron High School (2727 Fuller Rd — Authentic Multi-Wing Brick High School, Athletic Track/Field, Tennis Courts & Bus Loop)
-  placeLandmark3D(buildHuronHighSchool3D(makeLabelTexture, { addTree, animated }), {
+  placeLandmark3D(buildHuronHighSchool3D(makeLabelTexture, { addTree, animated, registerCircleCollider }), {
     x: 201, z: -432.5, w: 50.6, d: 77.4, h: 14.5,
     label: 'Huron High School', minimapColor: '#166534', plazaPad: 0, collide: false,
   });
@@ -1588,7 +1857,12 @@ export function buildAnnArborWorld(scene) {
   );
 
   // North of Huron Riverfront (West -> East): Mitchell Field, Huron Towers, Gallup Park
-  const mitchellField = buildMitchellField3D(makeLabelTexture);
+  const mitchellField = buildMitchellField3D(makeLabelTexture, {
+    props,
+    registerCircleCollider,
+    originX: -38,
+    originZ: -350.5,
+  });
   mitchellField.position.set(-38, 0, -350.5);
   worldGroup.add(mitchellField);
   mapBuildings.push({ x: -38, z: -350.5, w: 84, d: 28, color: '#15803d', label: 'Mitchell Field' });
@@ -1598,7 +1872,12 @@ export function buildAnnArborWorld(scene) {
     label: 'Huron Towers', minimapColor: '#e2e8f0',
   });
 
-  const gallupPark = buildGallupPark3D(makeLabelTexture, addTree);
+  const gallupPark = buildGallupPark3D(makeLabelTexture, addTree, {
+    props,
+    registerCircleCollider,
+    originX: 168,
+    originZ: -350.5,
+  });
   gallupPark.position.set(168, 0, -350.5);
   worldGroup.add(gallupPark);
   mapBuildings.push({ x: 168, z: -350.5, w: 96, d: 28, color: '#166534', label: 'Gallup Park' });
@@ -1616,7 +1895,7 @@ export function buildAnnArborWorld(scene) {
   for (const [tx, tz] of diagTrees) addTree(tx, tz, 1.15);
 
   // EXPANDED NICHOLS ARBORETUM ("THE ARB") — PEONY GARDEN, TRAILS, HILLS, AMPHITHEATER & FOREST!
-  buildNicholsArboretumExpansion3D(worldGroup, makeLabelTexture);
+  buildNicholsArboretumExpansion3D(worldGroup, makeLabelTexture, registerCircleCollider);
 
   for (let tx = 265; tx <= 418; tx += 22) {
     for (let tz = -225; tz <= 214; tz += 24) {
@@ -1633,9 +1912,12 @@ export function buildAnnArborWorld(scene) {
   worldGroup.add(gazebo);
   for (let i = 0; i < 8; i++) {
     const ang = (i / 8) * Math.PI * 2;
+    const colX = 298 + Math.cos(ang) * 7.8;
+    const colZ = 45 + Math.sin(ang) * 7.8;
     const pCol = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 5.4, 8), ARCH_MATS.limestoneLight);
-    pCol.position.set(298 + Math.cos(ang) * 7.8, 3.0, 45 + Math.sin(ang) * 7.8);
+    pCol.position.set(colX, 3.0, colZ);
     worldGroup.add(pCol);
+    registerCircleCollider(colX, colZ, 0.40, 'Arb Gazebo Column', { height: 6.0, kind: 'pillar' });
   }
   const gazRoof = new THREE.Mesh(new THREE.ConeGeometry(10.8, 4.6, 8), ARCH_MATS.copperPatina);
   gazRoof.position.set(298, 7.8, 45);
@@ -1726,21 +2008,57 @@ export function buildAnnArborWorld(scene) {
     ramps.push({ id, x, z, radius: 5.5, dirX, dirZ, boostVy, label });
   }
 
-  addStuntRamp('stunt_1',  60,   68,   0, -1, "Diag Bronze Block 'M' Launch");
-  addStuntRamp('stunt_2',  -135, 348,  0, -1, 'Big House 50-Yard Goalpost Launch');
-  addStuntRamp('stunt_3',  48,   -398, 0, -1, 'Lurie Bell Tower Spire Launch');
-  addStuntRamp('stunt_4',  -72,  -242, 0,  1, 'Kerrytown Depot Riverside Jump');
-  addStuntRamp('stunt_5',  18,   -256, 0, -1, 'Huron River Jump to North Campus', 29.5);
-  addStuntRamp('stunt_6',  -57,  36,   0, -1, 'Maynard & Nickels Courtyard Launch');
-  addStuntRamp('stunt_7',  148,  -140, 0,  1, 'Michigan Medicine Loading Dock Launch');
-  addStuntRamp('stunt_8',  355,  -356, 1,  0, 'Fuller Court Bluff Megajump');
-  addStuntRamp('stunt_9',  296,  18,   0,  1, 'Nichols Arboretum Overlook Jump');
-  addStuntRamp('stunt_10', -166, -54,  0, -1, 'Downtown Courthouse Alley Jump');
+  for (const [id, rx, rz, dirX, dirZ, label, boostVy] of STUNT_RAMP_SPECS) {
+    addStuntRamp(id, rx, rz, dirX, dirZ, label, boostVy);
+  }
 
-  // 11. DESTRUCTIBLE STREETLIGHTS, FIRE HYDRANTS & CONES ON RAISED SIDEWALKS
+  // 10B. HEAVY PROTECTIVE GRANITE/IRON PLAZA BOLLARDS (Solid Tier-1 Circle Colliders, Batched InstancedMesh!)
+  const bollardCoords = [
+    // The Diag pedestrian entrances & Block M plaza corners (clear of stunt_1 at 60,68 and missions)
+    [35.5, 53.5], [35.5, 62.5], [84.5, 53.5], [84.5, 62.5],
+    [55.5, 16.0], [64.5, 16.0], [55.5, 100.0], [64.5, 100.0],
+    // State St / Michigan Union & Nickels Arcade sidewalk corners
+    [-12.2, 69.0], [-12.2, 118.0], [12.2, 69.0], [12.2, 118.0],
+    // North Campus Gerstacker Grove / Lurie Carillon Plaza perimeter bollards
+    [22.0, -472.0], [42.0, -472.0], [22.0, -448.0], [42.0, -448.0],
+    // Downtown Main St & Liberty/William promenade bollards
+    [-207.8, -19.0], [-232.2, -19.0], [-207.8, 49.0], [-232.2, 49.0],
+  ];
+  const validBollards = [];
+  for (const [bx, bz] of bollardCoords) {
+    if (registerCircleCollider(bx, bz, 0.36, 'Granite Bollard', { height: 1.3, kind: 'bollard' })) {
+      validBollards.push([bx, bz]);
+    }
+  }
+  if (validBollards.length > 0) {
+    const bolGeo = new THREE.CylinderGeometry(0.18, 0.22, 1.05, 8);
+    const bolInst = new THREE.InstancedMesh(bolGeo, ARCH_MATS.graniteDark, validBollards.length);
+    bolInst.castShadow = false;
+    bolInst.receiveShadow = true;
+    const bPos = new THREE.Vector3();
+    const bQuat = new THREE.Quaternion();
+    const bScl = new THREE.Vector3(1, 1, 1);
+    const bMat = new THREE.Matrix4();
+    for (let i = 0; i < validBollards.length; i++) {
+      const [bx, bz] = validBollards[i];
+      bPos.set(bx, 0.54, bz);
+      bMat.compose(bPos, bQuat, bScl);
+      bolInst.setMatrixAt(i, bMat);
+    }
+    if (bolInst.instanceMatrix) bolInst.instanceMatrix.needsUpdate = true;
+    if (typeof bolInst.computeBoundingSphere === 'function') bolInst.computeBoundingSphere();
+    else bolInst.frustumCulled = false;
+    worldGroup.add(bolInst);
+  }
+
+  // 11. DESTRUCTIBLE STREETLIGHTS, FIRE HYDRANTS, TRASH CANS, MAILBOXES & TRAFFIC CONES/BARRELS
   const coneMat = new THREE.MeshStandardMaterial({ color: 0xff5a00, roughness: 0.55 });
+  const barrelWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.45 });
   const hydrantMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.4, metalness: 0.35 });
   const poleMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.75, roughness: 0.32 });
+  const trashMat = new THREE.MeshStandardMaterial({ color: 0x14532d, metalness: 0.45, roughness: 0.5 });
+  const trashLidMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.55, roughness: 0.45 });
+  const uspsBlueMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, metalness: 0.45, roughness: 0.38 });
   const bulbMat = new THREE.MeshStandardMaterial({
     color: 0xfff5cc,
     emissive: 0xffe4a0,
@@ -1748,39 +2066,107 @@ export function buildAnnArborWorld(scene) {
     roughness: 0.35,
   });
 
+  // Shared lightweight geometries for knockable street furniture
+  const sharedLampPoleGeo = new THREE.CylinderGeometry(0.14, 0.22, 6.8, 8);
+  const sharedLampArmGeo = new THREE.BoxGeometry(1.7, 0.14, 0.14);
+  const sharedLampFixGeo = new THREE.BoxGeometry(0.65, 0.16, 0.34);
+  const sharedHydrantBodyGeo = new THREE.CylinderGeometry(0.24, 0.28, 0.95, 8);
+  const sharedHydrantCapGeo = new THREE.SphereGeometry(0.24, 8, 6);
+  const sharedConeGeo = new THREE.ConeGeometry(0.5, 1.3, 8);
+  const sharedBarrelGeo = new THREE.CylinderGeometry(0.32, 0.36, 1.05, 10);
+  const sharedBarrelStripeGeo = new THREE.CylinderGeometry(0.34, 0.35, 0.24, 10);
+  const sharedTrashBodyGeo = new THREE.CylinderGeometry(0.30, 0.26, 0.92, 8);
+  const sharedTrashLidGeo = new THREE.CylinderGeometry(0.33, 0.33, 0.12, 8);
+  const sharedMailboxBodyGeo = new THREE.BoxGeometry(0.56, 1.05, 0.52);
+  const sharedMailboxTopGeo = new THREE.CylinderGeometry(0.26, 0.26, 0.56, 8);
+
   function addProp(x, z, kind, baseY = SIDEWALK_HEIGHT) {
     const g = new THREE.Group();
+    let radius = 0.45;
+    let sfx = 'clang';
+    let speedMult = 0.94;
+    let height = 2.0;
+
     if (kind === 'lamp') {
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.22, 6.8, 8), poleMat);
+      const pole = new THREE.Mesh(sharedLampPoleGeo, poleMat);
       pole.position.y = 3.4;
       g.add(pole);
-      const arm = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.14, 0.14), poleMat);
+      const arm = new THREE.Mesh(sharedLampArmGeo, poleMat);
       arm.position.set(-0.75, 6.75, 0);
       g.add(arm);
-      const fixture = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.16, 0.34), bulbMat);
+      const fixture = new THREE.Mesh(sharedLampFixGeo, bulbMat);
       fixture.position.set(-1.45, 6.66, 0);
       g.add(fixture);
+      radius = 0.42;
+      sfx = 'clang';
+      speedMult = 0.90;
+      height = 6.8;
     } else if (kind === 'hydrant') {
-      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 0.95, 8), hydrantMat);
+      const body = new THREE.Mesh(sharedHydrantBodyGeo, hydrantMat);
       body.position.y = 0.48;
       g.add(body);
-      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 6), hydrantMat);
+      const cap = new THREE.Mesh(sharedHydrantCapGeo, hydrantMat);
       cap.position.y = 0.98;
       g.add(cap);
+      radius = 0.38;
+      sfx = 'clang';
+      speedMult = 0.92;
+      height = 1.2;
+    } else if (kind === 'trashcan') {
+      const body = new THREE.Mesh(sharedTrashBodyGeo, trashMat);
+      body.position.y = 0.46;
+      const lid = new THREE.Mesh(sharedTrashLidGeo, trashLidMat);
+      lid.position.y = 0.95;
+      g.add(body, lid);
+      radius = 0.40;
+      sfx = 'clang';
+      speedMult = 0.94;
+      height = 1.2;
+    } else if (kind === 'mailbox') {
+      const body = new THREE.Mesh(sharedMailboxBodyGeo, uspsBlueMat);
+      body.position.y = 0.52;
+      const top = new THREE.Mesh(sharedMailboxTopGeo, uspsBlueMat);
+      top.rotation.z = Math.PI / 2;
+      top.position.y = 1.04;
+      g.add(body, top);
+      radius = 0.42;
+      sfx = 'clang';
+      speedMult = 0.93;
+      height = 1.4;
+    } else if (kind === 'barrel') {
+      const drum = new THREE.Mesh(sharedBarrelGeo, coneMat);
+      drum.position.y = 0.52;
+      const stripe = new THREE.Mesh(sharedBarrelStripeGeo, barrelWhiteMat);
+      stripe.position.y = 0.62;
+      g.add(drum, stripe);
+      radius = 0.42;
+      sfx = 'plastic';
+      speedMult = 0.96;
+      height = 1.2;
     } else {
-      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.5, 1.3, 8), coneMat);
+      const cone = new THREE.Mesh(sharedConeGeo, coneMat);
       cone.position.y = 0.65;
       g.add(cone);
+      radius = 0.45;
+      sfx = 'plastic';
+      speedMult = 0.97;
+      height = 1.4;
     }
     g.position.set(x, baseY, z);
     worldGroup.add(g);
-    props.push({
+    registerKnockableProp({
       mesh: g,
       x, z, baseY,
       vx: 0, vy: 0, vz: 0,
       knocked: false,
       timer: 0,
       origX: x, origZ: z,
+      origRotY: 0,
+      kind,
+      sfx,
+      speedMult,
+      radius,
+      height,
     });
   }
 
@@ -1794,16 +2180,79 @@ export function buildAnnArborWorld(scene) {
     addProp(-118 + (i % 4) * 3.5, 255 + Math.floor(i / 4) * 3.5, 'cone', 0);
   }
 
+  // Striped Michigan orange-and-white traffic barrels on road shoulders / work zones (clear of lanes & parking stalls)
+  const barrelSpots = [
+    [-106, 254], [-102, 254], [-98, 254],
+    [-162, 224], [-182, 224],
+    [-207, 816], [-198, 816], [14, 816], [22, 816],
+    [-102, -234], [-98, -234],
+  ];
+  for (const [bx, bz] of barrelSpots) {
+    addProp(bx, bz, 'barrel', 0.04);
+  }
+
+  // Ann Arbor sidewalk trash/recycling cans & USPS blue collection mailboxes across campus, downtown & parks
+  const trashCanSpots = [
+    [11.8, 30, SIDEWALK_HEIGHT], [11.8, 76, SIDEWALK_HEIGHT], [-11.8, -14, SIDEWALK_HEIGHT],
+    [-11.8, 30, SIDEWALK_HEIGHT], [-11.8, 122, SIDEWALK_HEIGHT],
+    [-208.5, -62, SIDEWALK_HEIGHT], [-208.5, 28, SIDEWALK_HEIGHT], [-231.5, -4, SIDEWALK_HEIGHT],
+    [-231.5, 88, SIDEWALK_HEIGHT], [-164, -208, SIDEWALK_HEIGHT], [-56, -208, SIDEWALK_HEIGHT],
+    [152, 134, SIDEWALK_HEIGHT], [200, 134, SIDEWALK_HEIGHT], [154, 156, SIDEWALK_HEIGHT],
+    [172, 323, 0.08], [188, 327, 0.08], [268, 686, 0.08], [336, 686, 0.08],
+    [22, -444, 0.06], [42, -444, 0.06], [62, 46, 0.08], [58, 74, 0.08],
+  ];
+  for (const [tx, tz, by] of trashCanSpots) {
+    addProp(tx, tz, 'trashcan', by);
+  }
+
+  const mailboxSpots = [
+    [12.0, -18, SIDEWALK_HEIGHT], [-12.0, 44, SIDEWALK_HEIGHT],
+    [-208.4, -44, SIDEWALK_HEIGHT], [-231.6, 26, SIDEWALK_HEIGHT],
+    [-124, -208.4, SIDEWALK_HEIGHT], [134, 134.2, SIDEWALK_HEIGHT],
+    [150, -391.5, SIDEWALK_HEIGHT], [-98, -391.5, SIDEWALK_HEIGHT],
+  ];
+  for (const [mx, mz, by] of mailboxSpots) {
+    addProp(mx, mz, 'mailbox', by);
+  }
+
+  // Ensure every prop registered directly by district builders is also indexed in propGrid
+  for (let i = 0; i < props.length; i++) {
+    const p = props[i];
+    if (!p._indexed) {
+      if (p.radius === undefined) p.radius = 0.55;
+      if (p.height === undefined) p.height = 3.5;
+      if (p.origX === undefined) p.origX = p.x;
+      if (p.origZ === undefined) p.origZ = p.z;
+      if (p.origRotY === undefined) p.origRotY = p.mesh?.rotation?.y || 0;
+      p._qStamp = 0;
+      p._indexed = true;
+      insertIntoGrid(propGrid, p, p.x, p.z, p.radius);
+    }
+  }
+
   return {
     worldGroup,
     colliders,
+    circleColliders,
+    circleGrid,
+    propGrid,
+    gridCellSize: GRID_CELL_SIZE,
     mapBuildings,
     props,
     ramps,
     trees,
+    registerCircleCollider,
+    pruneCircleColliders,
+    forEachNearbyCircleCollider(x, z, searchRadius, cb) {
+      forEachNearbyInGrid(circleGrid, x, z, searchRadius, cb);
+    },
+    forEachNearbyProp(x, z, searchRadius, cb) {
+      forEachNearbyInGrid(propGrid, x, z, searchRadius, cb);
+    },
     update(t, dt, nightFactor = 0.25, focusX = 0, focusZ = 0, quality = 'medium') {
       bulbMat.emissiveIntensity = 0.32 + nightFactor * 1.95;
       for (const a of animated) a.update(t, dt, nightFactor, focusX, focusZ, quality);
+      const groundDamp = Math.max(0, 1 - 5.5 * dt);
       for (const p of props) {
         if (!p.knocked) continue;
         p.timer += dt;
@@ -1811,18 +2260,22 @@ export function buildAnnArborWorld(scene) {
         p.mesh.position.y += p.vy * dt;
         p.mesh.position.z += p.vz * dt;
         p.vy -= 26 * dt;
-        if (p.mesh.position.y > 0.25) {
+        const restY = Math.max(0.22, (p.baseY || 0) + 0.14);
+        if (p.mesh.position.y > restY) {
           p.mesh.rotation.x += (p.rotSpeedX || 5) * dt;
           p.mesh.rotation.z += (p.rotSpeedZ || 4) * dt;
         } else {
-          p.mesh.position.y = 0.25;
-          p.vx *= 0.85;
-          p.vz *= 0.85;
+          p.mesh.position.y = restY;
+          p.vx *= groundDamp;
+          p.vz *= groundDamp;
           p.vy = 0;
         }
         if (p.timer > 12) {
           p.knocked = false;
           p.timer = 0;
+          p.vx = 0;
+          p.vy = 0;
+          p.vz = 0;
           p.mesh.position.set(p.origX, p.baseY, p.origZ);
           p.mesh.rotation.set(0, p.origRotY || 0, 0);
         }

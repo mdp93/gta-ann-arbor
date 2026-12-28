@@ -325,6 +325,7 @@ export class PlayerController {
         this.z = cz + (dz / d) * pr;
       }
     }
+    this.resolvePropCollisions(0.65);
 
     if (knockVx !== 0 || knockVz !== 0) {
       this.knockbackVx = knockVx;
@@ -341,6 +342,53 @@ export class PlayerController {
 
     this.mesh.position.set(this.x, this.y, this.z);
     return dealtDamage;
+  }
+
+  resolvePropCollisions(pr = 0.65) {
+    // 1. Solid Tier-1 circle colliders (tree trunks, heavy poles, statues, bollards) — smooth radial push-out
+    if (this.world?.forEachNearbyCircleCollider) {
+      this.world.forEachNearbyCircleCollider(this.x, this.z, pr + 1.1, (c) => {
+        if (this.y > (c.height ?? 7.5)) return;
+        const minD = pr + c.r;
+        const dx = this.x - c.x;
+        const dz = this.z - c.z;
+        const dSq = dx * dx + dz * dz;
+        if (dSq < minD * minD) {
+          if (dSq < 1e-6) {
+            this.x = c.x - Math.sin(this.heading) * (minD + 0.02);
+            this.z = c.z - Math.cos(this.heading) * (minD + 0.02);
+          } else {
+            const d = Math.sqrt(dSq);
+            this.x = c.x + (dx / d) * minD;
+            this.z = c.z + (dz / d) * minD;
+          }
+        }
+      });
+    }
+
+    // 2. Tier-2 knockable small props (benches, trash cans, mailboxes, light posts, fences, cones) — gentle slide without snagging
+    if (this.world?.forEachNearbyProp) {
+      this.world.forEachNearbyProp(this.x, this.z, pr + 1.2, (p) => {
+        if (p.knocked) return;
+        if (this.y > (p.height ?? 3.2)) return;
+        const effR = Math.min(0.75, Math.max(0.26, (p.radius || 0.45) * 0.82));
+        const minD = pr + effR;
+        const dx = this.x - p.x;
+        const dz = this.z - p.z;
+        const dSq = dx * dx + dz * dz;
+        if (dSq < minD * minD) {
+          if (dSq < 1e-6) {
+            this.x = p.x - Math.sin(this.heading) * (minD + 0.02);
+            this.z = p.z - Math.cos(this.heading) * (minD + 0.02);
+          } else {
+            const d = Math.sqrt(dSq);
+            const push = (minD - d) * 0.92;
+            this.x += (dx / d) * push;
+            this.z += (dz / d) * push;
+          }
+        }
+      });
+    }
   }
 
   startParachute(heading = this.heading, forwardSpeed = 10) {
@@ -379,6 +427,7 @@ export class PlayerController {
       const sideZ = Math.sin(v.heading) * (v.spec.width * 0.5 + 1.3);
       this.x = v.x + sideX;
       this.z = v.z + sideZ;
+      this.resolvePropCollisions(0.65);
       this.y = Math.max(getSurfaceElevation(this.x, this.z), v.y);
       this.heading = v.heading;
       this.inVehicle = null;
@@ -610,6 +659,19 @@ export class PlayerController {
         }
       }
 
+      if (!hit && this.world?.forEachNearbyCircleCollider) {
+        this.world.forEachNearbyCircleCollider(p.x, p.z, 1.0, (c) => {
+          if (p.y > (c.height ?? 7.5)) return;
+          const dx = p.x - c.x;
+          const dz = p.z - c.z;
+          const hitR = c.r + 0.15;
+          if (dx * dx + dz * dz <= hitR * hitR) {
+            hit = true;
+            return true;
+          }
+        });
+      }
+
       if (hit) {
         if (p.explosive) {
           this.audio.playExplosion();
@@ -782,6 +844,7 @@ export class PlayerController {
         this.z = cz + (dz / d) * pr;
       }
     }
+    this.resolvePropCollisions(0.65);
 
     if (input.attack) {
       this.fireOrSwing(pedMgr, onCrime);

@@ -624,7 +624,7 @@ export function buildCaseysTavernLofts3D(makeSign) {
 }
 
 // 8. ANN ARBOR FARMERS MARKET VENDOR STALLS, RED-BRICK COBBLESTONE COURTYARDS & ZINGERMAN'S TENT!
-export function buildKerrytownMarketCourtyardDetails(worldGroup, makeSign) {
+export function buildKerrytownMarketCourtyardDetails(worldGroup, makeSign, props = null, registerCircleCollider = null) {
   const group = new THREE.Group();
 
   // (A) Historic Red-Brick Cobblestone Paving in Farmers Market Lane & Zingerman's Courtyard
@@ -649,6 +649,9 @@ export function buildKerrytownMarketCourtyardDetails(worldGroup, makeSign) {
     const cap = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.32, 1.35), ARCH_MATS.limestoneLight);
     cap.position.set(px, 5.3, 0);
     archGroup.add(pier, cap);
+    if (registerCircleCollider) {
+      registerCircleCollider(-83.5 + px, -193.5, 0.62, 'Farmers Market Arch Pier', { height: 5.6, kind: 'pillar' });
+    }
   }
   const crossBeam = new THREE.Mesh(new THREE.BoxGeometry(11.6, 0.35, 0.35), ARCH_MATS.darkIron);
   crossBeam.position.y = 5.1;
@@ -755,6 +758,16 @@ export function buildKerrytownMarketCourtyardDetails(worldGroup, makeSign) {
   const easel = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.35, 0.55), ARCH_MATS.darkIron);
   easel.position.set(-160.5, 0.8, -189.2);
   group.add(zTent, easel);
+  if (props) {
+    props.push({
+      mesh: easel,
+      x: -160.5, z: -189.2, baseY: 0.8,
+      vx: 0, vy: 0, vz: 0,
+      knocked: false, timer: 0,
+      origX: -160.5, origZ: -189.2, origRotY: 0,
+      kind: 'sign', sfx: 'wood', speedMult: 0.96, radius: 0.48, height: 1.5,
+    });
+  }
 
   // (E) Vintage Kerrytown Forest-Green Cast-Iron Acorn-Globe Streetlamps with "KERRYTOWN" Banners!
   const greenLampIron = new THREE.MeshStandardMaterial({ color: 0x113e28, roughness: 0.4, metalness: 0.65 });
@@ -780,6 +793,16 @@ export function buildKerrytownMarketCourtyardDetails(worldGroup, makeSign) {
     flag.position.set(0.38, 3.45, 0);
     lamp.add(base, shaft, globe, flag);
     group.add(lamp);
+    if (props) {
+      props.push({
+        mesh: lamp,
+        x: lx, z: lz, baseY: SIDEWALK_HEIGHT,
+        vx: 0, vy: 0, vz: 0,
+        knocked: false, timer: 0,
+        origX: lx, origZ: lz, origRotY: 0,
+        kind: 'lamp', sfx: 'clang', speedMult: 0.90, radius: 0.38, height: 4.8,
+      });
+    }
   }
 
   worldGroup.add(group);

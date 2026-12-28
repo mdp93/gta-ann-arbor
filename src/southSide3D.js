@@ -89,7 +89,7 @@ const SHARED_TREE_CANOPY_MATS = [
   new THREE.MeshStandardMaterial({ color: 0xc2661a, roughness: 0.82 }),
 ];
 
-function addBatchedShadeTrees(parent, coords) {
+function addBatchedShadeTrees(parent, coords, registerCircleCollider = null) {
   if (!coords || !coords.length) return;
   const trunkGeo = new THREE.CylinderGeometry(0.28, 0.44, 3.6, 7);
   const crownGeo = new THREE.DodecahedronGeometry(1.0, 1);
@@ -109,6 +109,11 @@ function addBatchedShadeTrees(parent, coords) {
     scl.set(sc, sc, sc);
     mat4.compose(pos, quat, scl);
     trunkInst.setMatrixAt(i, mat4);
+
+    if (registerCircleCollider) {
+      const trunkR = Math.max(0.36, Math.min(0.62, 0.43 * sc));
+      registerCircleCollider(tx, tz, trunkR, 'Shade Tree', { height: by + 6.8 * sc, kind: 'tree' });
+    }
 
     const bIdx = Math.abs(Math.round(tx * 3 + tz * 5)) % buckets.length;
     buckets[bIdx].push([tx, by + 4.8 * sc, tz, 2.35 * sc]);
@@ -902,7 +907,7 @@ function buildDetailedGolfCart3D(x, z, rotY = 0, creamPaint = false) {
   return cg;
 }
 
-export function buildUmGolfCourseGrounds3D(worldGroup, makeSign, animated = []) {
+export function buildUmGolfCourseGrounds3D(worldGroup, makeSign, animated = [], props = null, registerCircleCollider = null) {
   const golf = new THREE.Group();
 
   // --------------------------------------------------------------------------
@@ -1342,7 +1347,7 @@ export function buildUmGolfCourseGrounds3D(worldGroup, makeSign, animated = []) 
 
     golf.add(tg);
 
-    // Wooden Tee Bench positioned cleanly beside the tee box (batched via InstancedMesh!)
+    // Wooden Tee Bench positioned cleanly beside the tee box (shared geometries, knockable prop!)
     const cosY = Math.cos(tb.rotY);
     const sinY = Math.sin(tb.rotY);
     const localBx = tb.w * 0.5 + 2.4;
@@ -1350,22 +1355,47 @@ export function buildUmGolfCourseGrounds3D(worldGroup, makeSign, animated = []) 
     const bx = tb.x + localBx * cosY + localBz * sinY;
     const bz = tb.z - localBx * sinY + localBz * cosY;
     const bRot = tb.rotY - Math.PI / 2;
-    const bc = Math.cos(bRot);
-    const bs = Math.sin(bRot);
-    benchWoodBoxes.push(
-      { x: bx, y: 0.48, z: bz, w: 1.85, h: 0.07, d: 0.46, rotY: bRot },
-      { x: bx - bs * 0.21, y: 0.78, z: bz - bc * 0.21, w: 1.85, h: 0.38, d: 0.07, rotY: bRot }
-    );
-    for (const side of [-0.7, 0.7]) {
-      benchIronBoxes.push({
-        x: bx + bc * side,
-        y: 0.26,
-        z: bz - bs * side,
-        w: 0.08,
-        h: 0.44,
-        d: 0.46,
-        rotY: bRot,
+    if (props) {
+      const bg = new THREE.Group();
+      bg.position.set(bx, 0.04, bz);
+      bg.rotation.y = bRot;
+      const seat = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.07, 0.46), GOLF_CEDAR_MAT);
+      seat.position.y = 0.44;
+      const back = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.38, 0.07), GOLF_CEDAR_MAT);
+      back.position.set(0, 0.74, -0.21);
+      for (const side of [-0.7, 0.7]) {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.44, 0.46), ARCH_MATS.darkIron);
+        leg.position.set(side, 0.22, 0);
+        bg.add(leg);
+      }
+      bg.add(seat, back);
+      golf.add(bg);
+      props.push({
+        mesh: bg,
+        x: bx, z: bz, baseY: 0.04,
+        vx: 0, vy: 0, vz: 0,
+        knocked: false, timer: 0,
+        origX: bx, origZ: bz, origRotY: bRot,
+        kind: 'bench', sfx: 'wood', speedMult: 0.92, radius: 0.78, height: 1.0,
       });
+    } else {
+      const bc = Math.cos(bRot);
+      const bs = Math.sin(bRot);
+      benchWoodBoxes.push(
+        { x: bx, y: 0.48, z: bz, w: 1.85, h: 0.07, d: 0.46, rotY: bRot },
+        { x: bx - bs * 0.21, y: 0.78, z: bz - bc * 0.21, w: 1.85, h: 0.38, d: 0.07, rotY: bRot }
+      );
+      for (const side of [-0.7, 0.7]) {
+        benchIronBoxes.push({
+          x: bx + bc * side,
+          y: 0.26,
+          z: bz - bs * side,
+          w: 0.08,
+          h: 0.44,
+          d: 0.46,
+          rotY: bRot,
+        });
+      }
     }
   }
 
@@ -1888,6 +1918,11 @@ export function buildUmGolfCourseGrounds3D(worldGroup, makeSign, animated = []) 
 
   for (let i = 0; i < placedTrees.length; i++) {
     const [tx, tz, sp, sc, tone] = placedTrees[i];
+    if (registerCircleCollider) {
+      const spMult = sp === 'oak' ? 1.12 : sp === 'pine' ? 0.90 : 0.96;
+      const trunkR = Math.max(0.36, Math.min(0.64, 0.43 * sc * spMult));
+      registerCircleCollider(tx, tz, trunkR, 'Golf Course Tree', { height: 7.5 * sc, kind: 'tree' });
+    }
     if (sp === 'pine') {
       // Tall 3-tiered Michigan White Pine
       trunkMatrices.push([tx, 2.2 * sc, tz, 0.85 * sc, 1.25 * sc, 0.85 * sc]);
@@ -2179,7 +2214,7 @@ export function buildUmGolfClubhouse3D(makeSign) {
 // ============================================================================
 // 2. EISENHOWER PKWY & BRIARWOOD MALL (Ring Road, Parking, Islands & Anchors!)
 // ============================================================================
-export function buildBriarwoodParkingAndRingRoad3D(worldGroup, makeSign, props = []) {
+export function buildBriarwoodParkingAndRingRoad3D(worldGroup, makeSign, props = [], registerCircleCollider = null) {
   const group = new THREE.Group();
 
   // Expansive 270m x 160m Paved Ring Road & Drift Parking Lot Expanse (y = 0.06, PBR weather-reactive!)
@@ -2257,6 +2292,9 @@ export function buildBriarwoodParkingAndRingRoad3D(worldGroup, makeSign, props =
     crown.position.set(ix, 3.8, iz);
     crown.castShadow = false;
     group.add(curb, turf, tr, crown);
+    if (registerCircleCollider) {
+      registerCircleCollider(ix, iz, 0.38, 'Briarwood Island Tree', { height: 5.5, kind: 'tree' });
+    }
   }
 
   // Twin-Head High-Mast Mall Parking Lot Light Poles (registered in destructible props for GTA mayhem!)
@@ -2291,12 +2329,18 @@ export function buildBriarwoodParkingAndRingRoad3D(worldGroup, makeSign, props =
       vx: 0, vy: 0, vz: 0,
       knocked: false,
       timer: 0,
-      origX: lx, origZ: lz,
+      origX: lx, origZ: lz, origRotY: 0,
+      kind: 'lamp', sfx: 'clang', speedMult: 0.88, radius: 0.44, height: 9.2,
     });
   }
 
   // Tall Illuminated BRIARWOOD MALL Pylon Monument Signs at Eisenhower & State Corners!
   for (const [px, pz, rot] of [[-24, 638, 0], [-216, 638, 0]]) {
+    if (registerCircleCollider) {
+      for (const ox of [-1.3, 1.3]) {
+        registerCircleCollider(px + ox, pz, 0.65, 'Briarwood Pylon Sign', { height: 12.0, kind: 'monument' });
+      }
+    }
     const pylon = new THREE.Group();
     pylon.position.set(px, 0, pz);
     pylon.rotation.y = rot;
@@ -2746,7 +2790,7 @@ export function buildEisenhowerOfficeBuilding3D(makeSign, {
 // ============================================================================
 // 2D. EAST EISENHOWER / BOARDWALK GROUNDS (PBR LOTS, LOOPED DRIVES, MEDIANS & POLES)
 // ============================================================================
-export function buildEastEisenhowerGrounds3D(worldGroup, makeSign, props = [], animated = []) {
+export function buildEastEisenhowerGrounds3D(worldGroup, makeSign, props = [], animated = [], registerCircleCollider = null) {
   const group = new THREE.Group();
 
   // 1. Compact Striped Parking Lot for Revel & Roll (North Block A: X=14..106, Z=630..684)
@@ -2895,6 +2939,10 @@ export function buildEastEisenhowerGrounds3D(worldGroup, makeSign, props = [], a
     subText: 'THE KENSINGTON • TECH PLAZA',
   });
   group.add(gwSign);
+  if (registerCircleCollider) {
+    registerCircleCollider(21.5, 708.8, 0.58, 'Eisenhower Gateway Sign', { height: 2.5, kind: 'monument' });
+    registerCircleCollider(21.5, 711.2, 0.58, 'Eisenhower Gateway Sign', { height: 2.5, kind: 'monument' });
+  }
 
   // 9. Destructible Commercial Parking Lot Light Poles (castShadow = false, shared materials!)
   const poleSpots = [
@@ -2924,7 +2972,8 @@ export function buildEastEisenhowerGrounds3D(worldGroup, makeSign, props = [], a
       x: lx, z: lz, baseY: 0.06,
       vx: 0, vy: 0, vz: 0,
       knocked: false, timer: 0,
-      origX: lx, origZ: lz,
+      origX: lx, origZ: lz, origRotY: 0,
+      kind: 'lamp', sfx: 'clang', speedMult: 0.89, radius: 0.42, height: 8.1,
     });
   }
 
@@ -2936,7 +2985,7 @@ export function buildEastEisenhowerGrounds3D(worldGroup, makeSign, props = [], a
     [154, 704, 0.88, 0.2], [206, 704, 0.88, 0.2],
     [24, 758, 0.85, 0.2], [96, 758, 0.85, 0.2],
     [144, 758, 0.85, 0.2], [216, 758, 0.85, 0.2],
-  ]);
+  ], registerCircleCollider);
 
   if (animated) {
     animated.push({
@@ -3123,7 +3172,7 @@ export function buildBuhrParkPavilion3D(makeSign, animated = []) {
   return g;
 }
 
-export function buildBuhrParkGrounds3D(worldGroup, makeSign) {
+export function buildBuhrParkGrounds3D(worldGroup, makeSign, props = null, registerCircleCollider = null) {
   const park = new THREE.Group();
 
   // 1. Main Buhr Park Open Green Turf (Block C: X=254..351, Z=629..791) + East Meadow (Block D: X=379..429, Z=631..789)
@@ -3259,10 +3308,36 @@ export function buildBuhrParkGrounds3D(worldGroup, makeSign) {
   ];
   const ironInst = createBatchedBoxInstances(courtIronBoxes, ARCH_MATS.darkIron, { castShadow: false, receiveShadow: false });
   const boardInst = createBatchedBoxInstances(backboardBoxes, ARCH_MATS.precastWhite, { castShadow: false, receiveShadow: false });
-  const benchInst = createBatchedBoxInstances(benchBoxes, ARCH_MATS.mahoganyWood, { castShadow: false, receiveShadow: true });
   if (ironInst) park.add(ironInst);
   if (boardInst) park.add(boardInst);
-  if (benchInst) park.add(benchInst);
+
+  if (registerCircleCollider) {
+    // Basketball hoop stanchions & tennis corner fence posts
+    registerCircleCollider(279, 701.2, 0.38, 'Basketball Hoop Post', { height: 4.0, kind: 'pole' });
+    registerCircleCollider(279, 726.8, 0.38, 'Basketball Hoop Post', { height: 4.0, kind: 'pole' });
+    for (const [fx, fz] of [[306, 699.5], [341, 699.5], [306, 728.5], [341, 728.5]]) {
+      registerCircleCollider(fx, fz, 0.36, 'Tennis Fence Post', { height: 3.3, kind: 'pole' });
+    }
+  }
+
+  // Knockable Buhr Park wooden benches (shared geometry/material!)
+  const buhrBenchGeo = new THREE.BoxGeometry(2.6, 0.52, 0.75);
+  for (const bb of benchBoxes) {
+    const bm = new THREE.Mesh(buhrBenchGeo, ARCH_MATS.mahoganyWood);
+    bm.position.set(bb.x, bb.y, bb.z);
+    bm.receiveShadow = true;
+    park.add(bm);
+    if (props) {
+      props.push({
+        mesh: bm,
+        x: bb.x, z: bb.z, baseY: bb.y,
+        vx: 0, vy: 0, vz: 0,
+        knocked: false, timer: 0,
+        origX: bb.x, origZ: bb.z, origRotY: 0,
+        kind: 'bench', sfx: 'wood', speedMult: 0.91, radius: 0.88, height: 1.0,
+      });
+    }
+  }
 
   // 5. Gentle Buhr Park Sled Hill Mound (South-Central Buhr Park: X=302.5, Z=760, smooth rolling turf dome!)
   const sledHill = new THREE.Mesh(
@@ -3286,6 +3361,16 @@ export function buildBuhrParkGrounds3D(worldGroup, makeSign) {
     subText: 'WINTER SLEDDING • SCENIC OVERLOOK',
   });
   park.add(sledSign);
+  if (props) {
+    props.push({
+      mesh: sledSign,
+      x: 274, z: 743, baseY: 0.04,
+      vx: 0, vy: 0, vz: 0,
+      knocked: false, timer: 0,
+      origX: 274, origZ: 743, origRotY: 0,
+      kind: 'sign', sfx: 'wood', speedMult: 0.94, radius: 0.50, height: 2.6,
+    });
+  }
 
   // 6. Buhr Park Stone & Timber Entrance Monument Sign at NW Corner (Eisenhower & Stone School/Packard)
   const parkMon = new THREE.Group();
@@ -3299,6 +3384,11 @@ export function buildBuhrParkGrounds3D(worldGroup, makeSign) {
     subText: 'ICE ARENA • POOL • COURTS • SLED HILL',
   });
   park.add(parkMon);
+  if (registerCircleCollider) {
+    for (const ox of [-2.3, 0, 2.3]) {
+      registerCircleCollider(264 + ox, 636, 0.62, 'Buhr Park Monument', { height: 2.8, kind: 'monument' });
+    }
+  }
 
   // 7. Mature Shade Trees framing Buhr Park & East Meadow (batched into 4 InstancedMesh draw calls, castShadow = false!)
   addBatchedShadeTrees(park, [
@@ -3314,7 +3404,7 @@ export function buildBuhrParkGrounds3D(worldGroup, makeSign) {
     [386, 648, 1.2], [416, 646, 1.25], [392, 674, 1.12], [420, 682, 1.22],
     [386, 708, 1.18], [416, 714, 1.24], [390, 742, 1.15], [418, 748, 1.2],
     [388, 774, 1.16], [416, 776, 1.22],
-  ]);
+  ], registerCircleCollider);
 
   worldGroup.add(park);
 }
@@ -3862,7 +3952,8 @@ export function buildCostcoParkingLot3D(worldGroup, props = []) {
       x: lx, z: lz, baseY: 0.06,
       vx: 0, vy: 0, vz: 0,
       knocked: false, timer: 0,
-      origX: lx, origZ: lz,
+      origX: lx, origZ: lz, origRotY: 0,
+      kind: 'lamp', sfx: 'clang', speedMult: 0.88, radius: 0.44, height: 8.8,
     });
   }
 

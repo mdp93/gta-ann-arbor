@@ -494,6 +494,14 @@ const parkingAvoidPoints = [
   { x: -240, z: 752, r: 10 }, { x: -276, z: 710, r: 10 }, { x: -240, z: 668, r: 10 },
   { x: 186,  z: 998, r: 5.5 }, { x: 186, z: 1030, r: 5.5 }, { x: 212, z: 1014, r: 5.5 },
 ];
+if (world.pruneCircleColliders) {
+  world.pruneCircleColliders([
+    ...MISSION_DEFS.map((m) => ({ x: m.startX, z: m.startZ, r: 4.5 })),
+    ...VENUES.map((v) => ({ x: v.x, z: v.z, r: 4.0 })),
+    ...VENUES.filter((v) => v.garageSpot).map((v) => ({ x: v.garageSpot.x, z: v.garageSpot.z, r: 5.5 })),
+    ...JETPACK_SPAWNS.map((j) => ({ x: j.x, z: j.z, r: 3.5 })),
+  ]);
+}
 const parkingLotMgr = new ParkingLotManager(scene, world, {
   initialDayPhase: atmosphere.dayPhase,
   avoidPoints: parkingAvoidPoints,

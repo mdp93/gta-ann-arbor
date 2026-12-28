@@ -1305,7 +1305,7 @@ export function buildRackhamGraduate3D(makeSign) {
 }
 
 // 8. STATE STREET CORRIDOR DETAILS: REGENTS' PLAZA SPINNING BLACK CUBE ("ENDOVER"), DOUBLE-GLOBE BANNER LAMPS, PATIOS & BIKE RACKS!
-export function buildStateStreetCorridorDetails(worldGroup, animatedList) {
+export function buildStateStreetCorridorDetails(worldGroup, animatedList, props = null, registerCircleCollider = null) {
   const group = new THREE.Group();
 
   // (A) REGENTS' PLAZA & THE FAMOUS SPINNING BLACK STEEL CUBE ("Endover" by Tony Rosenthal) north of Michigan Union (-24, 80)!
@@ -1345,6 +1345,16 @@ export function buildStateStreetCorridorDetails(worldGroup, animatedList) {
     bench.position.set(bx, 0.4, bz);
     bench.rotation.y = rot;
     group.add(bench);
+    if (props) {
+      props.push({
+        mesh: bench,
+        x: bx, z: bz, baseY: 0.4,
+        vx: 0, vy: 0, vz: 0,
+        knocked: false, timer: 0,
+        origX: bx, origZ: bz, origRotY: rot,
+        kind: 'bench', sfx: 'wood', speedMult: 0.90, radius: 0.85, height: 1.0,
+      });
+    }
   }
 
   // (B) 20 Signature State Street Decorative Double-Globe Cast-Iron Streetlamps + Maize & Navy "GO BLUE / STATE ST" Pole Banners!
@@ -1382,6 +1392,16 @@ export function buildStateStreetCorridorDetails(worldGroup, animatedList) {
       lamp.add(bL, bR);
 
       group.add(lamp);
+      if (props) {
+        props.push({
+          mesh: lamp,
+          x: lx, z: lz, baseY: SIDEWALK_HEIGHT,
+          vx: 0, vy: 0, vz: 0,
+          knocked: false, timer: 0,
+          origX: lx, origZ: lz, origRotY: 0,
+          kind: 'lamp', sfx: 'clang', speedMult: 0.90, radius: 0.38, height: 5.0,
+        });
+      }
     }
   }
 
@@ -1406,6 +1426,16 @@ export function buildStateStreetCorridorDetails(worldGroup, animatedList) {
     table.position.y = 0.85;
     patio.add(pole, canopy, table);
     group.add(patio);
+    if (props) {
+      props.push({
+        mesh: patio,
+        x: px, z: pz, baseY: 0.14,
+        vx: 0, vy: 0, vz: 0,
+        knocked: false, timer: 0,
+        origX: px, origZ: pz, origRotY: 0,
+        kind: 'table', sfx: 'wood', speedMult: 0.93, radius: 0.78, height: 2.8,
+      });
+    }
   }
 
   // Blue "The Michigan Daily" Newspaper Boxes & Campus U-Loop Bike Racks with Parked 3D Bikes along State St!
@@ -1419,12 +1449,25 @@ export function buildStateStreetCorridorDetails(worldGroup, animatedList) {
   ];
   for (let s = 0; s < newsAndBikeSpots.length; s++) {
     const [nx, nz] = newsAndBikeSpots[s];
-    // Newspaper dispenser box
+    // Newspaper dispenser box (knockable sidewalk prop)
+    const newsGroup = new THREE.Group();
+    newsGroup.position.set(nx, SIDEWALK_HEIGHT, nz);
     const box = new THREE.Mesh(new THREE.BoxGeometry(0.62, 1.08, 0.55), dailyBlueMat);
-    box.position.set(nx, SIDEWALK_HEIGHT + 0.54, nz);
+    box.position.y = 0.54;
     const windowHood = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.32, 0.57), ARCH_MATS.skylightGlass);
-    windowHood.position.set(nx, SIDEWALK_HEIGHT + 0.84, nz);
-    group.add(box, windowHood);
+    windowHood.position.y = 0.84;
+    newsGroup.add(box, windowHood);
+    group.add(newsGroup);
+    if (props) {
+      props.push({
+        mesh: newsGroup,
+        x: nx, z: nz, baseY: SIDEWALK_HEIGHT,
+        vx: 0, vy: 0, vz: 0,
+        knocked: false, timer: 0,
+        origX: nx, origZ: nz, origRotY: 0,
+        kind: 'mailbox', sfx: 'clang', speedMult: 0.94, radius: 0.42, height: 1.3,
+      });
+    }
 
     // 3 Steel U-Loop Bike Racks + 2 Parked Student Bicycles
     for (let r = 0; r < 3; r++) {

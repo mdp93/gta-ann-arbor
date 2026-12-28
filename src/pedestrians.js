@@ -590,6 +590,38 @@ export class PedestrianManager {
       charOpts = preset;
     }
 
+    // Keep spawned pedestrians cleanly clear of solid tree trunks & heavy poles (without pushing into buildings!)
+    if (this.world?.forEachNearbyCircleCollider) {
+      let nudged = false;
+      this.world.forEachNearbyCircleCollider(x, z, 1.4, (c) => {
+        const minD = c.r + 0.55;
+        const dx = x - c.x;
+        const dz = z - c.z;
+        const dSq = dx * dx + dz * dz;
+        if (dSq < minD * minD) {
+          const d = Math.sqrt(dSq) || 0.001;
+          x = c.x + (dx / d) * (minD + 0.05);
+          z = c.z + (dz / d) * (minD + 0.05);
+          nudged = true;
+        }
+      });
+      if (nudged && this.world?.colliders) {
+        const pr = 0.65;
+        for (const c of this.world.colliders) {
+          const cx = Math.max(c.minX, Math.min(x, c.maxX));
+          const cz = Math.max(c.minZ, Math.min(z, c.maxZ));
+          const dx = x - cx;
+          const dz = z - cz;
+          const dSq = dx * dx + dz * dz;
+          if (dSq < pr * pr) {
+            const d = Math.sqrt(dSq) || 0.001;
+            x = cx + (dx / d) * pr;
+            z = cz + (dz / d) * pr;
+          }
+        }
+      }
+    }
+
     const rig = buildRealisticCharacter(charOpts);
     const y = getSurfaceElevation(x, z);
     rig.group.position.set(x, y, z);
@@ -967,6 +999,35 @@ export class PedestrianManager {
             p.z += Math.cos(p.heading) * 1.2;
             break;
           }
+        }
+
+        // Smooth radial push-out & gentle tangential steering around solid trunks/poles (zero jitter!)
+        if (this.world?.forEachNearbyCircleCollider) {
+          const pedR = 0.48;
+          const pFx = Math.sin(p.heading);
+          const pFz = Math.cos(p.heading);
+          this.world.forEachNearbyCircleCollider(p.x, p.z, 1.8, (c) => {
+            const dx = p.x - c.x;
+            const dz = p.z - c.z;
+            const dSq = dx * dx + dz * dz;
+            const minD = pedR + c.r;
+            const avoidD = minD + 0.75;
+            if (dSq >= avoidD * avoidD) return;
+            const d = Math.sqrt(dSq) || 0.001;
+            const nx = dx / d;
+            const nz = dz / d;
+            if (d < minD) {
+              p.x = c.x + nx * (minD + 0.02);
+              p.z = c.z + nz * (minD + 0.02);
+            }
+            // Gently steer along the tangent when walking toward the trunk
+            const intoDot = pFx * nx + pFz * nz;
+            if (intoDot < -0.15) {
+              const side = pFx * nz - pFz * nx;
+              const steerDir = side >= 0 ? 1 : -1;
+              p.heading += steerDir * Math.min(0.65, stepDt * 3.8);
+            }
+          });
         }
       }
 

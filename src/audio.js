@@ -145,6 +145,8 @@ export class SoundEngine {
     this.midiCursor = 0;
     this.inVehicle = false;
     this.lastScreech = 0;
+    this.lastTrunkThud = 0;
+    this.lastPropKnock = 0;
 
     // Dedicated lookahead timer decoupled from requestAnimationFrame
     this._radioTimerId = null;
@@ -619,6 +621,66 @@ export class SoundEngine {
   playCrash(intensity = 0.6) {
     this.noise(0.22, Math.min(0.45, 0.18 + intensity * 0.3), 480);
     this.tone(85, 0.16, 'sawtooth', 0.2 * intensity);
+  }
+
+  playTrunkThud(intensity = 0.7) {
+    if (!this.ready) return;
+    const now = this.ctx.currentTime;
+    if (now - this.lastTrunkThud < 0.12) return;
+    this.lastTrunkThud = now;
+
+    const clamped = Math.max(0.2, Math.min(1.0, intensity));
+    const vol = Math.min(0.44, 0.16 + clamped * 0.28);
+
+    // Deep resonant wood/structural impact thud with fast pitch drop
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(132 + clamped * 28, now);
+    osc.frequency.exponentialRampToValueAtTime(36, now + 0.16);
+    g.gain.setValueAtTime(vol, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
+    osc.connect(g);
+    g.connect(this.master);
+    osc.start(now);
+    osc.stop(now + 0.21);
+
+    // Mid-low timber/bumper crunch noise
+    this.noise(0.18, vol * 0.85, 360, now);
+    if (clamped > 0.55) {
+      this.tone(185, 0.08, 'sawtooth', vol * 0.35, now);
+    }
+  }
+
+  playPropKnock(material = 'clang', intensity = 0.55) {
+    if (!this.ready) return;
+    const now = this.ctx.currentTime;
+    if (now - this.lastPropKnock < 0.055) return;
+    this.lastPropKnock = now;
+
+    const clamped = Math.max(0.18, Math.min(1.0, intensity));
+    if (material === 'wood') {
+      const vol = Math.min(0.32, 0.11 + clamped * 0.19);
+      this.tone(250, 0.075, 'triangle', vol * 0.9, now);
+      this.tone(415, 0.065, 'square', vol * 0.35, now + 0.015);
+      this.noise(0.11, vol * 0.85, 1180, now);
+    } else if (material === 'plastic') {
+      const vol = Math.min(0.25, 0.08 + clamped * 0.15);
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(290, now);
+      osc.frequency.exponentialRampToValueAtTime(125, now + 0.07);
+      g.gain.setValueAtTime(vol, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+      osc.connect(g);
+      g.connect(this.master);
+      osc.start(now);
+      osc.stop(now + 0.09);
+      this.noise(0.05, vol * 0.5, 1750, now);
+    } else {
+      this.playSignClang(clamped);
+    }
   }
 
   playSignClang(intensity = 0.6) {

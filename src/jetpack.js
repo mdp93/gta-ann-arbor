@@ -896,6 +896,29 @@ export class JetpackManager {
       }
     }
 
+    // Horizontal push-out against solid tree trunks & heavy poles below jetpack altitude
+    if (this.world?.forEachNearbyCircleCollider) {
+      this.world.forEachNearbyCircleCollider(player.x, player.z, pr + 1.1, (c) => {
+        if (player.y >= (c.height ?? 7.5) - 0.35) return;
+        const minD = pr + c.r;
+        const dx = player.x - c.x;
+        const dz = player.z - c.z;
+        const dSq = dx * dx + dz * dz;
+        if (dSq < minD * minD) {
+          const d = Math.sqrt(dSq) || 0.001;
+          const nx = dx / d;
+          const nz = dz / d;
+          player.x = c.x + nx * minD;
+          player.z = c.z + nz * minD;
+          const vn = this.vx * nx + this.vz * nz;
+          if (vn < 0) {
+            this.vx -= vn * nx;
+            this.vz -= vn * nz;
+          }
+        }
+      });
+    }
+
     // Re-evaluate support surface (terrain or building rooftop) & handle Huron River safety
     const supportY = getJetpackSupportElevation(player.x, player.z, player.y, this.world.colliders);
     if (player.y <= supportY) {

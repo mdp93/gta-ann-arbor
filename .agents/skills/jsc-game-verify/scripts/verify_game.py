@@ -919,6 +919,112 @@ assert(player.hasJetpack === true, 'Expected second hidden jetpack at ARB Airpor
 jetpackMgr.dropJetpack(player);
 assert(player.hasJetpack === false && !jetpackMgr.equipped && jetpackMgr.droppedPickup, 'Expected manual drop to detach jetpack and leave pickup');
 print(`CHECK 8E PASSED: 2 Hidden Jetpacks verified (${Math.round(jpDist)}m apart, clear of colliders/roads/river/POIs, instant equip, climb/cruise/glide, ceiling/bounds, outfit swap, vehicle detach & manual drop).`);
+
+// --- CHECK 8F: 2-Tier Prop Collision System (Spatial-Grid Tree/Pole Colliders, Knockable Small Props & Safety Filter) ---
+assert(Array.isArray(world.circleColliders) && world.circleColliders.length >= 250, `Expected >=250 solid circle colliders, got ${world.circleColliders?.length}`);
+assert(world.gridCellSize === 20 && typeof world.forEachNearbyCircleCollider === 'function' && typeof world.forEachNearbyProp === 'function', 'Expected 20m spatial grid query helpers on world');
+
+// Verify trunk-sized radii (never canopy width) and coverage across major parks/districts
+const treeColliders = world.circleColliders.filter((c) => c.kind === 'tree');
+assert(treeColliders.length >= 200, `Expected >=200 tree trunk colliders, got ${treeColliders.length}`);
+for (const tc of treeColliders) {
+  assert(tc.r >= 0.35 && tc.r <= 0.65, `Tree trunk collider radius out of bounds [0.35..0.65]: ${tc.r}`);
+}
+assert(treeColliders.some((c) => c.x > 130 && c.x < 230 && c.z > 250 && c.z < 400), 'Expected Burns Park tree colliders');
+assert(treeColliders.some((c) => c.x > 250 && c.x < 430 && c.z > 625 && c.z < 795), 'Expected Buhr Park tree colliders');
+assert(treeColliders.some((c) => c.x > 260 && c.x < 425 && c.z > -230 && c.z < 220), 'Expected Nichols Arboretum tree colliders');
+assert(treeColliders.some((c) => c.x > -95 && c.x < 148 && c.z > -570 && c.z < -395), 'Expected North Campus Quad tree colliders');
+assert(treeColliders.some((c) => c.x > -288 && c.x < -15 && c.z > 425 && c.z < 600), 'Expected UM Golf Course tree colliders');
+
+// Verify Safety Filter rejects active road lanes and zero registered colliders block roads, ramps, parking bays, or beacons
+assert(world.registerCircleCollider(0, 50, 0.5, 'Invalid Road Center Tree') === null, 'Safety filter must reject solid collider inside State St driving lane');
+for (const c of world.circleColliders) {
+  for (const r of E.ROADS) {
+    const na = E.NODES[r.a], nb = E.NODES[r.b];
+    const dRoad = distPointToSeg(c.x, c.z, na.x, na.z, nb.x, nb.z);
+    assert(dRoad >= E.ROAD_WIDTH * 0.5 + c.r - 0.01, `Circle collider '${c.label}' at (${c.x.toFixed(1)},${c.z.toFixed(1)}) intrudes into road '${r.name}' (${dRoad.toFixed(2)}m)`);
+  }
+  for (const rmp of world.ramps) {
+    assert(Math.hypot(c.x - rmp.x, c.z - rmp.z) >= 6.5, `Circle collider '${c.label}' blocks stunt ramp ${rmp.id}`);
+  }
+  for (const s of testParking.allStalls) {
+    assert(Math.hypot(c.x - s.x, c.z - s.z) >= c.r + 1.5, `Circle collider '${c.label}' overlaps parking stall ${s.id}`);
+  }
+  for (const m of E.MISSION_DEFS) {
+    assert(Math.hypot(c.x - m.startX, c.z - m.startZ) >= 4.0, `Circle collider '${c.label}' blocks mission beacon ${m.id}`);
+  }
+  for (const v of E.VENUES) {
+    assert(Math.hypot(c.x - v.x, c.z - v.z) >= 3.5, `Circle collider '${c.label}' blocks venue ${v.id}`);
+  }
+}
+
+// Verify all Tier-2 knockable prop categories exist (benches, trash cans, mailboxes, small fences, light posts, cones/barrels)
+const propKinds = new Set(world.props.map((p) => p.kind));
+for (const reqKind of ['bench', 'trashcan', 'mailbox', 'fence', 'lamp', 'cone', 'barrel']) {
+  assert(propKinds.has(reqKind), `Expected knockable prop category '${reqKind}' in world.props`);
+}
+
+// Test Tier-1 on-foot collision: walking straight into a Diag tree trunk stops cleanly outside trunk radius
+const testTree = treeColliders.find((c) => Math.hypot(c.x - 42, c.z - 22) < 2) || treeColliders[0];
+player.inVehicle = null;
+player.inAircraft = null;
+player.hasJetpack = false;
+player.x = testTree.x;
+player.z = testTree.z - (testTree.r + 1.6);
+player.y = E.getSurfaceElevation(player.x, player.z);
+const walkIntoTreeIn = { forward: true, backward: false, left: false, right: false, sprint: false, jump: false, attack: false };
+for (let step = 0; step < 30; step++) {
+  player.update(0.04, walkIntoTreeIn, 0, pedMgr, () => {});
+}
+const distAfterWalk = Math.hypot(player.x - testTree.x, player.z - testTree.z);
+assert(distAfterWalk >= testTree.r + 0.62, `Player passed through tree trunk! dist=${distAfterWalk.toFixed(2)}, min=${(testTree.r + 0.65).toFixed(2)}`);
+
+// Test Tier-1 high-speed vehicle collision into tree trunk -> push-out, speed loss & camera shake
+let trunkShakeCount = 0;
+const treeTestCar = vehicleMgr.spawnVehicle('wolverine_gt', testTree.x, testTree.z - 5.2, 0, {});
+treeTestCar.isPlayerControlled = true;
+treeTestCar.speed = 36;
+const trunkPState = {
+  x: treeTestCar.x, z: treeTestCar.z, wantedLevel: 0, inVehicle: true, cash: 500,
+  onCameraShake: () => { trunkShakeCount++; },
+  onRiverSplash: () => {},
+};
+for (let step = 0; step < 12; step++) {
+  trunkPState.x = treeTestCar.x; trunkPState.z = treeTestCar.z;
+  vehicleMgr.update(0.03, walkIntoTreeIn, trunkPState, () => {});
+}
+const carTrunkDist = Math.hypot(treeTestCar.x - testTree.x, treeTestCar.z - testTree.z);
+const carRad = Math.max(treeTestCar.spec.width, treeTestCar.spec.length * 0.72) * 0.5;
+assert(carTrunkDist >= carRad + testTree.r - 0.05, `Vehicle clipped inside tree trunk! dist=${carTrunkDist.toFixed(2)}`);
+assert(treeTestCar.speed < 25 && trunkShakeCount >= 1, `Expected speed loss & camera shake on tree impact, spd=${treeTestCar.speed.toFixed(1)}, shakes=${trunkShakeCount}`);
+treeTestCar.isPlayerControlled = false;
+vehicleMgr.removeVehicle(treeTestCar);
+
+// Test Tier-2 knockable small prop: driving into a bench sends it tumbling with minor drag (no brick-wall)
+const testBench = world.props.find((p) => p.kind === 'bench' && !p.knocked);
+assert(testBench, 'Expected an unknocked bench prop');
+const benchTestCar = vehicleMgr.spawnVehicle('wolverine_gt', testBench.x, testBench.z - 4.0, 0, {});
+benchTestCar.isPlayerControlled = true;
+benchTestCar.speed = 22;
+const benchPState = { x: benchTestCar.x, z: benchTestCar.z, wantedLevel: 0, inVehicle: true, cash: 500, onCameraShake: () => {}, onRiverSplash: () => {} };
+for (let step = 0; step < 12 && !testBench.knocked; step++) {
+  vehicleMgr.update(0.03, walkIntoTreeIn, benchPState, () => {});
+}
+assert(testBench.knocked === true && Math.hypot(testBench.vx, testBench.vz) > 8 && testBench.vy > 4, 'Expected bench to knock loose with tumble velocity');
+assert(benchTestCar.speed > 14, `Expected minor speed drag (no brick-wall) on bench knock, got speed=${benchTestCar.speed.toFixed(1)}`);
+world.update(1.0, 0.1, 0.25, benchTestCar.x, benchTestCar.z, 'medium');
+assert(Math.hypot(testBench.mesh.position.x - testBench.origX, testBench.mesh.position.z - testBench.origZ) > 0.5, 'Expected knocked bench mesh to move during world.update()');
+benchTestCar.isPlayerControlled = false;
+vehicleMgr.removeVehicle(benchTestCar);
+
+// Verify zero ambient pedestrians overlap solid tree/pole colliders
+for (const ped of pedMgr.peds) {
+  world.forEachNearbyCircleCollider(ped.x, ped.z, 1.4, (c) => {
+    const d = Math.hypot(ped.x - c.x, ped.z - c.z);
+    assert(d >= c.r + 0.45, `Ambient ped at (${ped.x.toFixed(1)},${ped.z.toFixed(1)}) inside '${c.label}' (d=${d.toFixed(2)})`);
+  });
+}
+print(`CHECK 8F PASSED: 2-Tier Prop Collisions verified (${world.circleColliders.length} solid circle colliders [${treeColliders.length} trees], ${world.props.length} knockable props across ${propKinds.size} categories, 20m spatial grid, zero road/ramp/bay/beacon overlap).`);
 """
 
 DOM_MOCK = r"""
@@ -1155,11 +1261,15 @@ testAudio.cycleRadioStation();
 if (!testAudio.isRadioSchedulerActive()) throw new Error('Expected radio scheduler resumed leaving RADIO OFF');
 testAudio.update(0.016, false, 0, 1.0);
 if (testAudio.isRadioSchedulerActive()) throw new Error('Expected radio scheduler stopped after exiting vehicle');
-// Verify jetpack thruster loop & equip/drop SFX execute cleanly on WebAudio
+// Verify jetpack thruster loop & equip/drop SFX + 2-tier prop/trunk impact SFX execute cleanly on WebAudio
 testAudio.playJetpackEquip();
 testAudio.update(0.016, false, 0, 1.0, null, {{ active: true, thrust: 0.9, boost: 1.0, airborne: true }});
 testAudio.playJetpackDrop();
 testAudio.update(0.016, false, 0, 1.0, null, null);
+testAudio.playTrunkThud(0.85);
+testAudio.playPropKnock('wood', 0.7);
+testAudio.playPropKnock('clang', 0.65);
+testAudio.playPropKnock('plastic', 0.5);
 
 // Verify contact shadows exist on player, vehicles, and aircraft & fade when airborne
 if (!player.rig?.contactShadow) throw new Error('Missing player contact shadow');

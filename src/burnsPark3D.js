@@ -262,7 +262,7 @@ function addBistroStringLights(parent, points, y, bulbMat) {
   }
 }
 
-function addShadeTree(parent, tx, tz, scale = 1.0, baseY = 0) {
+function addShadeTree(parent, tx, tz, scale = 1.0, baseY = 0, registerCircleCollider = null) {
   const g = new THREE.Group();
   const trunk = new THREE.Mesh(
     new THREE.CylinderGeometry(0.28 * scale, 0.46 * scale, 3.6 * scale, 7),
@@ -287,6 +287,10 @@ function addShadeTree(parent, tx, tz, scale = 1.0, baseY = 0) {
 
   g.position.set(tx, baseY, tz);
   parent.add(g);
+  if (registerCircleCollider) {
+    const trunkR = Math.max(0.36, Math.min(0.62, 0.44 * scale));
+    registerCircleCollider(tx, tz, trunkR, 'Shade Tree', { height: baseY + 6.8 * scale, kind: 'tree' });
+  }
   return g;
 }
 
@@ -1179,6 +1183,12 @@ export function buildSouthUStreetscapeDetails3D(worldGroup, animatedList, props)
         timer: 0,
         origX: lx,
         origZ: lz,
+        origRotY: 0,
+        kind: 'lamp',
+        sfx: 'clang',
+        speedMult: 0.90,
+        radius: 0.38,
+        height: 5.0,
       });
     }
   }
@@ -1296,6 +1306,8 @@ export function buildBurnsParkCenterpiece3D({
   mapBuildings,
   animated,
   makeLabelTexture,
+  props = null,
+  registerCircleCollider = null,
 }) {
   const park = new THREE.Group();
 
@@ -1594,6 +1606,10 @@ export function buildBurnsParkCenterpiece3D({
     swingSet.add(seat);
   }
   park.add(swingSet);
+  if (registerCircleCollider) {
+    registerCircleCollider(206 - 2.4, 370, 0.44, 'Swing Set Support', { height: 3.1, kind: 'pole' });
+    registerCircleCollider(206 + 2.4, 370, 0.44, 'Swing Set Support', { height: 3.1, kind: 'pole' });
+  }
 
   // Wooden Picnic Tables under the SE Shade Trees
   for (const [px, pz] of [[190, 340], [202, 340], [190, 381], [206, 381]]) {
@@ -1607,6 +1623,16 @@ export function buildBurnsParkCenterpiece3D({
     b2.position.z = -0.85;
     pt.add(tbl, b1, b2);
     park.add(pt);
+    if (props) {
+      props.push({
+        mesh: pt,
+        x: px, z: pz, baseY: 0.08,
+        vx: 0, vy: 0, vz: 0,
+        knocked: false, timer: 0,
+        origX: px, origZ: pz, origRotY: 0,
+        kind: 'bench', sfx: 'wood', speedMult: 0.90, radius: 0.95, height: 1.1,
+      });
+    }
   }
 
   // 6. PARK BENCHES, VINTAGE ACORN LAMP POSTS, ENTRANCE MONUMENTS & MATURE SHADE TREES!
@@ -1633,6 +1659,16 @@ export function buildBurnsParkCenterpiece3D({
     }
     b.add(seat, back);
     park.add(b);
+    if (props) {
+      props.push({
+        mesh: b,
+        x: bx, z: bz, baseY: 0.08,
+        vx: 0, vy: 0, vz: 0,
+        knocked: false, timer: 0,
+        origX: bx, origZ: bz, origRotY: rot,
+        kind: 'bench', sfx: 'wood', speedMult: 0.91, radius: 0.82, height: 1.2,
+      });
+    }
   }
 
   // Vintage Park Acorn Lamp Posts
@@ -1656,6 +1692,16 @@ export function buildBurnsParkCenterpiece3D({
     globe.position.y = 3.98;
     p.add(pole, globe);
     park.add(p);
+    if (props) {
+      props.push({
+        mesh: p,
+        x: lx, z: lz, baseY: 0.08,
+        vx: 0, vy: 0, vz: 0,
+        knocked: false, timer: 0,
+        origX: lx, origZ: lz, origRotY: 0,
+        kind: 'lamp', sfx: 'clang', speedMult: 0.90, radius: 0.38, height: 4.3,
+      });
+    }
   }
 
   // Carved Limestone & Forest-Green "BURNS PARK" Entrance Monument Signs (North & West Gates)
@@ -1682,6 +1728,16 @@ export function buildBurnsParkCenterpiece3D({
     faceBack.rotation.y = Math.PI;
     mon.add(plinth, body, face, faceBack);
     park.add(mon);
+    if (registerCircleCollider) {
+      const cosR = Math.cos(rotY);
+      const sinR = Math.sin(rotY);
+      for (const lx of [-1.25, 1.25]) {
+        registerCircleCollider(mx + lx * cosR, mz - lx * sinR, 0.58, 'Burns Park Monument', {
+          height: 2.6,
+          kind: 'monument',
+        });
+      }
+    }
   }
 
   // Mature Burns Park Shade Trees (perimeter & picnic grove — leaving baseball field & all paths wide open!)
@@ -1694,7 +1750,7 @@ export function buildBurnsParkCenterpiece3D({
     [168, 345, 1.18], [172, 378, 1.12],
   ];
   for (const [tx, tz, sc] of parkTrees) {
-    addShadeTree(park, tx, tz, sc, 0.04);
+    addShadeTree(park, tx, tz, sc, 0.04, registerCircleCollider);
   }
 
   if (animated) {
@@ -2496,6 +2552,7 @@ export function buildAnnArborHouse3D({
     }
   }
 
+  let picketFenceLocal = null;
   if (fenceType === 'hedge') {
     for (const sx of [-1, 1]) {
       const hxPos = sx * (w * 0.35);
@@ -2507,9 +2564,11 @@ export function buildAnnArborHouse3D({
       }
     }
   } else if (fenceType === 'picket') {
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(w * 0.62, 0.84, 0.14), PICKET_WHITE_MAT);
-    rail.position.set(-garageSide * (w * 0.22), 0.44, d / 2 + 5.75);
-    g.add(rail);
+    picketFenceLocal = {
+      lx: -garageSide * (w * 0.22),
+      lz: d / 2 + 5.75,
+      w: w * 0.62,
+    };
   } else {
     // Side cedar privacy fence + front corner boxwood hedge
     const fence = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.55, 8.6), FENCE_CEDAR_MAT);
@@ -2526,16 +2585,26 @@ export function buildAnnArborHouse3D({
   }
   delete g._winBatches;
 
-  return { group: g, garageLocal, totalH: eaveY + 4.2 };
+  return { group: g, garageLocal, picketFenceLocal, totalH: eaveY + 4.2 };
 }
 
 // Assemble all 68 Burns Park & Lower Burns Park Residential Houses, Driveways, Garages & Tree-Lined Streets!
-export function buildBurnsParkNeighborhood3D({ worldGroup, colliders, mapBuildings, animated }) {
+export function buildBurnsParkNeighborhood3D({
+  worldGroup,
+  colliders,
+  mapBuildings,
+  animated,
+  props = null,
+  registerCircleCollider = null,
+}) {
   const hood = new THREE.Group();
   const origColliderStyles = ['craftsman', 'tudor', 'colonial', 'foursquare'];
   const archetypes = ['victorian', 'craftsman', 'tudor', 'foursquare', 'colonial'];
   const fences = ['hedge', 'picket', 'cedar'];
   const houseMinimapColors = ['#6b8369', '#5a738c', '#b89241', '#9c523e', '#763843', '#6e7682', '#874234'];
+  const mbPostGeo = new THREE.BoxGeometry(0.11, 1.02, 0.11);
+  const mbBoxGeo = new THREE.BoxGeometry(0.24, 0.24, 0.5);
+  const mbBoxMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.55 });
 
   let idx = 0;
 
@@ -2557,7 +2626,7 @@ export function buildBurnsParkNeighborhood3D({ worldGroup, colliders, mapBuildin
     const garageSide = opts.garageSide !== undefined ? opts.garageSide : (i % 2 === 0 ? 1 : -1);
     const hasGarage = opts.hasGarage !== undefined ? opts.hasGarage : (i % 3 !== 2);
 
-    const { group, garageLocal, totalH } = buildAnnArborHouse3D({
+    const { group, garageLocal, picketFenceLocal, totalH } = buildAnnArborHouse3D({
       style,
       w: colW,
       d: colD,
@@ -2575,14 +2644,62 @@ export function buildBurnsParkNeighborhood3D({ worldGroup, colliders, mapBuildin
     group.rotation.y = rotY;
     hood.add(group);
 
+    const cosR = Math.cos(rotY);
+    const sinR = Math.sin(rotY);
+
+    // Mount knockable front white picket fence directly in world space so cars smash through it!
+    if (picketFenceLocal) {
+      const fwx = hx + picketFenceLocal.lx * cosR + picketFenceLocal.lz * sinR;
+      const fwz = hz - picketFenceLocal.lx * sinR + picketFenceLocal.lz * cosR;
+      const fenceRail = new THREE.Mesh(new THREE.BoxGeometry(picketFenceLocal.w, 0.84, 0.14), PICKET_WHITE_MAT);
+      fenceRail.position.set(fwx, 0.44, fwz);
+      fenceRail.rotation.y = rotY;
+      hood.add(fenceRail);
+      if (props) {
+        props.push({
+          mesh: fenceRail,
+          x: fwx, z: fwz, baseY: 0.44,
+          vx: 0, vy: 0, vz: 0,
+          knocked: false, timer: 0,
+          origX: fwx, origZ: fwz, origRotY: rotY,
+          kind: 'fence', sfx: 'wood', speedMult: 0.93, radius: 0.78, height: 1.0,
+        });
+      }
+    }
+
+    // Curbside residential post mailbox on alternate Burns Park homes (knockable small prop!)
+    if (i % 2 === 1) {
+      const mlx = garageSide * (colW * 0.32);
+      const mlz = colD / 2 + 6.4;
+      const mwx = hx + mlx * cosR + mlz * sinR;
+      const mwz = hz - mlx * sinR + mlz * cosR;
+      const mbGroup = new THREE.Group();
+      const post = new THREE.Mesh(mbPostGeo, PORCH_WOOD_MAT);
+      post.position.y = 0.51;
+      const box = new THREE.Mesh(mbBoxGeo, mbBoxMat);
+      box.position.y = 1.08;
+      mbGroup.add(post, box);
+      mbGroup.position.set(mwx, 0.04, mwz);
+      mbGroup.rotation.y = rotY;
+      hood.add(mbGroup);
+      if (props) {
+        props.push({
+          mesh: mbGroup,
+          x: mwx, z: mwz, baseY: 0.04,
+          vx: 0, vy: 0, vz: 0,
+          knocked: false, timer: 0,
+          origX: mwx, origZ: mwz, origRotY: rotY,
+          kind: 'mailbox', sfx: 'clang', speedMult: 0.95, radius: 0.35, height: 1.3,
+        });
+      }
+    }
+
     // Exact world-space house collider & minimap footprint
     const mColor = houseMinimapColors[(wallIdx + i) % houseMinimapColors.length];
     registerCardinalBox(colliders, mapBuildings, hx, hz, colW, colD + 2.0, totalH, rotY, '', mColor);
 
     // Exact world-space detached garage collider & minimap footprint
     if (garageLocal) {
-      const cosR = Math.cos(rotY);
-      const sinR = Math.sin(rotY);
       const gwx = hx + garageLocal.lx * cosR + garageLocal.lz * sinR;
       const gwz = hz - garageLocal.lx * sinR + garageLocal.lz * cosR;
       registerCardinalBox(
@@ -2601,13 +2718,11 @@ export function buildBurnsParkNeighborhood3D({ worldGroup, colliders, mapBuildin
 
     // Add a mature front-yard / street-side shade tree on alternate lots (cleanly clear of driveways & sidewalks)
     if (i % 2 === 0) {
-      const cosR = Math.cos(rotY);
-      const sinR = Math.sin(rotY);
       const tlx = -garageSide * (colW * 0.44);
       const tlz = colD / 2 + 5.2;
       const twx = hx + tlx * cosR + tlz * sinR;
       const twz = hz - tlx * sinR + tlz * cosR;
-      addShadeTree(hood, twx, twz, 0.95 + (i % 3) * 0.12, 0.04);
+      addShadeTree(hood, twx, twz, 0.95 + (i % 3) * 0.12, 0.04, registerCircleCollider);
     }
   }
 
@@ -2667,7 +2782,7 @@ export function buildBurnsParkNeighborhood3D({ worldGroup, colliders, mapBuildin
     [416, 282], [416, 367], [416, 460], [416, 560],
   ];
   for (const [tx, tz] of extraTrees) {
-    addShadeTree(hood, tx, tz, 1.15, 0.04);
+    addShadeTree(hood, tx, tz, 1.15, 0.04, registerCircleCollider);
   }
 
   // Dynamic twilight/night warm porch lights & parlor windows across all 68 Burns Park homes!
@@ -2697,6 +2812,7 @@ export function buildSouthUAndBurnsParkDistrict3D({
   props,
   animated,
   makeLabelTexture,
+  registerCircleCollider = null,
 }) {
   // --- PART 1: SOUTH UNIVERSITY (SOUTH U) CORRIDOR ---
   // (Integrates cleanly around existing Pizza House at 168, 178, 32x22 & doorway venue 168, 163.5!)
@@ -2951,6 +3067,8 @@ export function buildSouthUAndBurnsParkDistrict3D({
     mapBuildings,
     animated,
     makeLabelTexture,
+    props,
+    registerCircleCollider,
   });
 
   // --- PART 3: BURNS PARK RESIDENTIAL NEIGHBORHOOD (68 Colorful Ann Arbor Archetype Homes!) ---
@@ -2959,5 +3077,7 @@ export function buildSouthUAndBurnsParkDistrict3D({
     colliders,
     mapBuildings,
     animated,
+    props,
+    registerCircleCollider,
   });
 }

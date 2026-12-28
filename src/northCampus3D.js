@@ -533,6 +533,8 @@ export function buildGerstackerGroveQuad3D({
   animated,
   makeSign,
   addTree,
+  props = null,
+  registerCircleCollider = null,
 }) {
   const quadGroup = new THREE.Group();
   worldGroup.add(quadGroup);
@@ -811,6 +813,16 @@ export function buildGerstackerGroveQuad3D({
     arbor.add(pivot);
     quadGroup.add(arbor);
     swingPivots.push({ pivot, phase: sw.phase });
+    if (registerCircleCollider) {
+      const cosR = Math.cos(sw.rotY);
+      const sinR = Math.sin(sw.rotY);
+      for (const px of [-1.55, 1.55]) {
+        registerCircleCollider(sw.x + px * cosR, sw.z - px * sinR, 0.38, 'Pergola Swing Post', {
+          height: 3.1,
+          kind: 'pillar',
+        });
+      }
+    }
   }
 
   // (F) Maya Lin Inspired "Wave Field" Sculpted Sinusoidal Grassy Earthwork Mounds at (106, -494)
@@ -875,6 +887,12 @@ export function buildGerstackerGroveQuad3D({
     rock.scale.set(1.2, 0.65, 1.0);
     rock.position.set(pondX + bx, 0.26, pondZ + bz);
     quadGroup.add(rock);
+    if (registerCircleCollider) {
+      registerCircleCollider(pondX + bx, pondZ + bz, Math.min(0.75, br * 0.72), 'Pond Boulder', {
+        height: 1.2,
+        kind: 'bollard',
+      });
+    }
   }
 
   // Cedar Boardwalk Overlook Deck on West Bank of Grove Pond (x = 87.5, z = -430)
@@ -941,7 +959,10 @@ export function buildGerstackerGroveQuad3D({
     }
   }
 
-  // 10 Slatted Campus Walkway Benches along the radial paths & pond boardwalk
+  // 10 Slatted Campus Walkway Benches along the radial paths & pond boardwalk (shared geometries, knockable props!)
+  const benchSeatGeo = new THREE.BoxGeometry(1.95, 0.07, 0.48);
+  const benchBackGeo = new THREE.BoxGeometry(1.95, 0.42, 0.07);
+  const benchLegGeo = new THREE.BoxGeometry(0.09, 0.46, 0.48);
   const benchSpots = [
     { x: 18,  z: -441, rotY: -0.62 },
     { x: 2,   z: -446, rotY: 0.72 },
@@ -955,23 +976,27 @@ export function buildGerstackerGroveQuad3D({
     { x: 74,  z: -522, rotY: 0 },
   ];
   for (const bs of benchSpots) {
-    const c = Math.cos(bs.rotY);
-    const s = Math.sin(bs.rotY);
-    const backX = bs.x - s * 0.22;
-    const backZ = bs.z - c * 0.22;
-    furnitureWoodBoxes.push(
-      { x: bs.x, y: 0.48, z: bs.z, w: 1.95, h: 0.07, d: 0.48, rotY: bs.rotY },
-      { x: backX, y: 0.78, z: backZ, w: 1.95, h: 0.42, d: 0.07, rotY: bs.rotY }
-    );
-    for (const side of [-0.75, 0.75]) {
-      furnitureIronBoxes.push({
-        x: bs.x + c * side,
-        y: 0.26,
-        z: bs.z - s * side,
-        w: 0.09,
-        h: 0.46,
-        d: 0.48,
-        rotY: bs.rotY,
+    const bg = new THREE.Group();
+    bg.position.set(bs.x, 0.04, bs.z);
+    bg.rotation.y = bs.rotY;
+    const seat = new THREE.Mesh(benchSeatGeo, cedarWoodMat);
+    seat.position.y = 0.44;
+    const back = new THREE.Mesh(benchBackGeo, cedarWoodMat);
+    back.position.set(0, 0.74, -0.22);
+    const legL = new THREE.Mesh(benchLegGeo, ARCH_MATS.darkIron);
+    legL.position.set(-0.75, 0.22, 0);
+    const legR = new THREE.Mesh(benchLegGeo, ARCH_MATS.darkIron);
+    legR.position.set(0.75, 0.22, 0);
+    bg.add(seat, back, legL, legR);
+    quadGroup.add(bg);
+    if (props) {
+      props.push({
+        mesh: bg,
+        x: bs.x, z: bs.z, baseY: 0.04,
+        vx: 0, vy: 0, vz: 0,
+        knocked: false, timer: 0,
+        origX: bs.x, origZ: bs.z, origRotY: bs.rotY,
+        kind: 'bench', sfx: 'wood', speedMult: 0.91, radius: 0.82, height: 1.1,
       });
     }
   }
@@ -1039,18 +1064,33 @@ export function buildGerstackerGroveQuad3D({
     quadGroup.add(rg);
   }
 
-  // 10 Heritage Pedestrian Globe Lampposts along Gerstacker Grove walkways
+  // 10 Heritage Pedestrian Globe Lampposts along Gerstacker Grove walkways (knockable light posts!)
+  const quadLampPostGeo = new THREE.CylinderGeometry(0.08, 0.13, 3.8, 8);
+  const quadLampGlobeGeo = new THREE.SphereGeometry(0.26, 10, 8);
   const lampSpots = [
     [15, -458], [49, -458], [32, -478], [32, -442],
     [-12, -432], [-48, -482], [35, -510], [96, -515],
     [82, -436], [70, -404],
   ];
   for (const [lx, lz] of lampSpots) {
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.13, 3.8, 8), ARCH_MATS.darkIron);
-    post.position.set(lx, 1.94, lz);
-    const globe = new THREE.Mesh(new THREE.SphereGeometry(0.26, 10, 8), lampGlowMat);
-    globe.position.set(lx, 3.98, lz);
-    quadGroup.add(post, globe);
+    const lg = new THREE.Group();
+    lg.position.set(lx, 0.04, lz);
+    const post = new THREE.Mesh(quadLampPostGeo, ARCH_MATS.darkIron);
+    post.position.y = 1.9;
+    const globe = new THREE.Mesh(quadLampGlobeGeo, lampGlowMat);
+    globe.position.y = 3.94;
+    lg.add(post, globe);
+    quadGroup.add(lg);
+    if (props) {
+      props.push({
+        mesh: lg,
+        x: lx, z: lz, baseY: 0.04,
+        vx: 0, vy: 0, vz: 0,
+        knocked: false, timer: 0,
+        origX: lx, origZ: lz, origRotY: 0,
+        kind: 'lamp', sfx: 'clang', speedMult: 0.90, radius: 0.38, height: 4.3,
+      });
+    }
   }
 
   // Manicured Ornamental Shrub Clusters flanking plazas & walkways
@@ -1113,7 +1153,7 @@ export function buildGerstackerGroveQuad3D({
 }
 
 // 9. MITCHELL FIELD (UM Intramural & Varsity Athletic Turf Fields — West Riverfront along Bonisteel Blvd!)
-export function buildMitchellField3D(makeSign) {
+export function buildMitchellField3D(makeSign, { props = null, registerCircleCollider = null, originX = -38, originZ = -350.5 } = {}) {
   const g = new THREE.Group();
 
   const fieldMat = createTiledPbrMaterial('grass', {
@@ -1196,6 +1236,16 @@ export function buildMitchellField3D(makeSign) {
     const fPost = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 1.4, 6), darkMetalMat);
     fPost.position.set(fx, 0.7, -13.5);
     g.add(fPost);
+    if (props) {
+      props.push({
+        mesh: fPost,
+        x: originX + fx, z: originZ - 13.5, baseY: 0.7,
+        vx: 0, vy: 0, vz: 0,
+        knocked: false, timer: 0,
+        origX: fx, origZ: -13.5, origRotY: 0,
+        kind: 'fence', sfx: 'clang', speedMult: 0.95, radius: 0.35, height: 1.5,
+      });
+    }
   }
 
   // 3-tier aluminum spectator bleachers flanking north sideline (facing field)
@@ -1229,6 +1279,12 @@ export function buildMitchellField3D(makeSign) {
       bulb.position.set(0, 0, 0.29);
       head.add(bulb);
       g.add(pole, head);
+      if (registerCircleCollider) {
+        registerCircleCollider(originX + lx, originZ + lz, 0.46, 'Mitchell Floodlight Tower', {
+          height: 15.0,
+          kind: 'pole',
+        });
+      }
     }
   }
 
@@ -1242,7 +1298,7 @@ export function buildMitchellField3D(makeSign) {
 }
 
 // 10. GALLUP PARK (Iconic Ann Arbor Riverfront Park — Border-to-Border Trail, Pavilion, Canoe Dock & Playground!)
-export function buildGallupPark3D(makeSign, addTree) {
+export function buildGallupPark3D(makeSign, addTree, { props = null, registerCircleCollider = null, originX = 168, originZ = -350.5 } = {}) {
   const g = new THREE.Group();
 
   const lawnMat = createTiledPbrMaterial('grass', {
@@ -1293,6 +1349,12 @@ export function buildGallupPark3D(makeSign, addTree) {
       post.position.set(px, 2.0, pz);
       post.castShadow = true;
       pav.add(post);
+      if (registerCircleCollider) {
+        registerCircleCollider(originX - 16 + px, originZ - 3.5 + pz, 0.36, 'Gallup Pavilion Post', {
+          height: 4.5,
+          kind: 'pillar',
+        });
+      }
     }
   }
   const pavRoof = createPitchedRoofMesh(14.2, 8.8, 2.5, roofMat, false);
@@ -1363,6 +1425,16 @@ export function buildGallupPark3D(makeSign, addTree) {
     bench.rotation.y = rotY;
     bench.castShadow = true;
     g.add(bench);
+    if (props) {
+      props.push({
+        mesh: bench,
+        x: originX + bx, z: originZ + bz, baseY: 0.34,
+        vx: 0, vy: 0, vz: 0,
+        knocked: false, timer: 0,
+        origX: bx, origZ: bz, origRotY: rotY,
+        kind: 'bench', sfx: 'wood', speedMult: 0.91, radius: 0.82, height: 1.0,
+      });
+    }
   }
 
   // Park perimeter shade trees (passed world coords relative to center 168, -350.5)
@@ -1669,7 +1741,7 @@ function getHuronChainLinkTexture() {
   return _huronChainLinkTexCache;
 }
 
-export function buildHuronHighSchool3D(makeSign, { addTree = null, animated = null } = {}) {
+export function buildHuronHighSchool3D(makeSign, { addTree = null, animated = null, registerCircleCollider = null } = {}) {
   const g = new THREE.Group();
 
   // Reuse shared PBR brick, glass, concrete, grass & asphalt materials so draw calls stay low
@@ -2045,6 +2117,12 @@ export function buildHuronHighSchool3D(makeSign, { addTree = null, animated = nu
     );
     flagBand.position.set(ps.x + 1.12, ps.h - 0.58, 11.4);
     g.add(pole, finial, flagBody, flagBand);
+    if (registerCircleCollider) {
+      registerCircleCollider(201.0 + ps.x, -432.5 + 11.4, 0.36, 'Huron High Flagpole', {
+        height: ps.h + 1.0,
+        kind: 'pole',
+      });
+    }
   }
 
   // Student Galvanized U-Loop Bike Racks (East & West flanks of Courtyard Plaza)
@@ -2188,6 +2266,12 @@ export function buildHuronHighSchool3D(makeSign, { addTree = null, animated = nu
     bank.position.set(0, 0, 0.24);
     head.add(bank);
     g.add(pole, head);
+    if (registerCircleCollider) {
+      registerCircleCollider(201.0 + lx, -432.5 + lz, 0.45, 'Huron Stadium Floodlight', {
+        height: 14.2,
+        kind: 'pole',
+      });
+    }
   }
 
   // 4. Twin Outdoor Tennis Courts (Northeast Quadrant, Green/Blue Acrylic + Nets + Chain-Link Fence)

@@ -438,7 +438,7 @@ const SIGNALIZED_NODES = new Set([
   'bri_se', 'ell_state', 'ell_air',
 ]);
 
-export function buildRealisticStreetsAndSigns(worldGroup, colliders, props = []) {
+export function buildRealisticStreetsAndSigns(worldGroup, colliders, props = [], registerCircleCollider = null) {
   const halfRoad = ROAD_WIDTH / 2; // 8.0
   const swW = SIDEWALK_WIDTH;      // 5.4
   const swH = SIDEWALK_HEIGHT;     // 0.24
@@ -758,20 +758,24 @@ export function buildRealisticStreetsAndSigns(worldGroup, colliders, props = [])
       g.add(lG);
     }
     worldGroup.add(g);
-    // Register heavy signal mast as a solid collision pole
-    props.push({
-      mesh: g,
-      x: gx,
-      z: gz,
-      baseY: swH,
-      origX: gx,
-      origZ: gz,
-      origRotY: 0,
-      knocked: false,
-      heavy: true,
-      radius: 0.48,
-      kind: 'signal_mast',
-    });
+    // Register heavy signal mast as a solid Tier-1 circle collider (fallback to heavy prop if no registry)
+    if (registerCircleCollider) {
+      registerCircleCollider(gx, gz, 0.48, 'Traffic Signal Mast', { height: 7.0, kind: 'pole' });
+    } else {
+      props.push({
+        mesh: g,
+        x: gx,
+        z: gz,
+        baseY: swH,
+        origX: gx,
+        origZ: gz,
+        origRotY: 0,
+        knocked: false,
+        heavy: true,
+        radius: 0.48,
+        kind: 'signal_mast',
+      });
+    }
   }
 
   // Emit batched crosswalk stripes & ADA tactile pads (turns ~2,200 draw calls into 2!)
@@ -1000,6 +1004,16 @@ export function buildRealisticStreetsAndSigns(worldGroup, colliders, props = [])
       g.add(plate);
     }
     worldGroup.add(g);
+    if (registerCircleCollider) {
+      const cosR = Math.cos(rotY);
+      const sinR = Math.sin(rotY);
+      for (const lx of [-0.95, 0.95]) {
+        registerCircleCollider(x + lx * cosR, z - lx * sinR, 0.48, `UM Monolith (${title})`, {
+          height: 4.0,
+          kind: 'monument',
+        });
+      }
+    }
   }
 
   addCampusMonolithSign(12.2, 34, -Math.PI / 2, 'CENTRAL CAMPUS', 'THE DIAG • ANGELL • KELSEY MUSEUM');
@@ -1034,6 +1048,7 @@ export function buildRealisticStreetsAndSigns(worldGroup, colliders, props = [])
     board.position.y = 3.25;
     g.add(board);
     worldGroup.add(g);
+    registerSignProp(g, x, z, swH, rotY, 0.88);
   }
 
   addDistrictGuideSign(-208, -15, -Math.PI / 2, 'DOWNTOWN MAIN ST', 'FIRST NATIONAL • SHINOLA • ASHLEY ST');
