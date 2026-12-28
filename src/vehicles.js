@@ -2314,9 +2314,9 @@ export class VehicleManager {
     this.spawnVehicle('scooter', 14, 18, Math.PI, { isParked: true, persistent: true });            // Diag North / Kelsey Museum
     this.spawnVehicle('scooter', 15, 88, 0, { isParked: true, persistent: true });                  // Diag South / UMMA
     this.spawnVehicle('scooter', 252, -66, 0, { isParked: true, persistent: true });                // Nichols Arboretum Peony Garden Entrance
-    this.spawnVehicle('blue_bus', -42, -388, Math.PI / 2, { isParked: true, persistent: true });    // Pierpont / North Campus
-    this.spawnVehicle('blue_bus', -50, -557.5, Math.PI / 2, { isParked: true, persistent: true });  // Bursley Hall / Plymouth Rd
-    this.spawnVehicle('wolverine_gt', 292, -373, Math.PI / 2, { isParked: true, persistent: true });// Huron Towers Fuller Ct
+    this.spawnVehicle('blue_bus', -18, -386.8, Math.PI / 2, { isParked: true, persistent: true });   // Pierpont & Duderstadt / Bonisteel Blvd
+    this.spawnVehicle('blue_bus', -158, -577.5, Math.PI / 2, { isParked: true, persistent: true });  // Bursley Hall / Plymouth Rd
+    this.spawnVehicle('wolverine_gt', 292, -373, Math.PI / 2, { isParked: true, persistent: true }); // Huron Towers Fuller Ct
     this.spawnVehicle('deli_van', -148, -196, Math.PI / 2, { isParked: true, persistent: true });   // Zingerman's Deli
     this.spawnVehicle('student_car', -148, -227.2, Math.PI / 2, { isParked: true, persistent: true }); // Ann Arbor Amtrak Station
     this.spawnVehicle('wolverine_gt', -292.8, -18, 0, { isParked: true, persistent: true });        // Ashley St by Fleetwood Diner
@@ -2336,7 +2336,7 @@ export class VehicleManager {
     this.spawnVehicle('student_car', 180, 247.4, Math.PI / 2, { isParked: true, persistent: true }); // Hill St along Burns Park
     this.spawnVehicle('student_car', 298, 332.4, Math.PI / 2, { isParked: true, persistent: true }); // Wells St in Burns Park Neighborhood
     this.spawnVehicle('student_car', 127.4, -172, 0, { isParked: true, persistent: true });         // Michigan Medicine E Medical Ctr Dr
-    this.spawnVehicle('student_car', 178, -487.2, Math.PI / 2, { isParked: true, persistent: true }); // North Campus Hayward St
+    this.spawnVehicle('student_car', 201, -492.2, Math.PI / 2, { isParked: true, persistent: true }); // North Campus Hayward St
     this.spawnVehicle('student_car', -145, 402.6, Math.PI / 2, { isParked: true, persistent: true }); // W Stadium Blvd
     // South Side landmark & lot-parked vehicles (UM Golf Course, Briarwood Mall, ARB Airport & Costco Wholesale)
     this.spawnVehicle('wolverine_gt', -264, 502, 0, { isParked: true, persistent: true });           // UM Golf Course Clubhouse Lot

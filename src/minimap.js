@@ -1049,7 +1049,7 @@ export class MinimapRenderer {
 
     // Priority 3: Clean District Headers (soft gold-blue cartographic headers)
     const districtAnchors = [
-      { name: 'NORTH CAMPUS', wx: 120, wz: -475 },
+      { name: 'NORTH CAMPUS', wx: 32, wz: -472 },
       { name: 'HURON RIVER', wx: 65, wz: RIVER_Z },
       { name: 'KERRYTOWN & DEPOT', wx: -120, wz: -222 },
       { name: 'MICHIGAN MEDICINE', wx: 225, wz: -185 },
@@ -1080,7 +1080,9 @@ export class MinimapRenderer {
 
     // Priority 4: Major Street Corridor Labels (progressive with zoom)
     const streetCorridors = [
-      { name: 'PLYMOUTH RD', wx: 75, wz: -560, minZoom: 1.0 },
+      { name: 'PLYMOUTH RD', wx: 25, wz: -585, minZoom: 1.0 },
+      { name: 'BONISTEEL BLVD', wx: 35, wz: -380, minZoom: 1.45 },
+      { name: 'BEAL AVE', wx: 162, wz: -485, minZoom: 1.6 },
       { name: 'E HURON ST', wx: -95, wz: -120, minZoom: 1.15 },
       { name: 'S MAIN ST', wx: -220, wz: 98, minZoom: 1.0 },
       { name: 'S ASHLEY ST', wx: -295, wz: 98, minZoom: 1.6 },
@@ -1179,16 +1181,53 @@ export class MinimapRenderer {
       RIVER_HALF_WIDTH * 2 * scale
     );
 
-    // The Diag, North Campus Grove, Burns Park, Buhr Park & South Side UM Golf Course highlights
+    // The Diag, Multi-Block North Campus Quad (Gerstacker Grove), Burns Park, Buhr Park & South Side UM Golf Course highlights
     ctx.fillStyle = '#254f2c';
     ctx.fillRect(10 * scale, -18 * scale, 100 * scale, 150 * scale);
+    ctx.fillRect(-95 * scale, -569 * scale, 242 * scale, 173 * scale); // North Campus Quad / Gerstacker Grove
     ctx.fillRect(134 * scale, 254 * scale, 92 * scale, 142 * scale); // Burns Park
     ctx.fillRect(254 * scale, 629 * scale, 97 * scale, 162 * scale); // Buhr Park
     ctx.fillRect(379 * scale, 631 * scale, 50 * scale, 158 * scale); // Buhr Park East Meadow
     ctx.fillRect(-206 * scale, 425 * scale, 192 * scale, 174 * scale);
     ctx.fillRect(-286 * scale, 425 * scale, 52 * scale, 174 * scale);
     if (detailed) {
-      ctx.fillRect(27 * scale, -469 * scale, 116 * scale, 78 * scale);
+      // Gerstacker Grove details on Full Map: Twin Sand Volleyball Courts, Grove Pond, Music Pond, Wave Field & Diagonal Walkways
+      ctx.fillStyle = '#d9bf86';
+      ctx.fillRect(-30.5 * scale, -506.5 * scale, 29 * scale, 17 * scale); // Twin Sand Volleyball Courts
+      ctx.fillStyle = '#0e6494';
+      ctx.beginPath();
+      if (ctx.ellipse) {
+        ctx.ellipse(106 * scale, -430 * scale, 18 * scale, 11 * scale, 0, 0, Math.PI * 2);
+        ctx.ellipse(16 * scale, -352 * scale, 20 * scale, 10 * scale, 0, 0, Math.PI * 2);
+      } else {
+        ctx.arc(106 * scale, -430 * scale, 11 * scale, 0, Math.PI * 2);
+      }
+      ctx.fill();
+      ctx.fillStyle = 'rgba(74, 150, 78, 0.44)';
+      ctx.fillRect(87 * scale, -509 * scale, 38 * scale, 29 * scale); // Maya Lin Wave Field contour
+      ctx.strokeStyle = 'rgba(226, 232, 240, 0.34)';
+      ctx.lineWidth = Math.max(1, 2.0 * scale);
+      ctx.beginPath();
+      for (const [x0, z0, x1, z1] of [
+        [32, -460, 8, -429],
+        [32, -460, -24, -429],
+        [-56, -427, 8, -429],
+        [-24, -429, -24, -395],
+        [32, -460, -16, -478],
+        [-16, -478, -53, -492],
+        [32, -460, 38, -516],
+        [38, -516, 106, -519],
+        [32, -460, 76, -486],
+        [76, -486, 106, -519],
+        [76, -486, 106, -460],
+        [106, -460, 146, -485],
+        [32, -460, 78, -434],
+        [78, -434, 72, -396],
+      ]) {
+        ctx.moveTo(x0 * scale, z0 * scale);
+        ctx.lineTo(x1 * scale, z1 * scale);
+      }
+      ctx.stroke();
 
       // Buhr Park outdoor pool, tennis/basketball courts, walking paths & sled hill contour on Full Map
       ctx.fillStyle = '#0ea5e9';

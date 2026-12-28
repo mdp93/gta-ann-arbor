@@ -7,7 +7,7 @@ export const WEAPON_SPAWNS = [
   // Yost Hockey Stick (Melee)
   { weaponId: 'stick',    x: 14.8,   z: 66.0,   location: 'Angell Hall Steps' },
   { weaponId: 'stick',    x: -55.0,  z: 214.0,  location: 'Yost Ice Arena Plaza' },
-  { weaponId: 'stick',    x: -66.0,  z: -540.0, location: 'Bursley Hall Courtyard' },
+  { weaponId: 'stick',    x: -158.0, z: -522.0, location: 'Bursley Hall Courtyard' },
 
   // 9mm Pistol
   { weaponId: 'pistol',   x: -74.5,  z: -88.0,  location: 'Downtown Graffiti Alley' },
@@ -28,7 +28,7 @@ export const WEAPON_SPAWNS = [
   // Assault Carbine (M4)
   { weaponId: 'rifle',    x: 292.0,  z: -339.5, location: 'Huron Towers Riverfront Pool' },
   { weaponId: 'rifle',    x: 56.0,   z: 182.0,  location: 'Michigan Law Quad Cloister' },
-  { weaponId: 'rifle',    x: 189.5,  z: -504.0, location: 'Ford Robotics Test Pad' },
+  { weaponId: 'rifle',    x: 277.0,  z: -421.0, location: 'Ford Robotics Test Pad' },
 
   // Rocket Launcher
   { weaponId: 'launcher', x: -135.0, z: 276.0,  location: 'Big House North Tunnel' },
@@ -55,8 +55,8 @@ export const HIDDEN_PACKAGE_SPOTS = [
   { id: 16, x: 342.0,  z: -72.0,  hint: 'Deep Nichols Arboretum Trail' },
   { id: 17, x: 365.0,  z: -259.0, hint: 'East Huron River Bank Edge' },
   { id: 18, x: -42.0,  z: 357.0,  hint: 'Rear of Crisler Center' },
-  { id: 19, x: 322.0,  z: -522.0, hint: 'Behind NCRC Research Complex' },
-  { id: 20, x: -25.0,  z: -522.0, hint: 'Stamps / Bursley Rear Woods Edge' },
+  { id: 19, x: 320.0,  z: -536.0, hint: 'Behind NCRC Research Complex' },
+  { id: 20, x: -84.5,  z: -520.0, hint: 'Stamps Studio North Courtyard Edge' },
 ];
 
 // Build a detailed floating 3D miniature weapon mesh inside a glowing color-coded GTA pickup halo!

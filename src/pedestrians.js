@@ -235,7 +235,7 @@ export class PedestrianManager {
       ped.heading = pt.heading;
     }
 
-    // 2. 10 Central Campus Diag Walkers & Skateboarders + 4 North Campus Grove Students
+    // 2. 10 Central Campus Diag Walkers & Skateboarders + 14 North Campus Quad (Gerstacker Grove) Walkers!
     for (let i = 0; i < 10; i++) {
       const ang = (i / 10) * Math.PI * 2;
       const dist = 10 + (i % 3) * 8.0;
@@ -247,13 +247,41 @@ export class PedestrianManager {
       ped.plazaCenter = { x: 62.5, z: 58, r: 26.5 };
     }
 
-    for (let i = 0; i < 4; i++) {
-      const ang = (i / 4) * Math.PI * 2 + 0.4;
-      const px = 62 + Math.cos(ang) * 14;
-      const pz = -410 + Math.sin(ang) * 9;
-      const ped = this.spawnPed(px, pz, { role: 'civilian', archetypeKind: i === 0 ? 'professor' : 'um_student' });
+    // (2A) Lurie Carillon Plaza Walkers & Skaters around Lurie Bell Tower (32, -460)
+    for (let i = 0; i < 6; i++) {
+      const ang = (i / 6) * Math.PI * 2 + 0.35;
+      const dist = 11 + (i % 2) * 4.5;
+      const px = 32 + Math.cos(ang) * dist;
+      const pz = -460 + Math.sin(ang) * dist;
+      const kind = i === 0 ? 'professor' : i === 3 ? 'skater' : i === 5 ? 'jogger' : 'um_student';
+      const ped = this.spawnPed(px, pz, { role: 'civilian', archetypeKind: kind });
       ped.isPlazaWalker = true;
-      ped.plazaCenter = { x: 62, z: -410, r: 16 };
+      ped.plazaCenter = { x: 32, z: -460, r: 20 };
+    }
+
+    // (2B) Diagonal & Curved Walkway Strollers commuting across Gerstacker Grove between Quad buildings!
+    const quadRoutes = [
+      [{ x: 38, z: -516 }, { x: 32, z: -475 }, { x: 8, z: -429 }, { x: -24, z: -429 }],
+      [{ x: -53, z: -492 }, { x: -16, z: -478 }, { x: 18, z: -464 }, { x: 78, z: -434 }],
+      [{ x: 106, z: -519 }, { x: 76, z: -486 }, { x: 46, z: -464 }, { x: 8, z: -429 }],
+      [{ x: -56, z: -427 }, { x: -24, z: -429 }, { x: 18, z: -454 }, { x: 38, z: -516 }],
+      [{ x: 146, z: -485 }, { x: 106, z: -460 }, { x: 76, z: -486 }, { x: 38, z: -516 }],
+      [{ x: 72, z: -396 }, { x: 78, z: -434 }, { x: 46, z: -456 }, { x: -16, z: -478 }],
+      [{ x: -94, z: -456 }, { x: -53, z: -460 }, { x: -53, z: -492 }, { x: -16, z: -478 }],
+      [{ x: 38, z: -516 }, { x: 106, z: -519 }, { x: 76, z: -486 }, { x: 106, z: -460 }],
+    ];
+    for (let i = 0; i < quadRoutes.length; i++) {
+      const wps = quadRoutes[i];
+      const startIdx = i % wps.length;
+      const nextIdx = (startIdx + 1) % wps.length;
+      const sx = (wps[startIdx].x + wps[nextIdx].x) * 0.5;
+      const sz = (wps[startIdx].z + wps[nextIdx].z) * 0.5;
+      const kind = i % 4 === 1 ? 'professor' : i % 5 === 3 ? 'jogger' : 'um_student';
+      const ped = this.spawnPed(sx, sz, { role: 'civilian', archetypeKind: kind });
+      ped.quadWaypoints = wps;
+      ped.quadWpIdx = nextIdx;
+      ped.quadWpDir = 1;
+      ped.heading = Math.atan2(wps[nextIdx].x - sx, wps[nextIdx].z - sz);
     }
 
     // 3. Social Campus Hangout Groups, Bus-Stop Riders, Zingerman's Deli Queue & Michigan Marching Band!
@@ -276,10 +304,36 @@ export class PedestrianManager {
     spawnSocialPed(11.4, 47.6, -Math.PI / 2, 'um_student');
     spawnSocialPed(11.3, 49.4, -Math.PI / 2, 'varsity');
 
-    spawnSocialPed(155.5, -390.8, 0, 'um_student');
-    spawnSocialPed(157.8, -390.8, 0, 'um_student');
-    spawnSocialPed(122.0, -412.0, Math.PI * 0.4, 'um_student');
-    spawnSocialPed(124.0, -411.2, -Math.PI * 0.6, 'professor');
+    // North Campus Quad (Gerstacker Grove) Blue Bus Stops, Sand Volleyball Match, Swings, Picnic Tables & Plazas!
+    spawnSocialPed(140.6, -390.8, 0, 'um_student');
+    spawnSocialPed(143.0, -390.8, 0, 'um_student');
+    spawnSocialPed(-59.2, -390.8, 0, 'um_student');
+    spawnSocialPed(-56.8, -390.8, 0, 'varsity');
+    spawnSocialPed(150.8, -466.6, Math.PI / 2, 'um_student');
+    spawnSocialPed(150.8, -469.2, Math.PI / 2, 'professor');
+
+    // 2v2 Student Sand Volleyball Game on Gerstacker Grove West Court + Spectators by Pergola Swings
+    spawnSocialPed(-25.4, -501.5, 0, 'varsity');
+    spawnSocialPed(-21.2, -501.2, 0, 'um_student');
+    spawnSocialPed(-25.0, -494.6, Math.PI, 'um_student');
+    spawnSocialPed(-21.4, -494.8, Math.PI, 'jogger');
+    spawnSocialPed(-17.2, -483.2, Math.PI, 'um_student');
+    spawnSocialPed(-14.8, -483.2, -Math.PI * 0.75, 'um_student');
+
+    // Students & Faculty Gathering at Lurie Plaza, Beyster Twin-Heart Plaza, Duderstadt Colonnade, Pierpont Patio & Pond Deck
+    spawnSocialPed(44.2, -463.5, -Math.PI * 0.65, 'um_student');
+    spawnSocialPed(46.0, -462.2, Math.PI * 0.35, 'professor');
+    spawnSocialPed(46.5, -518.2, Math.PI * 0.3, 'um_student');
+    spawnSocialPed(48.4, -517.5, -Math.PI * 0.7, 'um_student');
+    spawnSocialPed(101.5, -520.2, 0, 'um_student');
+    spawnSocialPed(103.6, -519.8, -Math.PI / 2, 'professor');
+    spawnSocialPed(6.5, -427.6, Math.PI * 0.25, 'um_student');
+    spawnSocialPed(8.6, -427.2, -Math.PI * 0.75, 'um_student');
+    spawnSocialPed(-31.2, -434.5, Math.PI / 2, 'um_student');
+    spawnSocialPed(-29.0, -434.5, -Math.PI / 2, 'varsity');
+    spawnSocialPed(-51.5, -489.5, Math.PI / 2, 'um_student');
+    spawnSocialPed(87.2, -429.2, Math.PI / 2, 'um_student');
+    spawnSocialPed(87.2, -431.2, Math.PI * 0.35, 'professor');
 
     // (C) Famous Zingerman's Delicatessen Sidewalk Queue in Kerrytown!
     spawnSocialPed(-175.0, -190.5, Math.PI / 2, 'townie');
@@ -333,10 +387,10 @@ export class PedestrianManager {
     spawnSocialPed(341.0, 118.0, Math.PI * 0.4, 'jogger');
     spawnSocialPed(289.0, -363.5, 0, 'um_student');
     spawnSocialPed(291.5, -363.5, -Math.PI / 2, 'professor');
-    spawnSocialPed(191.5, -504.0, 0, 'um_student');
-    spawnSocialPed(194.0, -504.0, -Math.PI / 2, 'professor');
-    spawnSocialPed(-65.0, -551.8, Math.PI, 'um_student');
-    spawnSocialPed(-67.2, -551.8, Math.PI, 'um_student');
+    spawnSocialPed(284.5, -421.5, 0, 'um_student');
+    spawnSocialPed(286.8, -421.5, -Math.PI / 2, 'professor');
+    spawnSocialPed(-156.8, -571.8, Math.PI, 'um_student');
+    spawnSocialPed(-159.2, -571.8, Math.PI, 'um_student');
 
     // (I) Ann Arbor Amtrak Station Travelers, Main St First National & Ashley St Fleetwood / Beer Garden Crowd!
     spawnSocialPed(-149.5, -236.8, 0, 'townie');
@@ -417,7 +471,7 @@ export class PedestrianManager {
     const bellyMat = new THREE.MeshStandardMaterial({ color: 0xe6b88a, roughness: 0.85 });
     const squirrelCenters = [
       ...Array(8).fill({ cx: 60, cz: 58, span: 34 }),
-      ...Array(4).fill({ cx: 65, cz: -415, span: 22 }),
+      ...Array(6).fill({ cx: 36, cz: -466, span: 42 }),
       ...Array(4).fill({ cx: 282, cz: -72, span: 26 }),
       ...Array(4).fill({ cx: 180, cz: 325, span: 40 }),
     ];
@@ -857,6 +911,23 @@ export class PedestrianManager {
           if (pool.length) {
             p.swTo = pool[Math.floor(Math.random() * pool.length)].to;
           }
+        } else {
+          p.heading = Math.atan2(dx, dz);
+        }
+      } else if (p.quadWaypoints && p.quadWaypoints.length >= 2) {
+        const tgt = p.quadWaypoints[p.quadWpIdx || 0];
+        const dx = tgt.x - p.x;
+        const dz = tgt.z - p.z;
+        if (Math.hypot(dx, dz) < 2.2) {
+          let next = (p.quadWpIdx || 0) + (p.quadWpDir || 1);
+          if (next >= p.quadWaypoints.length) {
+            p.quadWpDir = -1;
+            next = p.quadWaypoints.length - 2;
+          } else if (next < 0) {
+            p.quadWpDir = 1;
+            next = 1;
+          }
+          p.quadWpIdx = next;
         } else {
           p.heading = Math.atan2(dx, dz);
         }

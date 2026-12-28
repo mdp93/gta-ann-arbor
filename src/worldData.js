@@ -40,21 +40,24 @@ export const SIDEWALK_HEIGHT = 0.24;   // Raised concrete curb height
 
 // Planar intersection nodes
 export const NODES = {
-  // North Campus - Plymouth / Baxter Rd (Z = -565)
-  ply_div:   { id: 'ply_div',   x: -110, z: -565 },
-  ply_beal:  { id: 'ply_beal',  x: 65,   z: -565 },
-  ply_glen:  { id: 'ply_glen',  x: 240,  z: -565 },
-  ply_hur:   { id: 'ply_hur',   x: 345,  z: -565 },
+  // North Campus - Plymouth Rd (Z = -585)
+  ply_duf:   { id: 'ply_duf',   x: -205, z: -585 },
+  ply_div:   { id: 'ply_div',   x: -110, z: -585 },
+  ply_beal:  { id: 'ply_beal',  x: 162,  z: -585 },
+  ply_glen:  { id: 'ply_glen',  x: 240,  z: -585 },
+  ply_hur:   { id: 'ply_hur',   x: 345,  z: -585 },
 
-  // North Campus - Hayward St (Z = -480)
-  hay_div:   { id: 'hay_div',   x: -110, z: -480 },
-  hay_beal:  { id: 'hay_beal',  x: 65,   z: -480 },
-  hay_glen:  { id: 'hay_glen',  x: 240,  z: -480 },
-  hay_hur:   { id: 'hay_hur',   x: 345,  z: -480 },
+  // North Campus - Duffield Loop (West, Z = -485) & Hayward St / Hubbard Rd (East, Z = -485)
+  // No bisecting car road between Murfin (-110) and Beal (162) — forms the combined North Campus Quad!
+  hay_duf:   { id: 'hay_duf',   x: -205, z: -485 },
+  hay_div:   { id: 'hay_div',   x: -110, z: -485 },
+  hay_beal:  { id: 'hay_beal',  x: 162,  z: -485 },
+  hay_glen:  { id: 'hay_glen',  x: 240,  z: -485 },
+  hay_hur:   { id: 'hay_hur',   x: 345,  z: -485 },
 
   // North Campus - Bonisteel Blvd & Fuller Ct (Z = -380)
   bon_div:   { id: 'bon_div',   x: -110, z: -380 },
-  bon_beal:  { id: 'bon_beal',  x: 65,   z: -380 },
+  bon_beal:  { id: 'bon_beal',  x: 162,  z: -380 },
   bon_glen:  { id: 'bon_glen',  x: 240,  z: -380 },
   bon_hur:   { id: 'bon_hur',   x: 345,  z: -380 },
 
@@ -168,13 +171,14 @@ export const NODES = {
 // - 'bike_ave'  : Double yellow / center turn pocket + Ann Arbor emerald-green protected bike lanes + bike stencils
 // - '2lane'     : Double yellow centerline + white shoulder fog lines + 25 MPH / turn arrow stencils
 export const ROADS = [
-  // East-West: Plymouth / Baxter Rd (Expanded North Campus!)
-  { a: 'ply_div',   b: 'ply_beal',  name: 'Plymouth Rd',          laneStyle: '4lane',    speedLimit: 35, hasBusBox: true },
+  // East-West: Plymouth Rd (North Campus Perimeter)
+  { a: 'ply_duf',   b: 'ply_div',   name: 'Plymouth Rd',          laneStyle: '4lane',    speedLimit: 35, hasBusBox: true },
+  { a: 'ply_div',   b: 'ply_beal',  name: 'Plymouth Rd',          laneStyle: '4lane',    speedLimit: 35 },
   { a: 'ply_beal',  b: 'ply_glen',  name: 'Plymouth Rd',          laneStyle: '4lane',    speedLimit: 35 },
   { a: 'ply_glen',  b: 'ply_hur',   name: 'Plymouth Rd',          laneStyle: '4lane',    speedLimit: 35 },
 
-  // East-West: Hayward St & Hubbard Rd
-  { a: 'hay_div',   b: 'hay_beal',  name: 'Hayward St',           laneStyle: '2lane',    speedLimit: 25 },
+  // East-West: Bursley / Duffield Dr (West) & Hayward St / Hubbard Rd (East — stops at Beal Ave so Quad stays car-free!)
+  { a: 'hay_duf',   b: 'hay_div',   name: 'Duffield St',          laneStyle: '2lane',    speedLimit: 25 },
   { a: 'hay_beal',  b: 'hay_glen',  name: 'Hayward St',           laneStyle: '2lane',    speedLimit: 25 },
   { a: 'hay_glen',  b: 'hay_hur',   name: 'Hubbard Rd',           laneStyle: '2lane',    speedLimit: 25 },
 
@@ -291,18 +295,19 @@ export const ROADS = [
   { a: 'sou_main',  b: 'hoo_main',  name: 'S Main St',            laneStyle: '4lane',    speedLimit: 30 },
   { a: 'hoo_main',  b: 'sta_main',  name: 'S Main St',            laneStyle: '4lane',    speedLimit: 35 },
 
-  // North-South: Division / Murfin (Protected Bikeway in Downtown & North Campus!)
-  { a: 'ply_div',   b: 'hay_div',   name: 'Murfin Ave',           laneStyle: '2lane',    speedLimit: 25 },
-  { a: 'hay_div',   b: 'bon_div',   name: 'Murfin Ave',           laneStyle: '2lane',    speedLimit: 25 },
+  // North-South: Duffield St (Bursley Residence Loop) & Division / Murfin (Protected Bikeway in Downtown & North Campus!)
+  { a: 'ply_duf',   b: 'hay_duf',   name: 'Duffield St',          laneStyle: '2lane',    speedLimit: 25 },
+  { a: 'ply_div',   b: 'hay_div',   name: 'Murfin Ave',           laneStyle: 'bike_ave', speedLimit: 25 },
+  { a: 'hay_div',   b: 'bon_div',   name: 'Murfin Ave',           laneStyle: 'bike_ave', speedLimit: 25 },
   { a: 'dep_div',   b: 'hur_div',   name: 'N Division St',        laneStyle: 'bike_ave', speedLimit: 25 },
   { a: 'hur_div',   b: 'lib_div',   name: 'S Division St',        laneStyle: 'bike_ave', speedLimit: 25 },
   { a: 'lib_div',   b: 'wil_div',   name: 'S Division St',        laneStyle: 'bike_ave', speedLimit: 25 },
   { a: 'wil_div',   b: 'sou_div',   name: 'S Division St',        laneStyle: 'bike_ave', speedLimit: 25 },
   { a: 'sou_div',   b: 'hoo_div',   name: 'S Division St',        laneStyle: 'bike_ave', speedLimit: 25 },
 
-  // North-South: Beal Ave (North Campus)
-  { a: 'ply_beal',  b: 'hay_beal',  name: 'Beal Ave',             laneStyle: 'bike_ave', speedLimit: 25 },
-  { a: 'hay_beal',  b: 'bon_beal',  name: 'Beal Ave',             laneStyle: '2lane',    speedLimit: 25 },
+  // North-South: Beal Ave (East Perimeter of North Campus Quad)
+  { a: 'ply_beal',  b: 'hay_beal',  name: 'Beal Ave',             laneStyle: 'bike_ave', speedLimit: 25, hasBusBox: true },
+  { a: 'hay_beal',  b: 'bon_beal',  name: 'Beal Ave',             laneStyle: 'bike_ave', speedLimit: 25, hasBusBox: true },
 
   // North-South: State St (UM Signature Bike & Transit Corridor!)
   { a: 'dep_state', b: 'hur_state', name: 'N State St',           laneStyle: 'bike_ave', speedLimit: 25 },
@@ -420,7 +425,8 @@ export const DIAG_CENTER = { x: 60, z: 58 };
 
 export const DISTRICTS = [
   { name: 'HURON TOWERS & FULLER COURT',       minX: 250,  maxX: 435, minZ: -440, maxZ: -335 },
-  { name: 'NORTH CAMPUS — LURIE, EECS & ROBO', minX: -180, maxX: 435, minZ: -625, maxZ: -335 },
+  { name: 'NORTH CAMPUS — GERSTACKER GROVE',   minX: -115, maxX: 168, minZ: -595, maxZ: -375 },
+  { name: 'NORTH CAMPUS — LURIE, EECS & ROBO', minX: -265, maxX: 435, minZ: -625, maxZ: -335 },
   { name: 'HURON RIVER VALLEY',                minX: -320, maxX: 435, minZ: -335, maxZ: -265 },
   { name: "KERRYTOWN & ZINGERMAN'S",           minX: -280, maxX: 10,  minZ: -265, maxZ: -135 },
   { name: 'INGALLS MALL — NORTH QUAD & RACKHAM',minX: 5,   maxX: 108, minZ: -125, maxZ: -45 },

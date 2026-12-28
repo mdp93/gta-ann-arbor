@@ -217,38 +217,39 @@ export const PARKING_LOT_DEFS = [
   },
   {
     id: 'north_campus_eecs',
-    name: 'North Campus EECS / Hayward Lot',
+    name: 'North Campus Hayward / Beal Lot',
     lotType: 'campus',
-    centerX: 176,
-    centerZ: -459,
-    radius: 48,
+    centerX: 201,
+    centerZ: -432,
+    radius: 46,
     rows: [
-      // Paved commuter lot between Hayward St (-480) and EECS (-445)
-      { axis: 'x', z: -463.0, x0: 142, x1: 210, spacing: 4.4, heading: 0 },
+      // Paved commuter lot between Hayward St (-485) and Bonisteel Blvd (-380), east of Beal Ave (162)
+      { axis: 'x', z: -444.0, x0: 183.4, x1: 218.6, spacing: 4.4, heading: 0 },
+      { axis: 'x', z: -420.0, x0: 183.4, x1: 218.6, spacing: 4.4, heading: Math.PI },
     ],
   },
   {
     id: 'north_campus_bursley',
-    name: 'North Campus Bursley / Pierpont Lot',
+    name: 'Bursley Hall Residence Lot',
     lotType: 'campus',
-    centerX: -54,
-    centerZ: -461,
+    centerX: -158,
+    centerZ: -509.5,
     radius: 36,
     rows: [
-      // Paved lot between Hayward St (-480) and Pierpont Commons (-442)
-      { axis: 'x', z: -462.5, x0: -78, x1: -30, spacing: 4.4, heading: 0 },
+      // Paved dorm lot between Duffield St (-485) and Bursley Hall (-542)
+      { axis: 'x', z: -509.5, x0: -180.0, x1: -136.0, spacing: 4.4, heading: 0 },
     ],
   },
   {
     id: 'north_campus_ncrc',
-    name: 'NCRC / G.G. Brown Lot',
+    name: 'Ford Robotics & NCRC Lot',
     lotType: 'office',
     centerX: 292,
-    centerZ: -461,
+    centerZ: -461.0,
     radius: 36,
     rows: [
-      // Paved research park lot between Hayward St (-480) and G.G. Brown (-444)
-      { axis: 'x', z: -462.5, x0: 268, x1: 316, spacing: 4.4, heading: 0 },
+      // Paved research park lot between Hubbard Rd (-485) and Ford Robotics (-436)
+      { axis: 'x', z: -461.0, x0: 268.0, x1: 316.0, spacing: 4.4, heading: 0 },
     ],
   },
   {
@@ -898,11 +899,11 @@ export function buildAdditionalParkingLotPads3D(worldGroup) {
     // Crisler North Tailgate Lot & Crisler South Event Lot
     { x: -42, z: 274,   w: 54, d: 32 },
     { x: -42, z: 378,   w: 54, d: 32 },
-    // North Campus Commuter Lots (EECS/Hayward, Bursley/Pierpont, NCRC/G.G. Brown, Huron Towers)
-    { x: 176, z: -463,  w: 78, d: 15 },
-    { x: -54, z: -462.5, w: 56, d: 14 },
-    { x: 292, z: -462.5, w: 56, d: 14 },
-    { x: 292, z: -366.5, w: 56, d: 11 },
+    // North Campus Commuter & Dorm Lots (Hayward/Beal, Bursley Hall, Ford Robotics/NCRC, Huron Towers)
+    { x: 201,  z: -432.0, w: 44, d: 40 },
+    { x: -158, z: -509.5, w: 52, d: 14 },
+    { x: 292,  z: -461.0, w: 56, d: 14 },
+    { x: 292,  z: -366.5, w: 56, d: 11 },
   ];
 
   for (const pad of pads) {

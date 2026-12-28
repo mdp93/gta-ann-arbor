@@ -80,6 +80,8 @@ import {
   buildFordRobotics3D,
   buildGgBrownMechE3D,
   buildNcrcComplex3D,
+  buildPierpontCommons3D,
+  buildGerstackerGroveQuad3D,
 } from './northCampus3D.js';
 import {
   buildAmtrakStation3D,
@@ -451,9 +453,10 @@ export function buildAnnArborWorld(scene) {
     worldGroup.add(g);
   }
   addBusShelter(11.8, 48, -Math.PI / 2);
-  addBusShelter(158, -392, 0);
-  addBusShelter(-44, -392, 0);
-  addBusShelter(-66, -553, Math.PI);
+  addBusShelter(142, -392, 0);
+  addBusShelter(-58, -392, 0);
+  addBusShelter(149.8, -468, Math.PI / 2);
+  addBusShelter(-158, -573, Math.PI);
   addBusShelter(132, -162, -Math.PI / 2);
   addBusShelter(-132, 626, Math.PI);
 
@@ -1450,92 +1453,7 @@ export function buildAnnArborWorld(scene) {
     });
   }
 
-  // 8. NORTH CAMPUS — TRUE 3D LURIE TOWER, BEYSTER / EECS (3D EGGCRATE SUNSHADES) & DUDERSTADT CENTER!
-  const grove = new THREE.Mesh(
-    new THREE.PlaneGeometry(116, 78),
-    new THREE.MeshStandardMaterial({ color: 0x3f7545, roughness: 0.9 })
-  );
-  grove.rotation.x = -Math.PI / 2;
-  grove.position.set(85, 0.04, -430);
-  worldGroup.add(grove);
-
-  placeLandmark3D(buildLurieTower3D(makeLabelTexture, animated), {
-    x: 95, z: -430, w: 10.5, d: 12.0, h: 56,
-    label: 'Lurie Bell Tower', minimapColor: '#facc15',
-  });
-
-  placeLandmark3D(buildBeysterEecs3D(makeLabelTexture), {
-    x: 162, z: -432, w: 44, d: 26, h: 24,
-    label: 'BBB / EECS Building', minimapColor: '#ea580c',
-  });
-
-  placeLandmark3D(buildDuderstadt3D(makeLabelTexture), {
-    x: 12, z: -430, w: 38, d: 26, h: 21,
-    label: 'Duderstadt Center', minimapColor: '#c2410c',
-  });
-
-  add3DBuilding({
-    x: -54, z: -430, w: 34, d: 24, h: 15,
-    wallMat: modernOrangeBrickMat,
-    label: 'Pierpont Commons',
-    signText: 'PIERPONT COMMONS',
-    signFace: 'south',
-    hasStorefront: true,
-    awningColor: 0x00274c,
-    minimapColor: '#9a3412',
-  });
-
-  add3DBuilding({
-    x: 150, z: -516, w: 46, d: 22, h: 18.5,
-    wallMat: ARCH_MATS.precastWhite,
-    glassMat: ARCH_MATS.blueCurtainGlass,
-    label: 'FXB Aerospace',
-    signText: 'FXB AEROSPACE ENGINEERING',
-    signFace: 'south',
-    minimapColor: '#0369a1',
-  });
-
-  // EXPANDED NORTH CAMPUS & ICONIC HURON TOWERS RIVERFRONT HIGH-RISES!
-  placeLandmark3D(buildHuronTowers3D(makeLabelTexture), {
-    x: 292, z: -351, w: 50, d: 16, h: 46,
-    label: 'Huron Towers', minimapColor: '#e2e8f0',
-  });
-
-  placeLandmark3D(buildEarlVMooreMusic3D(makeLabelTexture), {
-    x: -46, z: -352, w: 34, d: 15, h: 16,
-    label: 'Moore School of Music', minimapColor: '#7c2d12',
-  });
-  buildNorthCampusMusicPond3D(worldGroup);
-
-  placeLandmark3D(buildStampsAndTaubman3D(makeLabelTexture), {
-    x: 4, z: -522, w: 42, d: 22, h: 17,
-    label: 'Stamps Art & Taubman Arch', minimapColor: '#64748b',
-  });
-
-  placeLandmark3D(buildBursleyHall3D(makeLabelTexture), {
-    x: -66, z: -522, w: 40, d: 24, h: 19,
-    label: 'Bursley Hall', minimapColor: '#b45309',
-  });
-
-  placeLandmark3D(buildFordRobotics3D(makeLabelTexture), {
-    x: 200, z: -520, w: 32, d: 22, h: 21,
-    label: 'Ford Robotics Bldg', minimapColor: '#0284c7',
-  });
-
-  placeLandmark3D(buildGgBrownMechE3D(makeLabelTexture), {
-    x: 292, z: -432, w: 42, d: 24, h: 20,
-    label: 'G.G. Brown MechE', minimapColor: '#c2410c',
-  });
-
-  placeLandmark3D(buildNcrcComplex3D(makeLabelTexture), {
-    x: 292, z: -522, w: 42, d: 22, h: 18,
-    label: 'NCRC Research Complex', minimapColor: '#0369a1',
-  });
-
-  // Paved commuter & event parking lot pads + batched white stall striping for ARB Airport, Crisler & North Campus
-  buildAdditionalParkingLotPads3D(worldGroup);
-
-  // 9. DECIDUOUS TREES (MICHIGAN OAKS & AUTUMN MAPLES — BATCHED VIA INSTANCEDMESH FOR 5 DRAW CALLS TOTAL!)
+  // Shared batched deciduous tree collector (declared before North Campus so Gerstacker Grove trees batch cleanly!)
   const trunkMat = new THREE.MeshStandardMaterial({ color: 0x4f3623, roughness: 0.94 });
   const canopyMats = [
     new THREE.MeshStandardMaterial({ color: 0x2b6830, roughness: 0.84 }),
@@ -1550,6 +1468,106 @@ export function buildAnnArborWorld(scene) {
     treeInstances.push({ tx, tz, scale, baseY, matIdx });
     trees.push({ x: tx, z: tz, r: 2.1 * scale, h: baseY + 7.2 * scale });
   }
+
+  // 8. NORTH CAMPUS — MULTI-BLOCK GERSTACKER GROVE QUAD, LURIE BELL TOWER, BEYSTER / EECS & SURROUNDING LANDMARKS!
+  buildGerstackerGroveQuad3D({
+    worldGroup,
+    colliders,
+    animated,
+    makeSign: makeLabelTexture,
+    addTree,
+  });
+
+  // Focal Centerpiece of Gerstacker Grove
+  placeLandmark3D(buildLurieTower3D(makeLabelTexture, animated), {
+    x: 32, z: -460, w: 10.5, d: 12.0, h: 56,
+    label: 'Lurie Bell Tower', minimapColor: '#facc15', plazaPad: 0,
+  });
+
+  // South / Southwest Edge Facing the Quad: Duderstadt Center ("The Dude") & Pierpont Commons
+  const duderstadtWrap = new THREE.Group();
+  const duderstadtInner = buildDuderstadt3D(makeLabelTexture);
+  duderstadtInner.rotation.y = Math.PI;
+  duderstadtWrap.add(duderstadtInner);
+  placeLandmark3D(duderstadtWrap, {
+    x: 6, z: -412, w: 38, d: 26, h: 21,
+    label: 'Duderstadt Center', minimapColor: '#c2410c', plazaPad: 2.6,
+  });
+
+  placeLandmark3D(buildPierpontCommons3D(makeLabelTexture), {
+    x: -56, z: -412, w: 34, d: 22, h: 15.5,
+    label: 'Pierpont Commons', minimapColor: '#9a3412', plazaPad: 2.6, brickPlaza: true,
+  });
+
+  // West / Northwest Edge Facing the Quad: Stamps School of Art & Design + Taubman College of Architecture
+  const stampsWrap = new THREE.Group();
+  const stampsInner = buildStampsAndTaubman3D(makeLabelTexture);
+  stampsInner.rotation.y = Math.PI / 2;
+  stampsWrap.add(stampsInner);
+  placeLandmark3D(stampsWrap, {
+    x: -68, z: -492, w: 22, d: 42, h: 17,
+    label: 'Stamps Art & Taubman Arch', minimapColor: '#64748b', plazaPad: 2.6,
+  });
+
+  // North / Northeast Edge Facing the Quad: Beyster (BBB / EECS procedural 3D mesh) & G.G. Brown MechE
+  placeLandmark3D(buildBeysterEecs3D(makeLabelTexture), {
+    x: 34, z: -538, w: 44, d: 26, h: 24,
+    label: 'BBB / EECS Building', minimapColor: '#ea580c', plazaPad: 2.8,
+  });
+  colliders.push({
+    minX: 12.5, maxX: 30.5, minZ: -561.0, maxZ: -551.0, height: 24, label: 'BBB / EECS North Wing',
+  });
+  colliders.push({
+    minX: 39.7, maxX: 51.3, minZ: -525.0, maxZ: -520.2, height: 22, label: 'BBB / EECS Glass Atrium',
+  });
+
+  placeLandmark3D(buildGgBrownMechE3D(makeLabelTexture), {
+    x: 110, z: -536, w: 42, d: 24, h: 20,
+    label: 'G.G. Brown MechE', minimapColor: '#c2410c', plazaPad: 2.6,
+  });
+
+  // East / Northeast Engineering & Research Perimeter: FXB Aerospace, Ford Robotics & NCRC
+  add3DBuilding({
+    x: 201, z: -536, w: 36, d: 22, h: 18.5,
+    wallMat: ARCH_MATS.precastWhite,
+    glassMat: ARCH_MATS.blueCurtainGlass,
+    label: 'FXB Aerospace',
+    signText: 'FXB AEROSPACE ENGINEERING',
+    signFace: 'south',
+    minimapColor: '#0369a1',
+  });
+
+  placeLandmark3D(buildFordRobotics3D(makeLabelTexture), {
+    x: 292, z: -436, w: 32, d: 22, h: 21,
+    label: 'Ford Robotics Bldg', minimapColor: '#0284c7',
+  });
+
+  placeLandmark3D(buildNcrcComplex3D(makeLabelTexture), {
+    x: 292, z: -536, w: 42, d: 22, h: 18,
+    label: 'NCRC Research Complex', minimapColor: '#0369a1',
+  });
+
+  // Coherently Outside Core Quad: Bursley Hall (NW Duffield Loop), Earl V. Moore Music & Pond (SW Hillside), Huron Towers (SE Fuller Ct)
+  placeLandmark3D(buildBursleyHall3D(makeLabelTexture), {
+    x: -158, z: -542, w: 40, d: 24, h: 19,
+    label: 'Bursley Hall', minimapColor: '#b45309',
+  });
+
+  placeLandmark3D(buildEarlVMooreMusic3D(makeLabelTexture), {
+    x: -46, z: -352, w: 34, d: 15, h: 16,
+    label: 'Moore School of Music', minimapColor: '#7c2d12', plazaPad: 2.4,
+  });
+  buildNorthCampusMusicPond3D(worldGroup);
+
+  placeLandmark3D(buildHuronTowers3D(makeLabelTexture), {
+    x: 292, z: -351, w: 50, d: 16, h: 46,
+    label: 'Huron Towers', minimapColor: '#e2e8f0',
+  });
+
+  // Paved commuter & event parking lot pads + batched white stall striping for ARB Airport, Crisler & North Campus
+  buildAdditionalParkingLotPads3D(worldGroup);
+
+  // 9. DECIDUOUS TREES (MICHIGAN OAKS & AUTUMN MAPLES — BATCHED VIA INSTANCEDMESH FOR 5 DRAW CALLS TOTAL!)
 
   const diagTrees = [
     [42, 22], [80, 22], [42, 92], [80, 92], [40, 58], [82, 58],
@@ -1671,7 +1689,7 @@ export function buildAnnArborWorld(scene) {
 
   addStuntRamp('stunt_1',  60,   68,   0, -1, "Diag Bronze Block 'M' Launch");
   addStuntRamp('stunt_2',  -135, 348,  0, -1, 'Big House 50-Yard Goalpost Launch');
-  addStuntRamp('stunt_3',  85,   -396, 0, -1, 'Lurie Bell Tower Spire Launch');
+  addStuntRamp('stunt_3',  48,   -398, 0, -1, 'Lurie Bell Tower Spire Launch');
   addStuntRamp('stunt_4',  -72,  -242, 0,  1, 'Kerrytown Depot Riverside Jump');
   addStuntRamp('stunt_5',  18,   -256, 0, -1, 'Huron River Jump to North Campus', 29.5);
   addStuntRamp('stunt_6',  -57,  36,   0, -1, 'Maynard & Nickels Courtyard Launch');

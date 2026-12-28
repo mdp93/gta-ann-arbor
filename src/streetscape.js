@@ -1007,7 +1007,8 @@ export function buildRealisticStreetsAndSigns(worldGroup, colliders, props = [])
   addCampusMonolithSign(12.2, 126, -Math.PI / 2, 'UMMA ART MUSEUM', 'ALUMNI MEMORIAL HALL • SOUTH U');
   addCampusMonolithSign(13.5, 158, 0, 'LAW QUADRANGLE', 'HUTCHINS • COOK LEGAL RESEARCH');
   addCampusMonolithSign(-120, 253, Math.PI, 'MICHIGAN STADIUM', 'THE BIG HOUSE • NORTH TUNNEL →');
-  addCampusMonolithSign(78, -393, 0, 'NORTH CAMPUS', 'LURIE TOWER • BEYSTER EECS');
+  addCampusMonolithSign(72, -392, 0, 'NORTH CAMPUS QUAD', 'GERSTACKER GROVE • LURIE TOWER • EECS');
+  addCampusMonolithSign(149.4, -498, Math.PI / 2, 'GERSTACKER GROVE', 'BEYSTER EECS • G.G. BROWN • WAVE FIELD');
   addCampusMonolithSign(12.2, -108, -Math.PI / 2, 'NORTH QUAD & RACKHAM', 'INGALLS MALL • GRADUATE LIBRARY');
   addCampusMonolithSign(134, -133, Math.PI, 'MICHIGAN MEDICINE', 'MOTT CHILDREN • CVC • ROGEL CANCER');
   addCampusMonolithSign(253, -72, -Math.PI / 2, 'NICHOLS ARBORETUM', 'PEONY GARDEN • HURON RIVER TRAILS');

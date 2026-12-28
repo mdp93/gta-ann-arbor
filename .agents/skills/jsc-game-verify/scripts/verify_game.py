@@ -598,11 +598,25 @@ for (const c of world.colliders) {
   assert(!overlapsRunway, `Collider '${c.label}' obstructs ARB Runway 06/24!`);
 }
 assert(E.getOffroadSurfaceAt(-162, 472) === 'sand' && E.getOffroadSurfaceAt(-105, 495) === 'golf_turf', 'UM Golf Course off-road surface lookup mismatch');
-for (const [destName, tx, tz] of [['Briarwood Mall', -150, 710], ['ARB Airport', -27, 1054], ['Costco Wholesale', 286, 1012], ['Burns Park', 180, 325], ['Baldwin & Granger', 365, 510]]) {
+for (const [destName, tx, tz] of [['Briarwood Mall', -150, 710], ['ARB Airport', -27, 1054], ['Costco Wholesale', 286, 1012], ['Burns Park', 180, 325], ['Baldwin & Granger', 365, 510], ['North Campus Quad / Beyster', 34, -538], ['Duderstadt & Pierpont', -24, -412], ['Bursley Hall', -158, -542], ['Ford Robotics', 292, -436]]) {
   const gps = E.computeGpsPath(10, 52, tx, tz);
   assert(gps.length >= 5, `Expected multi-node GPS route from Diag to ${destName}, got ${gps.length} pts`);
 }
-print('CHECK 8B PASSED: South Side bounds, clear I-94 corridor, obstacle-free 700m ARB Runway, Golf surfaces & GPS routing verified.');
+// Verify combined North Campus Quad / Gerstacker Grove has ZERO bisecting car roads and zero ambient peds inside colliders
+for (const r of E.ROADS) {
+  const na = E.NODES[r.a], nb = E.NODES[r.b];
+  const rMinX = Math.min(na.x, nb.x), rMaxX = Math.max(na.x, nb.x);
+  const rMinZ = Math.min(na.z, nb.z), rMaxZ = Math.max(na.z, nb.z);
+  const bisectsQuad = (rMaxX > -95 && rMinX < 147 && rMaxZ > -569 && rMinZ < -396);
+  assert(!bisectsQuad, `Road '${r.name}' (${r.a}->${r.b}) bisects the car-free North Campus Quad!`);
+}
+for (const p of pedMgr.peds) {
+  for (const c of world.colliders) {
+    assert(!(p.x > c.minX + 0.2 && p.x < c.maxX - 0.2 && p.z > c.minZ + 0.2 && p.z < c.maxZ - 0.2),
+      `Ambient pedestrian at (${p.x.toFixed(1)}, ${p.z.toFixed(1)}) spawned inside collider '${c.label}'`);
+  }
+}
+print('CHECK 8B PASSED: South Side bounds, car-free North Campus Quad, clear I-94 corridor, obstacle-free 700m ARB Runway, Golf surfaces & GPS routing verified.');
 
 // --- CHECK 8C: ARB Flyable Propeller Plane (Spawn Clearance, Takeoff, Campus Flight, Banking, Ceiling/Airspace, Landing & Exit) ---
 const aircraftMgr = new E.AircraftManager(scene, world, vehicleMgr, audio, { onToast: showToast, onBanner: showBanner });

@@ -18,7 +18,7 @@ export const MISSION_DEFS = [
     category: 'campus',
     order: 1,
     requires: [],
-    startX: -52,
+    startX: -76,
     startZ: -392,
     reward: 3200,
   },
@@ -51,8 +51,8 @@ export const MISSION_DEFS = [
     category: 'campus',
     order: 4,
     requires: ['eecs_extraction'],
-    startX: 65,
-    startZ: -565,
+    startX: -110,
+    startZ: -585,
     reward: 3500,
   },
 
@@ -501,14 +501,14 @@ export class MissionManager {
       this.active.objective = 'Chase down and WRECK all 3 Scarlet Rival GTs (0 / 3)!';
       this.active.progress = 0;
     } else if (def.id === 'blue_bus_run') {
-      // Ensure a fresh UM Blue Bus is right near Pierpont if needed
-      const bus = this.vehicleMgr.spawnVehicle('blue_bus', -35, -384, Math.PI / 2, {
+      // Ensure a fresh UM Blue Bus is right near Pierpont Commons on Bonisteel Blvd
+      const bus = this.vehicleMgr.spawnVehicle('blue_bus', -55, -385, Math.PI / 2, {
         isParked: true,
         isMissionVehicle: true,
       });
       this.active.spawnedVehicles.push(bus);
       this.active.stops = [
-        { x: 158, z: -386, label: 'EECS / Beyster Stop' },
+        { x: 142, z: -386, label: 'North Campus Quad / Beal Stop' },
         { x: 114, z: -120, label: 'Michigan Medicine / Huron Stop' },
         { x: 6,   z: 58,   label: 'Central Campus Diag Stop' },
       ];
@@ -517,23 +517,23 @@ export class MissionManager {
       this.active.objective = 'Get behind the wheel of ANY UM Blue Bus!';
       this.active.targetPos = { x: bus.x, z: bus.z };
     } else if (def.id === 'eecs_extraction') {
-      const bx = 132;
-      const bz = -425;
+      const bx = 38;
+      const bz = -514;
       this.briefcaseMesh.position.set(bx, 0.9, bz);
       this.briefcaseMesh.visible = true;
       this.active.briefcasePos = { x: bx, z: bz };
 
-      for (const [ox, oz] of [[-5, -4], [5, -4], [-4, 5], [5, 5]]) {
+      for (const [ox, oz] of [[-5, -3], [5, -3], [-4, 4], [5, 4]]) {
         const g = this.pedMgr.spawnPed(bx + ox, bz + oz, { role: 'rival', missionTag: def.id });
         this.active.spawnedPeds.push(g);
       }
-      // Park a fast getaway Wolverine GT near Bonisteel!
-      const gt = this.vehicleMgr.spawnVehicle('wolverine_gt', 105, -386, -Math.PI / 2, {
+      // Park a fast getaway Wolverine GT on Beal Ave at the East Quad Gate!
+      const gt = this.vehicleMgr.spawnVehicle('wolverine_gt', 155, -496, 0, {
         isParked: true,
         isMissionVehicle: true,
       });
       this.active.spawnedVehicles.push(gt);
-      this.active.objective = 'Cross the Huron River to North Campus EECS & grab the Autograder Server!';
+      this.active.objective = 'Cross the Huron River to North Campus Quad EECS & grab the Autograder Server!';
       this.active.targetPos = { x: bx, z: bz };
     } else if (def.id === 'big_house_finale') {
       // Park the armored VIP Limo right on the 50-yard line of Michigan Stadium!
@@ -555,7 +555,7 @@ export class MissionManager {
       this.active.objective = 'Storm The Big House 50-yard line via Hoover Tunnel & hijack the VIP Limo!';
       this.active.targetPos = { x: BIG_HOUSE.x, z: BIG_HOUSE.z };
     } else if (def.id === 'north_campus_delivery') {
-      const van = this.vehicleMgr.spawnVehicle('deli_van', 52, -565, Math.PI / 2, {
+      const van = this.vehicleMgr.spawnVehicle('deli_van', -94, -585, Math.PI / 2, {
         isParked: true,
         isMissionVehicle: true,
         maxHp: 260,
@@ -563,9 +563,9 @@ export class MissionManager {
       this.active.van = van;
       this.active.spawnedVehicles.push(van);
       this.active.stops = [
-        { x: 240, z: -565, label: 'Plymouth & Nixon' },
-        { x: 345, z: -480, label: 'Hubbard & Huron Pkwy' },
-        { x: 65,  z: -380, label: 'Bonisteel & Beal' },
+        { x: 162, z: -585, label: 'Plymouth & Beal (EECS Gate)' },
+        { x: 345, z: -485, label: 'Hubbard & Huron Pkwy (Robotics)' },
+        { x: 162, z: -380, label: 'Bonisteel & Beal (Quad South)' },
       ];
       this.active.stopIdx = 0;
       this.active.timer = 115;
@@ -828,7 +828,7 @@ export class MissionManager {
         { x: BIG_HOUSE.x, y: 62, z: BIG_HOUSE.z, label: 'The Big House' },
         { x: -200,        y: 82, z: 20,          label: 'Main Street High-Rises' },
         { x: 42,          y: 86, z: 72,          label: 'Law Quad & Burton Tower' },
-        { x: 95,          y: 82, z: -430,        label: 'Lurie Bell Tower' },
+        { x: 32,          y: 82, z: -460,        label: 'Lurie Bell Tower & Quad' },
       ];
       this.active.aerialRings = [];
       for (let i = 0; i < ringSpecs.length; i++) {

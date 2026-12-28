@@ -4,7 +4,9 @@ import {
   ARCH_MATS,
   createPitchedRoofMesh,
   build3DArchitecturalWing,
+  createBatchedBoxInstances,
 } from './architecture3D.js';
+import { createTiledPbrMaterial } from './pbrTextures.js';
 
 const SALMON_NORTH_BRICK = getMasonryMaterial('#a85d48', '#7a3f2e', { style: 'brick', repeatX: 3, repeatY: 3 });
 const SAARINEN_DARK_BRICK = getMasonryMaterial('#683227', '#3f1b14', { style: 'brick', repeatX: 3, repeatY: 3 });
@@ -392,4 +394,720 @@ export function buildNcrcComplex3D(makeSign) {
   });
 
   return g;
+}
+
+// 7. PIERPONT COMMONS (North Campus Student Union — Dual Quad & Bonisteel Brick/Glass Atrium Entrances!)
+export function buildPierpontCommons3D(makeSign) {
+  const g = new THREE.Group();
+
+  const mainHall = build3DArchitecturalWing({
+    w: 32, d: 17.5, h: 13.8,
+    wallMat: SALMON_NORTH_BRICK,
+    trimMat: ARCH_MATS.limestoneLight,
+    glassMat: ARCH_MATS.warmWindowGlass,
+    baysX: 7, baysZ: 4, stories: 3,
+    groundHeight: 4.4,
+    hasStorefront: true,
+    awningColor: 0x00274c,
+    awningFaces: ['north', 'south'],
+    roofType: 'flat_cornice',
+  });
+  g.add(mainHall);
+
+  // Dual North (Quad-facing) & South (Bonisteel-facing) Glass Atrium Entry Pavilions
+  for (const dir of [-1, 1]) {
+    const atrium = build3DArchitecturalWing({
+      w: 13.5, d: 3.6, h: 11.4,
+      wallMat: ARCH_MATS.limestoneLight,
+      trimMat: ARCH_MATS.steelMullion,
+      glassMat: ARCH_MATS.blueCurtainGlass,
+      baysX: 4, baysZ: 1, stories: 2,
+      pierWidth: 0.3,
+      groundHeight: 4.2,
+      hasStorefront: true,
+      roofType: 'flat_cornice',
+    });
+    atrium.position.set(dir < 0 ? 3.5 : -2.5, 0, dir * 9.4);
+    g.add(atrium);
+
+    const canopy = new THREE.Mesh(new THREE.BoxGeometry(14.6, 0.34, 2.2), ARCH_MATS.charcoalMetal);
+    canopy.position.set(dir < 0 ? 3.5 : -2.5, 4.15, dir * 11.6);
+    canopy.castShadow = true;
+    g.add(canopy);
+  }
+
+  // Rooftop Clerestory Skylight Monitor
+  const monitor = createPitchedRoofMesh(16.5, 7.2, 2.4, ARCH_MATS.slateRoof, false);
+  monitor.position.set(0, 13.9, 0);
+  g.add(monitor);
+
+  // North sign facing directly onto Gerstacker Grove / North Campus Quad (-Z)
+  addSignRig(g, makeSign, 'PIERPONT COMMONS', {
+    x: 3.5, y: 12.1, z: -11.35, rotY: Math.PI, w: 15.5, h: 1.95, bg: '#00274c', fg: '#ffcb05',
+    subText: 'NORTH CAMPUS STUDENT UNION • FIRESIDE CAFE',
+  });
+
+  // South sign facing Bonisteel Blvd Blue Bus Hub (+Z)
+  addSignRig(g, makeSign, 'PIERPONT COMMONS • BLUE BUS HUB', {
+    x: -2.5, y: 12.1, z: 11.35, rotY: 0, w: 17.5, h: 1.95, bg: '#00274c', fg: '#ffcb05',
+  });
+
+  return g;
+}
+
+// Crisp procedural woven volleyball net texture (checkered cord mesh + top/bottom canvas tape)
+let _volleyballNetMat = null;
+function getVolleyballNetMaterial() {
+  if (_volleyballNetMat) return _volleyballNetMat;
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, 256, 64);
+
+  // Top & bottom crisp white canvas tape bands
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillRect(0, 0, 256, 7);
+  ctx.fillRect(0, 58, 256, 6);
+  ctx.fillStyle = '#00274c';
+  ctx.fillRect(0, 6, 256, 2);
+
+  // Dark woven square cord mesh
+  ctx.fillStyle = '#1e293b';
+  for (let x = 0; x < 256; x += 6) {
+    ctx.fillRect(x, 7, 2, 51);
+  }
+  for (let y = 10; y < 58; y += 6) {
+    ctx.fillRect(0, y, 256, 2);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  _volleyballNetMat = new THREE.MeshBasicMaterial({
+    map: tex,
+    transparent: true,
+    alphaTest: 0.2,
+    side: THREE.DoubleSide,
+  });
+  return _volleyballNetMat;
+}
+
+// Rippled golden sand material for Gerstacker Grove Volleyball Courts
+let _sandCourtMat = null;
+function getVolleyballSandMaterial() {
+  if (_sandCourtMat) return _sandCourtMat;
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#e7cd96';
+  ctx.fillRect(0, 0, 256, 256);
+  for (let y = 0; y < 256; y += 4) {
+    ctx.fillStyle = y % 8 === 0 ? 'rgba(255, 248, 225, 0.24)' : 'rgba(180, 140, 78, 0.16)';
+    ctx.fillRect(0, y, 256, 2);
+  }
+  for (let i = 0; i < 1200; i++) {
+    const sx = (i * 73) % 256;
+    const sy = (i * 139) % 256;
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.16)' : 'rgba(146, 108, 52, 0.18)';
+    ctx.fillRect(sx, sy, 2, 2);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(4, 3);
+  _sandCourtMat = new THREE.MeshStandardMaterial({
+    map: tex,
+    roughness: 0.94,
+    metalness: 0.0,
+  });
+  return _sandCourtMat;
+}
+
+// 8. CENTERPIECE — NORTH CAMPUS QUAD / GERSTACKER GROVE (Multi-Block Car-Free Green Lawn, Lurie Plaza,
+//    Diagonal & Curved Walkways, Twin Sand Volleyball Courts, Pergola Swings, Wave Field & Reflection Pond!)
+export function buildGerstackerGroveQuad3D({
+  worldGroup,
+  colliders,
+  animated,
+  makeSign,
+  addTree,
+}) {
+  const quadGroup = new THREE.Group();
+  worldGroup.add(quadGroup);
+
+  // (A) Expansive Multi-Block Manicured Mowed PBR Lawn (combining 4 blocks with zero bisecting roads!)
+  //     Spans X = -94..+146 (240m), Z = -568..-397 (171m), top at y = 0.04 (>=0.04m above y=0.00 ground!)
+  const quadLawnMat = createTiledPbrMaterial('grass', {
+    width: 240,
+    depth: 171,
+    tileMeters: 16,
+    tintHex: 0x3b763d,
+    variant: 'mowed',
+    roughness: 0.95,
+    metalness: 0.0,
+    normalScale: 0.5,
+  });
+  const quadLawn = new THREE.Mesh(new THREE.PlaneGeometry(240, 171), quadLawnMat);
+  quadLawn.rotation.x = -Math.PI / 2;
+  quadLawn.position.set(26, 0.04, -482.5);
+  quadLawn.receiveShadow = true;
+  quadGroup.add(quadLawn);
+
+  const walkConcreteMat = createTiledPbrMaterial('concrete', {
+    width: 12,
+    depth: 12,
+    tileMeters: 6,
+    tintHex: 0xdcdad2,
+    roughness: 0.86,
+    metalness: 0.03,
+    normalScale: 0.52,
+  });
+  const brickPaverMat = getMasonryMaterial('#8a3f30', '#582218', { style: 'brick', repeatX: 4, repeatY: 4 });
+  const cedarWoodMat = new THREE.MeshStandardMaterial({ color: 0x855331, roughness: 0.76 });
+  const darkTimberMat = new THREE.MeshStandardMaterial({ color: 0x5c3820, roughness: 0.8 });
+  const umBlueSteelMat = new THREE.MeshStandardMaterial({ color: 0x003876, roughness: 0.38, metalness: 0.62 });
+  const shrubMat = new THREE.MeshStandardMaterial({ color: 0x225429, roughness: 0.88 });
+  const lampGlowMat = new THREE.MeshStandardMaterial({
+    color: 0xfff5cc,
+    emissive: 0xffcf70,
+    emissiveIntensity: 0.42,
+    roughness: 0.22,
+  });
+
+  // (B) Lurie Bell Tower Focal Carillon Plaza at (32, -460) (stepped cleanly below Lurie's y=0.14..0.19 plinth!)
+  const lurieX = 32;
+  const lurieZ = -460;
+  const carillonDisc = new THREE.Mesh(new THREE.CylinderGeometry(16.8, 17.1, 0.04, 36), walkConcreteMat);
+  carillonDisc.position.set(lurieX, 0.08, lurieZ); // top y = 0.10
+  carillonDisc.receiveShadow = true;
+  quadGroup.add(carillonDisc);
+
+  const compassBand = new THREE.Mesh(new THREE.RingGeometry(10.2, 12.2, 36), brickPaverMat);
+  compassBand.rotation.x = -Math.PI / 2;
+  compassBand.position.set(lurieX, 0.112, lurieZ);
+  quadGroup.add(compassBand);
+
+  // Curved Sculpted Limestone Amphitheater Seating Walls flanking Lurie Plaza (leaving all radial paths open!)
+  for (const baseAng of [-Math.PI * 0.78, -Math.PI * 0.22, Math.PI * 0.24]) {
+    for (let s = -2; s <= 2; s++) {
+      const ang = baseAng + s * 0.11;
+      const sx = lurieX + Math.cos(ang) * 15.1;
+      const sz = lurieZ + Math.sin(ang) * 15.1;
+      const benchBlock = new THREE.Group();
+      benchBlock.position.set(sx, 0.10, sz);
+      benchBlock.rotation.y = -ang + Math.PI / 2;
+      const stone = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.46, 0.68), ARCH_MATS.limestoneLight);
+      stone.position.y = 0.23;
+      const woodSeat = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.07, 0.74), cedarWoodMat);
+      woodSeat.position.y = 0.495;
+      benchBlock.add(stone, woodSeat);
+      quadGroup.add(benchBlock);
+    }
+  }
+
+  // (C) Non-Overlapping Diagonal & Curved Paved Pedestrian Walkways Linking Every Quad Building!
+  //     Hubs sit at top y = 0.104; straight walkway ribbons sit at top y = 0.084 and trim inside hub radii
+  //     so ZERO walkway triangles share coplanar space!
+  const hubs = {
+    lurie:      { x: lurieX, z: lurieZ, r: 16.6, skipDisc: true },
+    dude_n:     { x: 8,      z: -429,   r: 3.4 },
+    breeze:     { x: -24,    z: -429,   r: 3.5 },
+    bon_sw:     { x: -24,    z: -395,   r: 2.8 },
+    pierpont_n: { x: -56,    z: -427,   r: 3.4 },
+    stamps_s:   { x: -53,    z: -460,   r: 3.2 },
+    stamps_e:   { x: -53,    z: -492,   r: 3.6 },
+    murfin_w:   { x: -94,    z: -456,   r: 2.8 },
+    volley_s:   { x: -16,    z: -478,   r: 3.5 },
+    beyster_s:  { x: 38,     z: -516,   r: 3.8 },
+    ggb_sw:     { x: 106,    z: -519,   r: 3.6 },
+    wave_w:     { x: 76,     z: -486,   r: 3.3 },
+    grove_e:    { x: 106,    z: -460,   r: 3.3 },
+    beal_e:     { x: 146,    z: -485,   r: 3.2 },
+    pond_w:     { x: 78,     z: -434,   r: 3.4 },
+    bon_se:     { x: 72,     z: -396,   r: 3.2 },
+  };
+
+  for (const h of Object.values(hubs)) {
+    if (h.skipDisc) continue;
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(h.r, h.r + 0.15, 0.044, 20), walkConcreteMat);
+    disc.position.set(h.x, 0.082, h.z); // top y = 0.104
+    disc.receiveShadow = true;
+    const innerBrick = new THREE.Mesh(new THREE.CylinderGeometry(h.r * 0.52, h.r * 0.52, 0.048, 16), brickPaverMat);
+    innerBrick.position.set(h.x, 0.084, h.z); // top y = 0.108
+    quadGroup.add(disc, innerBrick);
+  }
+
+  const walkLinks = [
+    ['lurie', 'dude_n', 4.6],
+    ['lurie', 'breeze', 4.2],
+    ['dude_n', 'breeze', 4.4],
+    ['breeze', 'pierpont_n', 4.4],
+    ['breeze', 'bon_sw', 4.2],
+    ['pierpont_n', 'stamps_s', 4.0],
+    ['stamps_s', 'stamps_e', 4.2],
+    ['stamps_s', 'murfin_w', 3.8],
+    ['lurie', 'volley_s', 4.4],
+    ['volley_s', 'stamps_e', 4.2],
+    ['volley_s', 'beyster_s', 4.0],
+    ['lurie', 'beyster_s', 5.0],
+    ['beyster_s', 'ggb_sw', 4.4],
+    ['lurie', 'wave_w', 4.4],
+    ['wave_w', 'ggb_sw', 4.2],
+    ['wave_w', 'grove_e', 4.0],
+    ['grove_e', 'beal_e', 4.4],
+    ['lurie', 'pond_w', 4.4],
+    ['pond_w', 'grove_e', 3.8],
+    ['pond_w', 'bon_se', 4.4],
+  ];
+
+  const pathBoxes = [];
+  for (const [idA, idB, width] of walkLinks) {
+    const a = hubs[idA];
+    const b = hubs[idB];
+    const dx = b.x - a.x;
+    const dz = b.z - a.z;
+    const dist = Math.hypot(dx, dz);
+    const trimA = a.r * 0.88;
+    const trimB = b.r * 0.88;
+    const segLen = dist - trimA - trimB;
+    if (segLen <= 1.0) continue;
+    const ux = dx / dist;
+    const uz = dz / dist;
+    const mx = a.x + ux * (trimA + segLen * 0.5);
+    const mz = a.z + uz * (trimA + segLen * 0.5);
+    pathBoxes.push({
+      x: mx,
+      y: 0.064, // h = 0.04 -> top y = 0.084
+      z: mz,
+      w: width,
+      h: 0.04,
+      d: segLen,
+      rotY: Math.atan2(ux, uz),
+    });
+  }
+  // Short spur walk from volley_s (-16, -478) up to the Twin Sand Volleyball Courts (-16, -489)
+  pathBoxes.push({ x: -16, y: 0.064, z: -484.8, w: 3.8, h: 0.04, d: 6.8, rotY: 0 });
+  const walkInst = createBatchedBoxInstances(pathBoxes, walkConcreteMat, { castShadow: false, receiveShadow: true });
+  if (walkInst) quadGroup.add(walkInst);
+
+  // (D) Twin Sand Volleyball Courts at (x = -16, z = -498) — Sand Pit, Cedar Timber Border, Net Poles & Crisp Woven Nets!
+  const vbCenterX = -16;
+  const vbCenterZ = -498;
+  const vbW = 29.6;
+  const vbD = 17.2;
+
+  const sandBed = new THREE.Mesh(new THREE.BoxGeometry(vbW - 0.4, 0.07, vbD - 0.4), getVolleyballSandMaterial());
+  sandBed.position.set(vbCenterX, 0.09, vbCenterZ); // top y = 0.125
+  sandBed.receiveShadow = true;
+  quadGroup.add(sandBed);
+
+  // Mitered Pressure-Treated Wooden Border Timbers + Center Court Divider Beam
+  const timberBoxes = [
+    { x: vbCenterX, y: 0.15, z: vbCenterZ - vbD / 2, w: vbW + 0.36, h: 0.22, d: 0.36 },
+    { x: vbCenterX, y: 0.15, z: vbCenterZ + vbD / 2, w: vbW + 0.36, h: 0.22, d: 0.36 },
+    { x: vbCenterX - vbW / 2, y: 0.15, z: vbCenterZ, w: 0.36, h: 0.22, d: vbD - 0.36 },
+    { x: vbCenterX + vbW / 2, y: 0.15, z: vbCenterZ, w: 0.36, h: 0.22, d: vbD - 0.36 },
+    { x: vbCenterX, y: 0.135, z: vbCenterZ, w: 0.28, h: 0.18, d: vbD - 0.4 },
+  ];
+  const timberInst = createBatchedBoxInstances(timberBoxes, cedarWoodMat, { castShadow: true, receiveShadow: true });
+  if (timberInst) quadGroup.add(timberInst);
+
+  const lineMat = new THREE.MeshBasicMaterial({ color: 0x00274c });
+  const padMat = new THREE.MeshStandardMaterial({ color: 0xffcb05, roughness: 0.45 });
+  const antennaMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+  const netMat = getVolleyballNetMaterial();
+  const courtLineBoxes = [];
+
+  for (const courtOffset of [-7.3, 7.3]) {
+    const cx = vbCenterX + courtOffset;
+    const cw = 10.6;
+    const cd = 13.8;
+
+    // Court boundary lines (top y = 0.136)
+    courtLineBoxes.push(
+      { x: cx, y: 0.132, z: vbCenterZ - cd / 2, w: cw, h: 0.012, d: 0.12 },
+      { x: cx, y: 0.132, z: vbCenterZ + cd / 2, w: cw, h: 0.012, d: 0.12 },
+      { x: cx - cw / 2, y: 0.132, z: vbCenterZ, w: 0.12, h: 0.012, d: cd },
+      { x: cx + cw / 2, y: 0.132, z: vbCenterZ, w: 0.12, h: 0.012, d: cd }
+    );
+
+    // Steel Net Poles + Maize Protective Post Pads
+    for (const px of [cx - 5.9, cx + 5.9]) {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.075, 2.55, 10), ARCH_MATS.darkIron);
+      pole.position.set(px, 1.35, vbCenterZ);
+      pole.castShadow = true;
+      const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 1.65, 10), padMat);
+      pad.position.set(px, 1.02, vbCenterZ);
+      quadGroup.add(pole, pad);
+    }
+
+    // Crisp Woven Net Mesh + Fiberglass Sideline Antennas
+    const netPlane = new THREE.Mesh(new THREE.PlaneGeometry(11.6, 0.96), netMat);
+    netPlane.position.set(cx, 1.98, vbCenterZ);
+    quadGroup.add(netPlane);
+
+    for (const ax of [cx - cw / 2, cx + cw / 2]) {
+      const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1.45, 6), antennaMat);
+      ant.position.set(ax, 2.24, vbCenterZ);
+      quadGroup.add(ant);
+    }
+  }
+  const lineInst = createBatchedBoxInstances(courtLineBoxes, lineMat, { castShadow: false, receiveShadow: false });
+  if (lineInst) quadGroup.add(lineInst);
+
+  // (E) North Campus Grove Pergola Porch Swings (3 timber arbors with gently swaying two-seat swings!)
+  const swingPivots = [];
+  const swingSpecs = [
+    { x: -23.5, z: -486.2, rotY: Math.PI, phase: 0.0 },
+    { x: -8.5,  z: -486.2, rotY: Math.PI, phase: 1.7 },
+    { x: 52.5,  z: -458.0, rotY: -Math.PI / 2, phase: 3.1 },
+  ];
+  for (const sw of swingSpecs) {
+    const arbor = new THREE.Group();
+    arbor.position.set(sw.x, 0.04, sw.z);
+    arbor.rotation.y = sw.rotY;
+
+    const pad = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.05, 2.1), walkConcreteMat);
+    pad.position.y = 0.025;
+    arbor.add(pad);
+
+    for (const px of [-1.55, 1.55]) {
+      for (const pz of [-0.68, 0.68]) {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.75, 0.18), darkTimberMat);
+        post.position.set(px, 1.38, pz);
+        post.castShadow = true;
+        arbor.add(post);
+      }
+      const sideBeam = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.2, 1.85), darkTimberMat);
+      sideBeam.position.set(px, 2.72, 0);
+      arbor.add(sideBeam);
+    }
+    const topBeam = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.22, 0.22), darkTimberMat);
+    topBeam.position.set(0, 2.86, 0);
+    arbor.add(topBeam);
+
+    for (let rx = -1.6; rx <= 1.61; rx += 0.53) {
+      const rafter = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.1, 2.05), cedarWoodMat);
+      rafter.position.set(rx, 2.98, 0);
+      arbor.add(rafter);
+    }
+
+    // Suspended swaying wooden swing bench
+    const pivot = new THREE.Group();
+    pivot.position.set(0, 2.78, 0);
+    for (const cx of [-0.95, 0.95]) {
+      const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1.95, 6), ARCH_MATS.darkIron);
+      chain.position.set(cx, -0.98, 0);
+      pivot.add(chain);
+    }
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.08, 0.54), cedarWoodMat);
+    seat.position.set(0, -1.96, 0.04);
+    const back = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.52, 0.07), cedarWoodMat);
+    back.position.set(0, -1.72, -0.22);
+    back.rotation.x = -0.14;
+    pivot.add(seat, back);
+    arbor.add(pivot);
+    quadGroup.add(arbor);
+    swingPivots.push({ pivot, phase: sw.phase });
+  }
+
+  // (F) Maya Lin Inspired "Wave Field" Sculpted Sinusoidal Grassy Earthwork Mounds at (106, -494)
+  const waveDomeGeo = new THREE.SphereGeometry(1, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55);
+  const wavePositions = [];
+  for (let row = 0; row < 5; row++) {
+    for (let col = 0; col < 5; col++) {
+      const stagger = (row % 2) * 3.5;
+      const wx = 89 + col * 7.2 + stagger;
+      const wz = -507 + row * 6.4;
+      const amp = 0.92 + ((row + col) % 3) * 0.16;
+      wavePositions.push({ wx, wz, amp });
+    }
+  }
+  const waveInst = new THREE.InstancedMesh(waveDomeGeo, quadLawnMat, wavePositions.length);
+  waveInst.castShadow = true;
+  waveInst.receiveShadow = true;
+  {
+    const m4 = new THREE.Matrix4();
+    const p = new THREE.Vector3();
+    const q = new THREE.Quaternion();
+    const s = new THREE.Vector3();
+    for (let i = 0; i < wavePositions.length; i++) {
+      const wv = wavePositions[i];
+      p.set(wv.wx, 0.03, wv.wz);
+      s.set(3.35, wv.amp, 2.25);
+      m4.compose(p, q, s);
+      waveInst.setMatrixAt(i, m4);
+    }
+    if (waveInst.instanceMatrix) waveInst.instanceMatrix.needsUpdate = true;
+    if (typeof waveInst.computeBoundingSphere === 'function') waveInst.computeBoundingSphere();
+    else waveInst.frustumCulled = false;
+  }
+  quadGroup.add(waveInst);
+
+  // Small granite Wave Field monument marker on west edge of the Wave Field
+  addSignRig(quadGroup, makeSign, 'THE WAVE FIELD • NORTH CAMPUS', {
+    x: 83.5, y: 1.05, z: -492, rotY: -Math.PI / 2, w: 4.8, h: 0.85, bg: '#00274c', fg: '#ffcb05',
+  });
+
+  // (G) Gerstacker Grove Reflection Pond & Cedar Overlook Boardwalk at (106, -430)
+  const pondX = 106;
+  const pondZ = -430;
+  const pondBank = new THREE.Mesh(new THREE.CylinderGeometry(15.6, 16.4, 0.18, 28), ARCH_MATS.limestone);
+  pondBank.scale.set(1.25, 1, 0.78);
+  pondBank.position.set(pondX, 0.05, pondZ); // top y = 0.14
+  pondBank.receiveShadow = true;
+
+  const grovePondWaterMat = new THREE.MeshStandardMaterial({
+    color: 0x0369a1,
+    roughness: 0.08,
+    metalness: 0.74,
+  });
+  const pondWater = new THREE.Mesh(new THREE.CylinderGeometry(14.3, 14.3, 0.22, 28), grovePondWaterMat);
+  pondWater.scale.set(1.25, 1, 0.78);
+  pondWater.position.set(pondX, 0.075, pondZ); // top y = 0.185 (>= 0.045m above bank!)
+  quadGroup.add(pondBank, pondWater);
+
+  // Decorative shoreline boulders around Grove Pond
+  for (const [bx, bz, br] of [[-16.5, -5.5, 0.9], [15.8, -6.4, 1.05], [14.2, 7.6, 0.85], [-12.5, 8.8, 0.95]]) {
+    const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(br, 0), ARCH_MATS.limestone);
+    rock.scale.set(1.2, 0.65, 1.0);
+    rock.position.set(pondX + bx, 0.26, pondZ + bz);
+    quadGroup.add(rock);
+  }
+
+  // Cedar Boardwalk Overlook Deck on West Bank of Grove Pond (x = 87.5, z = -430)
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.16, 9.2), cedarWoodMat);
+  deck.position.set(87.5, 0.17, pondZ); // top y = 0.25
+  deck.receiveShadow = true;
+  quadGroup.add(deck);
+  for (const rz of [-4.3, -1.4, 1.4, 4.3]) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.02, 0.16), darkTimberMat);
+    post.position.set(89.5, 0.68, pondZ + rz);
+    quadGroup.add(post);
+  }
+  const deckRail = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.1, 8.9), cedarWoodMat);
+  deckRail.position.set(89.5, 1.16, pondZ);
+  quadGroup.add(deckRail);
+
+  if (colliders) {
+    colliders.push({
+      minX: pondX - 15.5,
+      maxX: pondX + 15.5,
+      minZ: pondZ - 9.8,
+      maxZ: pondZ + 9.8,
+      height: 1.8,
+      label: 'Gerstacker Grove Pond',
+    });
+  }
+
+  // (H) Picnic Tables (with UM Maize & Navy Sun Umbrellas), Walkway Benches, UM Bike Racks & Twilight Lamps!
+  const umbrellaNavyMat = new THREE.MeshStandardMaterial({ color: 0x00274c, roughness: 0.6 });
+  const umbrellaMaizeMat = new THREE.MeshStandardMaterial({ color: 0xffcb05, roughness: 0.55 });
+  const picnicSpots = [
+    { x: -34, z: -435, umbrella: 'navy' },
+    { x: -13, z: -435, umbrella: 'maize' },
+    { x: -45, z: -480, umbrella: 'navy' },
+    { x: -45, z: -503, umbrella: null },
+    { x: 20,  z: -512, umbrella: 'maize' },
+    { x: 74,  z: -514, umbrella: 'navy' },
+  ];
+  const furnitureWoodBoxes = [];
+  const furnitureIronBoxes = [];
+
+  for (const pt of picnicSpots) {
+    // Table top + 2 attached benches + legs
+    furnitureWoodBoxes.push(
+      { x: pt.x, y: 0.80, z: pt.z, w: 2.3, h: 0.09, d: 1.05 },
+      { x: pt.x, y: 0.48, z: pt.z - 0.88, w: 2.3, h: 0.07, d: 0.36 },
+      { x: pt.x, y: 0.48, z: pt.z + 0.88, w: 2.3, h: 0.07, d: 0.36 }
+    );
+    furnitureIronBoxes.push(
+      { x: pt.x - 0.78, y: 0.42, z: pt.z, w: 0.1, h: 0.74, d: 1.75 },
+      { x: pt.x + 0.78, y: 0.42, z: pt.z, w: 0.1, h: 0.74, d: 1.75 }
+    );
+
+    if (pt.umbrella) {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.45, 8), ARCH_MATS.steelMullion);
+      pole.position.set(pt.x, 1.26, pt.z);
+      const canopy = new THREE.Mesh(
+        new THREE.ConeGeometry(1.75, 0.58, 8),
+        pt.umbrella === 'maize' ? umbrellaMaizeMat : umbrellaNavyMat
+      );
+      canopy.position.set(pt.x, 2.52, pt.z);
+      canopy.castShadow = true;
+      quadGroup.add(pole, canopy);
+    }
+  }
+
+  // 10 Slatted Campus Walkway Benches along the radial paths & pond boardwalk
+  const benchSpots = [
+    { x: 18,  z: -441, rotY: -0.62 },
+    { x: 2,   z: -446, rotY: 0.72 },
+    { x: 30,  z: -492, rotY: Math.PI / 2 },
+    { x: 40,  z: -492, rotY: -Math.PI / 2 },
+    { x: 58,  z: -476, rotY: 0.48 },
+    { x: 64,  z: -444, rotY: -0.58 },
+    { x: 86.2, z: -432.5, rotY: Math.PI / 2 },
+    { x: 86.2, z: -427.5, rotY: Math.PI / 2 },
+    { x: -34, z: -482, rotY: 0.35 },
+    { x: 74,  z: -522, rotY: 0 },
+  ];
+  for (const bs of benchSpots) {
+    const c = Math.cos(bs.rotY);
+    const s = Math.sin(bs.rotY);
+    const backX = bs.x - s * 0.22;
+    const backZ = bs.z - c * 0.22;
+    furnitureWoodBoxes.push(
+      { x: bs.x, y: 0.48, z: bs.z, w: 1.95, h: 0.07, d: 0.48, rotY: bs.rotY },
+      { x: backX, y: 0.78, z: backZ, w: 1.95, h: 0.42, d: 0.07, rotY: bs.rotY }
+    );
+    for (const side of [-0.75, 0.75]) {
+      furnitureIronBoxes.push({
+        x: bs.x + c * side,
+        y: 0.26,
+        z: bs.z - s * side,
+        w: 0.09,
+        h: 0.46,
+        d: 0.48,
+        rotY: bs.rotY,
+      });
+    }
+  }
+
+  const woodFurnInst = createBatchedBoxInstances(furnitureWoodBoxes, cedarWoodMat, { castShadow: true, receiveShadow: true });
+  const ironFurnInst = createBatchedBoxInstances(furnitureIronBoxes, ARCH_MATS.darkIron, { castShadow: false, receiveShadow: false });
+  if (woodFurnInst) quadGroup.add(woodFurnInst);
+  if (ironFurnInst) quadGroup.add(ironFurnInst);
+
+  // 5 UM-Blue Wave Bike Racks + Parked Student Bicycles outside surrounding Quad buildings!
+  const bikePaintMats = [
+    new THREE.MeshStandardMaterial({ color: 0xffcb05, roughness: 0.35, metalness: 0.45 }),
+    new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.35, metalness: 0.45 }),
+    new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.35, metalness: 0.45 }),
+  ];
+  const bikeWheelGeo = new THREE.TorusGeometry(0.32, 0.04, 6, 14);
+  const rackSpots = [
+    { x: 54,  z: -519, rotY: 0 },
+    { x: 92,  z: -521, rotY: 0 },
+    { x: 20,  z: -427, rotY: 0 },
+    { x: -42, z: -426, rotY: 0 },
+    { x: -53, z: -475, rotY: Math.PI / 2 },
+  ];
+  for (let ri = 0; ri < rackSpots.length; ri++) {
+    const rs = rackSpots[ri];
+    const rg = new THREE.Group();
+    rg.position.set(rs.x, 0.04, rs.z);
+    rg.rotation.y = rs.rotY;
+
+    const pad = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.05, 2.2), walkConcreteMat);
+    pad.position.y = 0.025;
+    rg.add(pad);
+
+    for (let lx = -1.5; lx <= 1.51; lx += 0.75) {
+      const arch = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.045, 6, 12, Math.PI), umBlueSteelMat);
+      arch.position.set(lx, 0.45, 0);
+      arch.rotation.y = Math.PI / 2;
+      rg.add(arch);
+      for (const lz of [-0.42, 0.42]) {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.45, 6), umBlueSteelMat);
+        leg.position.set(lx, 0.225, lz);
+        rg.add(leg);
+      }
+    }
+
+    // 2 Parked student bicycles per rack
+    for (let bi = 0; bi < 2; bi++) {
+      const bx = -1.12 + bi * 1.5;
+      const bMat = bikePaintMats[(ri + bi) % bikePaintMats.length];
+      const bike = new THREE.Group();
+      bike.position.set(bx, 0.37, 0.08);
+      for (const wz of [-0.52, 0.52]) {
+        const wheel = new THREE.Mesh(bikeWheelGeo, ARCH_MATS.darkIron);
+        wheel.rotation.y = Math.PI / 2;
+        wheel.position.z = wz;
+        bike.add(wheel);
+      }
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.38, 0.92), bMat);
+      frame.position.y = 0.16;
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.05, 0.05), ARCH_MATS.steelMullion);
+      bar.position.set(0, 0.48, 0.42);
+      bike.add(frame, bar);
+      rg.add(bike);
+    }
+    quadGroup.add(rg);
+  }
+
+  // 10 Heritage Pedestrian Globe Lampposts along Gerstacker Grove walkways
+  const lampSpots = [
+    [15, -458], [49, -458], [32, -478], [32, -442],
+    [-12, -432], [-48, -482], [35, -510], [96, -515],
+    [82, -436], [70, -404],
+  ];
+  for (const [lx, lz] of lampSpots) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.13, 3.8, 8), ARCH_MATS.darkIron);
+    post.position.set(lx, 1.94, lz);
+    const globe = new THREE.Mesh(new THREE.SphereGeometry(0.26, 10, 8), lampGlowMat);
+    globe.position.set(lx, 3.98, lz);
+    quadGroup.add(post, globe);
+  }
+
+  // Manicured Ornamental Shrub Clusters flanking plazas & walkways
+  const shrubGeo = new THREE.DodecahedronGeometry(0.75, 1);
+  const shrubSpots = [
+    [-37, -424], [-11, -424], [25, -424], [-55, -470], [-55, -512],
+    [14, -522], [56, -522], [90, -523], [128, -523],
+    [84, -418], [122, -418], [84, -442],
+  ];
+  const shrubInst = new THREE.InstancedMesh(shrubGeo, shrubMat, shrubSpots.length * 2);
+  {
+    const m4 = new THREE.Matrix4();
+    const p = new THREE.Vector3();
+    const q = new THREE.Quaternion();
+    const s = new THREE.Vector3();
+    let idx = 0;
+    for (const [sx, sz] of shrubSpots) {
+      for (const dx of [-0.65, 0.65]) {
+        p.set(sx + dx, 0.42, sz);
+        s.set(1.05, 0.72, 0.95);
+        m4.compose(p, q, s);
+        shrubInst.setMatrixAt(idx++, m4);
+      }
+    }
+    if (shrubInst.instanceMatrix) shrubInst.instanceMatrix.needsUpdate = true;
+    if (typeof shrubInst.computeBoundingSphere === 'function') shrubInst.computeBoundingSphere();
+    else shrubInst.frustumCulled = false;
+  }
+  quadGroup.add(shrubInst);
+
+  // Mature Deciduous Michigan Oaks & Autumn Maples framing Gerstacker Grove (batched into global world trees!)
+  if (addTree) {
+    const groveTrees = [
+      // Perimeter & walkway shade canopy (keeping Lurie Tower sightlines & Stunt 3 flight corridor x=48 clear!)
+      [-84, -416, 1.2], [-84, -442, 1.15], [-86, -472, 1.25], [-84, -532, 1.2], [-82, -556, 1.15],
+      [-38, -454, 1.15], [-4, -458, 1.1], [-38, -516, 1.2], [-6, -520, 1.15],
+      [2, -554, 1.2], [72, -552, 1.2], [138, -552, 1.15],
+      [138, -508, 1.2], [138, -464, 1.2], [136, -420, 1.25], [122, -404, 1.15],
+      [94, -410, 1.15], [124, -444, 1.2], [66, -468, 1.1], [66, -504, 1.15],
+      [14, -486, 1.1], [-30, -402, 1.1], [86, -402, 1.15],
+    ];
+    for (const [tx, tz, sc] of groveTrees) {
+      addTree(tx, tz, sc);
+    }
+  }
+
+  if (animated) {
+    animated.push({
+      update(t, _dt, nightFactor = 0.25) {
+        lampGlowMat.emissiveIntensity = 0.28 + nightFactor * 1.9;
+        pondWater.position.y = 0.075 + Math.sin(t * 1.7) * 0.012;
+        for (const sw of swingPivots) {
+          sw.pivot.rotation.x = Math.sin(t * 1.35 + sw.phase) * 0.11;
+        }
+      },
+    });
+  }
+
+  return quadGroup;
 }
