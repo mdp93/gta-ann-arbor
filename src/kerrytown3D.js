@@ -4,8 +4,9 @@ import {
   ARCH_MATS,
   createPitchedRoofMesh,
   build3DArchitecturalWing,
+  createBatchedBoxInstances,
 } from './architecture3D.js';
-import { SIDEWALK_HEIGHT } from './worldData.js';
+import { SIDEWALK_HEIGHT, WORLD_BOUNDS, ROADS, NODES, ROAD_WIDTH } from './worldData.js';
 
 const FIELDSTONE_GRANITE = getMasonryMaterial('#786e65', '#473f39', { style: 'limestone', repeatX: 3, repeatY: 2 });
 const RED_SANDSTONE = getMasonryMaterial('#8d3b2d', '#5c2218', { style: 'limestone', repeatX: 2, repeatY: 2 });
@@ -118,30 +119,129 @@ export function buildGandyDancerDepot3D(makeSign) {
   return g;
 }
 
-// Trackside Michigan Central Railroad Embankment, Steel Rails, Crossbuck & Vintage "Wolverine" Passenger Train!
+// Trackside Michigan Central Railroad Embankment, Steel Rails, Crossbucks & Vintage "Wolverine" Passenger Train!
 export function buildDepotRailroadScene3D(worldGroup, makeSign) {
   const railGroup = new THREE.Group();
+  const RAIL_Z = -259.5;
+  const TRACK_MIN_X = WORLD_BOUNDS.minX;
+  const TRACK_MAX_X = WORLD_BOUNDS.maxX;
+  const CROSSING_HALF_W = ROAD_WIDTH / 2 + 0.4;
 
-  // Continuous crushed granite ballast bed running past BOTH Ann Arbor Amtrak Station (-148) & Gandy Dancer (-24) along Huron Riverfront!
-  const ballastMat = new THREE.MeshStandardMaterial({ color: 0x57534e, roughness: 0.95 });
-  const ballast = new THREE.Mesh(new THREE.BoxGeometry(290, 0.32, 5.2), ballastMat);
-  ballast.position.set(-88, 0.16, -259.5);
-  ballast.receiveShadow = true;
-  railGroup.add(ballast);
+  // Dynamically discover all north-south roads in ROADS that intersect the railroad corridor at RAIL_Z
+  const crossings = [];
+  for (const r of ROADS) {
+    const na = NODES[r.a];
+    const nb = NODES[r.b];
+    if (!na || !nb) continue;
+    if (Math.abs(na.x - nb.x) < 1.0) {
+      const minZ = Math.min(na.z, nb.z);
+      const maxZ = Math.max(na.z, nb.z);
+      if (minZ < RAIL_Z && maxZ > RAIL_Z) {
+        crossings.push({ x: (na.x + nb.x) * 0.5, isBridge: !!r.isBridge, name: r.name });
+      }
+    }
+  }
+  crossings.sort((a, b) => a.x - b.x);
 
-  // Wooden crossties
-  const tieMat = ARCH_MATS.mahoganyWood;
-  for (let tx = -230; tx <= 54; tx += 1.8) {
-    const tie = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.14, 3.4), tieMat);
-    tie.position.set(tx, 0.35, -259.5);
-    railGroup.add(tie);
+  // Split full-width track into contiguous non-crossing segments from WORLD_BOUNDS.minX to WORLD_BOUNDS.maxX
+  const segments = [];
+  let cursorX = TRACK_MIN_X;
+  for (const c of crossings) {
+    const segEnd = c.x - CROSSING_HALF_W;
+    if (segEnd > cursorX + 0.5) {
+      segments.push([cursorX, segEnd]);
+    }
+    cursorX = Math.max(cursorX, c.x + CROSSING_HALF_W);
+  }
+  if (TRACK_MAX_X > cursorX + 0.5) {
+    segments.push([cursorX, TRACK_MAX_X]);
   }
 
-  // Twin gleaming steel rails
-  for (const rz of [-260.45, -258.55]) {
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(288, 0.18, 0.14), ARCH_MATS.steelMullion);
-    rail.position.set(-88, 0.48, rz);
-    railGroup.add(rail);
+  // Continuous crushed granite ballast bed & twin steel rails across all non-crossing segments
+  const ballastMat = new THREE.MeshStandardMaterial({ color: 0x57534e, roughness: 0.95 });
+  const tieXs = [];
+  for (const [segMinX, segMaxX] of segments) {
+    const segLen = segMaxX - segMinX;
+    const segMidX = (segMinX + segMaxX) * 0.5;
+
+    const ballast = new THREE.Mesh(new THREE.BoxGeometry(segLen, 0.30, 5.2), ballastMat);
+    ballast.position.set(segMidX, 0.15, RAIL_Z);
+    ballast.receiveShadow = true;
+    railGroup.add(ballast);
+
+    for (const rz of [RAIL_Z - 0.95, RAIL_Z + 0.95]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(segLen, 0.18, 0.14), ARCH_MATS.steelMullion);
+      rail.position.set(segMidX, 0.48, rz);
+      railGroup.add(rail);
+    }
+
+    for (let tx = segMinX + 0.6; tx <= segMaxX - 0.6; tx += 1.8) {
+      tieXs.push(tx);
+    }
+  }
+
+  // Single instanced mesh for all wooden crossties across the entire map width (1 draw call!)
+  if (tieXs.length > 0) {
+    const tieBoxes = tieXs.map((tx) => ({
+      x: tx, y: 0.35, z: RAIL_Z, w: 0.38, h: 0.14, d: 3.4,
+    }));
+    const tiesInstanced = createBatchedBoxInstances(tieBoxes, ARCH_MATS.mahoganyWood);
+    if (tiesInstanced) railGroup.add(tiesInstanced);
+  }
+
+  // Helper for reusable Railroad Crossing Crossbuck Signpost (visual only, no blocking collider)
+  const lampMat = new THREE.MeshBasicMaterial({ color: 0xff1744 });
+  function makeCrossbuck(x, y, z, rotY = 0) {
+    const xing = new THREE.Group();
+    xing.position.set(x, y, z);
+    xing.rotation.y = rotY;
+    const xPole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 3.8, 8), ARCH_MATS.steelMullion);
+    xPole.position.y = 1.9;
+    xing.add(xPole);
+    for (const ang of [0.62, -0.62]) {
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.28, 0.08), ARCH_MATS.precastWhite);
+      blade.position.set(0, 3.45, 0.08);
+      blade.rotation.z = ang;
+      xing.add(blade);
+    }
+    for (const lx of [-0.42, 0.42]) {
+      const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), lampMat);
+      beacon.position.set(lx, 2.65, 0.14);
+      xing.add(beacon);
+    }
+    return xing;
+  }
+
+  // Flush, drivable grade-crossing panels, embedded rails, pavement stop bars & crossbuck signs at every road intersection
+  const crossingDeckMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.88 });
+  const markingMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+  for (const c of crossings) {
+    const deckY = c.isBridge ? 0.175 : 0.125;
+    const deckW = CROSSING_HALF_W * 2;
+
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(deckW, 0.03, 4.4), crossingDeckMat);
+    deck.position.set(c.x, deckY, RAIL_Z);
+    deck.receiveShadow = true;
+    railGroup.add(deck);
+
+    for (const rz of [RAIL_Z - 0.95, RAIL_Z + 0.95]) {
+      const flushRail = new THREE.Mesh(new THREE.BoxGeometry(deckW, 0.04, 0.14), ARCH_MATS.steelMullion);
+      flushRail.position.set(c.x, deckY + 0.015, rz);
+      railGroup.add(flushRail);
+    }
+
+    // White pavement stop bars flanking the crossing on north & south approaches
+    for (const dz of [-4.6, 4.6]) {
+      const stopBar = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_WIDTH - 1.2, 0.55), markingMat);
+      stopBar.rotation.x = -Math.PI / 2;
+      stopBar.position.set(c.x, deckY + 0.008, RAIL_Z + dz);
+      railGroup.add(stopBar);
+    }
+
+    // Twin crossbuck signposts positioned safely off the roadway shoulders (no traffic obstruction)
+    const signOffX = ROAD_WIDTH * 0.5 + 1.8;
+    railGroup.add(makeCrossbuck(c.x + signOffX, deckY, RAIL_Z + 4.2, 0));
+    railGroup.add(makeCrossbuck(c.x - signOffX, deckY, RAIL_Z - 4.2, Math.PI));
   }
 
   // Classic Stainless-Steel & UM-Blue "WOLVERINE LINE" Passenger Coach stopped at Gandy Dancer Platform!
@@ -190,24 +290,7 @@ export function buildDepotRailroadScene3D(worldGroup, makeSign) {
   railGroup.add(coach);
 
   // Railroad Crossing Crossbuck Signpost near Depot St sidewalk
-  const xing = new THREE.Group();
-  xing.position.set(-43.5, SIDEWALK_HEIGHT, -234.8);
-  const xPole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 3.8, 8), ARCH_MATS.steelMullion);
-  xPole.position.y = 1.9;
-  xing.add(xPole);
-  for (const ang of [0.62, -0.62]) {
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.28, 0.08), ARCH_MATS.precastWhite);
-    blade.position.set(0, 3.45, 0.08);
-    blade.rotation.z = ang;
-    xing.add(blade);
-  }
-  const lampMat = new THREE.MeshBasicMaterial({ color: 0xff1744 });
-  for (const lx of [-0.42, 0.42]) {
-    const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), lampMat);
-    beacon.position.set(lx, 2.65, 0.14);
-    xing.add(beacon);
-  }
-  railGroup.add(xing);
+  railGroup.add(makeCrossbuck(-43.5, SIDEWALK_HEIGHT, -234.8, 0));
 
   worldGroup.add(railGroup);
 }
