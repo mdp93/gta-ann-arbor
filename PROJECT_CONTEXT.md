@@ -6,7 +6,7 @@ Concise architectural reference for future sessions. Built as a **zero-build nat
 
 ## 1. Folder & File Map
 
-### `src/` (29 modules)
+### `src/` (30 modules)
 - `src/main.js` — App entry point, Three.js renderer/scene setup, main `animate()` loop, input/camera controller (including dynamic aerial chase & cockpit flight cameras), shop/map modal UI, and HUD updates.
 - `src/worldData.js` — Single source of truth for `WORLD_BOUNDS` (`X: -365..435`, `Z: -620..1180`), Huron River bounds, `HIGHWAY_CORRIDOR_BOUNDS` (`Z: 822..928`), UM Golf off-road surface zones, `NODES`, `ROADS`, `ADJACENCY`, districts, elevation lookup, and `computeGpsPath()`.
 - `src/worldBuilder.js` — Assembles terrain, Huron River Quay barriers, streetscape, landmarks, 10 Unique Stunt Jump ramps, destructible props, `colliders`, and `mapBuildings`.
@@ -35,6 +35,7 @@ Concise architectural reference for future sessions. Built as a **zero-build nat
 - `src/sideHustles.js` — Repeatable street side hustles (`[V]`) integrated with GPS routing, HUD objectives, and persistent saves.
 - `src/touchControls.js` — Mobile/tablet responsive virtual joystick and action buttons.
 - `src/audio.js` — Zero-dependency WebAudio `SoundEngine` (engine RPM, procedural piston-propeller blade-chop drone, sirens, crashes, SFX, and procedural synth radio stations).
+- `src/pbrTextures.js` — Reusable cached, mipmapped, anisotropic (`renderer.capabilities.getMaxAnisotropy()`) seamless `512x512` tiling PBR material & texture generator (`createTiledPbrMaterial`, `getOverlayPbrDetailMaps`, `configurePbrAnisotropy`, `buildNormalCanvasFromBumpCanvas`) providing world-space scaled albedo, tangent-space normal, and roughness maps for asphalt, concrete, and grass/turf surfaces.
 - `src/photoTextures.js` — Active hybrid photo-facade PBR loader (`PHOTO_FACADE_SPECS`, `getPhotoFacadeMaterial`, `createPhotoFacadePanel`) mapping perspective-rectified, aspect-fitted Wikimedia Commons facade crops onto recessed 3D panels with synthesized glass/stone/brick roughness, bump, and twilight-emissive maps (with instant procedural fallbacks).
 
 ### `assets/buildings/` (41 files)

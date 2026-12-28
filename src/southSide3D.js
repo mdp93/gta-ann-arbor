@@ -9,6 +9,13 @@ import {
   createPitchedRoofMesh,
   build3DArchitecturalWing,
 } from './architecture3D.js';
+import {
+  applyPbrTextureSettings,
+  createTiledPbrMaterial,
+  getOverlayPbrDetailMaps,
+  getSurfaceBaseCanvases,
+  tileCanvasOnto,
+} from './pbrTextures.js';
 
 const GOLF_BRICK = getMasonryMaterial('#7d2f24', '#4d1a13', { style: 'brick', repeatX: 3, repeatY: 3 });
 const MALL_TRAVERTINE = getMasonryMaterial('#dfd7c8', '#bfb5a2', { style: 'limestone', repeatX: 3, repeatY: 2 });
@@ -47,12 +54,15 @@ function createBriarwoodLotTexture() {
   canvas.height = H;
   const ctx = canvas.getContext('2d');
 
-  // Rich dark commercial asphalt base + aggregate speckle
-  ctx.fillStyle = '#242831';
-  ctx.fillRect(0, 0, W, H);
-  for (let i = 0; i < 2600; i++) {
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.08)';
-    ctx.fillRect((i * 131) % W, (i * 197) % H, 2, 2);
+  // Rich dark commercial PBR asphalt base + aggregate speckle
+  const { albedo: asphaltBase } = getSurfaceBaseCanvases('asphalt');
+  if (!tileCanvasOnto(ctx, asphaltBase, W, H, 4, 2)) {
+    ctx.fillStyle = '#242831';
+    ctx.fillRect(0, 0, W, H);
+    for (let i = 0; i < 2600; i++) {
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.08)';
+      ctx.fillRect((i * 131) % W, (i * 197) % H, 2, 2);
+    }
   }
 
   // Outer & Inner spacious Ring Road loop markings (ideal for drifting & circuit chases!)
@@ -109,8 +119,12 @@ function createBriarwoodLotTexture() {
     ctx.fillRect(W / 2 + s - 2, H - 96, 4, 48);
   }
 
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
+  const tex = applyPbrTextureSettings(new THREE.CanvasTexture(canvas), {
+    repeatX: 1,
+    repeatY: 1,
+    srgb: true,
+    wrap: false,
+  });
   return tex;
 }
 
@@ -123,11 +137,14 @@ function createCostcoLotTexture() {
   canvas.height = H;
   const ctx = canvas.getContext('2d');
 
-  ctx.fillStyle = '#262a33';
-  ctx.fillRect(0, 0, W, H);
-  for (let i = 0; i < 1600; i++) {
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.08)';
-    ctx.fillRect((i * 89) % W, (i * 157) % H, 2, 2);
+  const { albedo: asphaltBase } = getSurfaceBaseCanvases('asphalt');
+  if (!tileCanvasOnto(ctx, asphaltBase, W, H, 2, 2)) {
+    ctx.fillStyle = '#262a33';
+    ctx.fillRect(0, 0, W, H);
+    for (let i = 0; i < 1600; i++) {
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.08)';
+      ctx.fillRect((i * 89) % W, (i * 157) % H, 2, 2);
+    }
   }
 
   // Costco double-line white stalls across the west customer lot
@@ -151,8 +168,12 @@ function createCostcoLotTexture() {
   ctx.lineWidth = 3;
   ctx.strokeRect(262, 72, 18, H - 144);
 
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
+  const tex = applyPbrTextureSettings(new THREE.CanvasTexture(canvas), {
+    repeatX: 1,
+    repeatY: 1,
+    srgb: true,
+    wrap: false,
+  });
   return tex;
 }
 
@@ -165,16 +186,18 @@ function createRunwayTexture() {
   canvas.height = H;
   const ctx = canvas.getContext('2d');
 
-  // Deep grooved aviation asphalt + center rubber touchdown wear streak
-  ctx.fillStyle = '#1f242d';
-  ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = 'rgba(12, 15, 20, 0.48)';
-  ctx.fillRect(140, H * 0.28, W - 280, H * 0.44);
-
-  for (let i = 0; i < 3500; i++) {
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.045)' : 'rgba(0,0,0,0.1)';
-    ctx.fillRect((i * 173) % W, (i * 97) % H, 3, 2);
+  // Deep grooved aviation PBR asphalt + center rubber touchdown wear streak
+  const { albedo: asphaltBase } = getSurfaceBaseCanvases('asphalt');
+  if (!tileCanvasOnto(ctx, asphaltBase, W, H, 8, 1)) {
+    ctx.fillStyle = '#1f242d';
+    ctx.fillRect(0, 0, W, H);
+    for (let i = 0; i < 3500; i++) {
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.045)' : 'rgba(0,0,0,0.1)';
+      ctx.fillRect((i * 173) % W, (i * 97) % H, 3, 2);
+    }
   }
+  ctx.fillStyle = 'rgba(12, 15, 20, 0.42)';
+  ctx.fillRect(140, H * 0.28, W - 280, H * 0.44);
 
   // Blast-pad yellow chevrons on far left (0..64) & far right (W-64..W)
   ctx.strokeStyle = '#facc15';
@@ -242,8 +265,12 @@ function createRunwayTexture() {
     ctx.fillRect(x, H / 2 - 4, 42, 8);
   }
 
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
+  const tex = applyPbrTextureSettings(new THREE.CanvasTexture(canvas), {
+    repeatX: 1,
+    repeatY: 1,
+    srgb: true,
+    wrap: false,
+  });
   return tex;
 }
 
@@ -253,18 +280,70 @@ function createRunwayTexture() {
 export function buildUmGolfCourseGrounds3D(worldGroup, makeSign, animated = []) {
   const golf = new THREE.Group();
 
-  // Nature-compatible greens so WeatherController snow/autumn seasons transform the course cleanly!
-  const roughTurfMat = new THREE.MeshStandardMaterial({ color: 0x2b6830, roughness: 0.92 });
-  const fairwayTurfMat = new THREE.MeshStandardMaterial({ color: 0x3b733c, roughness: 0.88 });
-  const puttingGreenMat = new THREE.MeshStandardMaterial({ color: 0x386c34, roughness: 0.84 });
-  const sandBunkerMat = new THREE.MeshStandardMaterial({ color: 0xe7cfa1, roughness: 0.92 });
+  // Nature-compatible PBR greens so WeatherController snow/autumn seasons transform the course cleanly!
+  const roughTurfMat = createTiledPbrMaterial('grass', {
+    width: 192,
+    depth: 174,
+    tileMeters: 16,
+    tintHex: 0x2b6830,
+    variant: 'natural',
+    roughness: 0.96,
+    metalness: 0.0,
+    normalScale: 0.55,
+  });
+  const westRoughTurfMat = createTiledPbrMaterial('grass', {
+    width: 52,
+    depth: 174,
+    tileMeters: 16,
+    tintHex: 0x2b6830,
+    variant: 'natural',
+    roughness: 0.96,
+    metalness: 0.0,
+    normalScale: 0.55,
+  });
+  const fairwayTurfMat = createTiledPbrMaterial('grass', {
+    width: 38,
+    depth: 148,
+    tileMeters: 12,
+    tintHex: 0x3b733c,
+    variant: 'mowed',
+    roughness: 0.95,
+    metalness: 0.0,
+    normalScale: 0.48,
+  });
+  const puttingGreenMat = createTiledPbrMaterial('grass', {
+    width: 18,
+    depth: 18,
+    tileMeters: 8,
+    tintHex: 0x386c34,
+    variant: 'mowed',
+    roughness: 0.93,
+    metalness: 0.0,
+    normalScale: 0.42,
+  });
+  const sandBunkerMat = new THREE.MeshStandardMaterial({ color: 0xe7cfa1, roughness: 0.94 });
   const pondWaterMat = new THREE.MeshStandardMaterial({
     color: 0x0ea5e9,
     roughness: 0.08,
     metalness: 0.7,
   });
-  const cartPathMat = new THREE.MeshStandardMaterial({ color: 0xc9c2b2, roughness: 0.86 });
-  const lotAsphaltMat = new THREE.MeshStandardMaterial({ color: 0x272b34, roughness: 0.84, metalness: 0.08 });
+  const cartPathMat = createTiledPbrMaterial('concrete', {
+    width: 4,
+    depth: 48,
+    tileMeters: 6,
+    tintHex: 0xe6e0d2,
+    roughness: 0.88,
+    metalness: 0.03,
+    normalScale: 0.55,
+  });
+  const lotAsphaltMat = createTiledPbrMaterial('asphalt', {
+    width: 48,
+    depth: 32,
+    tileMeters: 10,
+    roughness: 0.82,
+    metalness: 0.08,
+    normalScale: 0.65,
+  });
 
   // Main Championship Course Rough Base (-206..-14, 425..599) & West Nine Rough (-286..-234, 425..599)
   const eastCourseBase = new THREE.Mesh(new THREE.PlaneGeometry(192, 174), roughTurfMat);
@@ -273,7 +352,7 @@ export function buildUmGolfCourseGrounds3D(worldGroup, makeSign, animated = []) 
   eastCourseBase.receiveShadow = true;
   golf.add(eastCourseBase);
 
-  const westCourseBase = new THREE.Mesh(new THREE.PlaneGeometry(52, 174), roughTurfMat);
+  const westCourseBase = new THREE.Mesh(new THREE.PlaneGeometry(52, 174), westRoughTurfMat);
   westCourseBase.rotation.x = -Math.PI / 2;
   westCourseBase.position.set(-260, 0.04, 512);
   westCourseBase.receiveShadow = true;
@@ -544,13 +623,23 @@ export function buildUmGolfClubhouse3D(makeSign) {
 export function buildBriarwoodParkingAndRingRoad3D(worldGroup, makeSign, props = []) {
   const group = new THREE.Group();
 
-  // Expansive 270m x 160m Paved Ring Road & Drift Parking Lot Expanse (y = 0.06, weather-reactive!)
+  // Expansive 270m x 160m Paved Ring Road & Drift Parking Lot Expanse (y = 0.06, PBR weather-reactive!)
   const lotTex = createBriarwoodLotTexture();
+  const { normalMap: lotNorm, roughnessMap: lotRough } = getOverlayPbrDetailMaps('asphalt', {
+    width: 1024,
+    height: 512,
+    tilesX: 4,
+    tilesY: 2,
+  });
   const lotMat = new THREE.MeshStandardMaterial({
     map: lotTex,
+    normalMap: lotNorm,
+    normalScale: new THREE.Vector2(0.65, 0.65),
+    roughnessMap: lotRough,
     roughness: 0.82,
     metalness: 0.08,
   });
+  lotMat.userData = { pbrSurface: 'asphalt' };
   const lotPad = new THREE.Mesh(new THREE.PlaneGeometry(270, 160), lotMat);
   lotPad.rotation.x = -Math.PI / 2;
   lotPad.position.set(-150, 0.06, 710);
@@ -558,7 +647,14 @@ export function buildBriarwoodParkingAndRingRoad3D(worldGroup, makeSign, props =
   group.add(lotPad);
 
   // 4 Wide Paved Boulevard Entry Aprons connecting Ring Road seamlessly to Eisenhower, State, Briarwood Cir S & W
-  const apronMat = new THREE.MeshStandardMaterial({ color: 0x252932, roughness: 0.84, metalness: 0.08 });
+  const apronMat = createTiledPbrMaterial('asphalt', {
+    width: 24,
+    depth: 18,
+    tileMeters: 10,
+    roughness: 0.82,
+    metalness: 0.08,
+    normalScale: 0.65,
+  });
   const entrances = [
     { x: -150, z: 622, w: 24, d: 18 }, // North to W Eisenhower Pkwy
     { x: -150, z: 798, w: 24, d: 18 }, // South to Briarwood Cir S
@@ -573,7 +669,16 @@ export function buildBriarwoodParkingAndRingRoad3D(worldGroup, makeSign, props =
   }
 
   // Landscaped Curbed Parking Islands (low mountable curbs so high-speed drifts never snag!)
-  const islandGrassMat = new THREE.MeshStandardMaterial({ color: 0x3b733c, roughness: 0.9 });
+  const islandGrassMat = createTiledPbrMaterial('grass', {
+    width: 10.5,
+    depth: 3.5,
+    tileMeters: 8,
+    tintHex: 0x3b733c,
+    variant: 'mowed',
+    roughness: 0.96,
+    metalness: 0.0,
+    normalScale: 0.48,
+  });
   const islandTreeMat = new THREE.MeshStandardMaterial({ color: 0x2b6830, roughness: 0.84 });
   const trunkMat = new THREE.MeshStandardMaterial({ color: 0x4f3623, roughness: 0.94 });
   const islandCoords = [
@@ -889,8 +994,40 @@ export function buildHighwayCorridorRightOfWay3D(worldGroup, makeSign, colliders
 export function buildArbAirfieldRunwayAndTarmac3D(worldGroup, makeSign) {
   const air = new THREE.Group();
 
-  const airfieldTurfMat = new THREE.MeshStandardMaterial({ color: 0x335d36, roughness: 0.94 });
-  const tarmacMat = new THREE.MeshStandardMaterial({ color: 0x2a2f3a, roughness: 0.84, metalness: 0.08 });
+  const airfieldTurfMat = createTiledPbrMaterial('grass', {
+    width: 710,
+    depth: 86,
+    tileMeters: 18,
+    tintHex: 0x335d36,
+    variant: 'natural',
+    roughness: 0.96,
+    metalness: 0.0,
+    normalScale: 0.52,
+  });
+  const apronTarmacMat = createTiledPbrMaterial('asphalt', {
+    width: 357,
+    depth: 36,
+    tileMeters: 12,
+    roughness: 0.82,
+    metalness: 0.08,
+    normalScale: 0.65,
+  });
+  const taxiwayAlphaMat = createTiledPbrMaterial('asphalt', {
+    width: 650,
+    depth: 14,
+    tileMeters: 12,
+    roughness: 0.82,
+    metalness: 0.08,
+    normalScale: 0.65,
+  });
+  const connTarmacMat = createTiledPbrMaterial('asphalt', {
+    width: 24,
+    depth: 40,
+    tileMeters: 12,
+    roughness: 0.82,
+    metalness: 0.08,
+    normalScale: 0.65,
+  });
   const taxiYellowMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
   const edgeBlueMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
   const edgeWhiteMat = new THREE.MeshBasicMaterial({ color: 0xfef9c3 });
@@ -903,7 +1040,7 @@ export function buildArbAirfieldRunwayAndTarmac3D(worldGroup, makeSign) {
   air.add(fieldGrass);
 
   // Airside Paved Tarmac / Aircraft Apron in front of Hangars & Terminal (-255..+102, z = 1063..1098)
-  const apron = new THREE.Mesh(new THREE.PlaneGeometry(357, 36), tarmacMat);
+  const apron = new THREE.Mesh(new THREE.PlaneGeometry(357, 36), apronTarmacMat);
   apron.rotation.x = -Math.PI / 2;
   apron.position.set(-76.5, 0.085, 1080);
   apron.receiveShadow = true;
@@ -911,14 +1048,14 @@ export function buildArbAirfieldRunwayAndTarmac3D(worldGroup, makeSign) {
 
   // 3 Wide Open Vehicle Tarmac Entry Drives connecting Airport Dr (z=1025) straight onto the Apron & Runway!
   for (const [gx, gw] of [[-268, 30], [-92, 42], [28, 26], [96, 20]]) {
-    const gateDrive = new THREE.Mesh(new THREE.PlaneGeometry(gw, 38), tarmacMat);
+    const gateDrive = new THREE.Mesh(new THREE.PlaneGeometry(gw, 38), connTarmacMat);
     gateDrive.rotation.x = -Math.PI / 2;
     gateDrive.position.set(gx, 0.095, 1048);
     air.add(gateDrive);
   }
 
   // Parallel Taxiway Alpha (z = 1102, x = -325..+325, 14m wide) + Solid Yellow Taxi Centerline
-  const taxiwayAlpha = new THREE.Mesh(new THREE.PlaneGeometry(650, 14), tarmacMat);
+  const taxiwayAlpha = new THREE.Mesh(new THREE.PlaneGeometry(650, 14), taxiwayAlphaMat);
   taxiwayAlpha.rotation.x = -Math.PI / 2;
   taxiwayAlpha.position.set(0, 0.09, 1102);
   taxiwayAlpha.receiveShadow = true;
@@ -931,7 +1068,7 @@ export function buildArbAirfieldRunwayAndTarmac3D(worldGroup, makeSign) {
 
   // 5 Perpendicular Connector Taxiways linking Tarmac/Taxiway Alpha directly onto Runway 06/24 (z = 1140)
   for (const cx of [-315, -165, -18, 128, 315]) {
-    const conn = new THREE.Mesh(new THREE.PlaneGeometry(16, 40), tarmacMat);
+    const conn = new THREE.Mesh(new THREE.PlaneGeometry(16, 40), connTarmacMat);
     conn.rotation.x = -Math.PI / 2;
     conn.position.set(cx, 0.095, 1120);
     air.add(conn);
@@ -950,11 +1087,21 @@ export function buildArbAirfieldRunwayAndTarmac3D(worldGroup, makeSign) {
 
   // MAIN DRIVABLE RUNWAY 06/24 — 700m x 30m (x = -350..+350, z = 1140), 100% obstacle-free end-to-end!
   const runwayTex = createRunwayTexture();
+  const { normalMap: rwyNorm, roughnessMap: rwyRough } = getOverlayPbrDetailMaps('asphalt', {
+    width: 2048,
+    height: 256,
+    tilesX: 8,
+    tilesY: 1,
+  });
   const runwayMat = new THREE.MeshStandardMaterial({
     map: runwayTex,
+    normalMap: rwyNorm,
+    normalScale: new THREE.Vector2(0.65, 0.65),
+    roughnessMap: rwyRough,
     roughness: 0.82,
     metalness: 0.08,
   });
+  runwayMat.userData = { pbrSurface: 'asphalt' };
   const runwayMesh = new THREE.Mesh(new THREE.PlaneGeometry(700, 30), runwayMat);
   runwayMesh.rotation.x = -Math.PI / 2;
   runwayMesh.position.set(0, 0.13, 1140);
@@ -1225,11 +1372,21 @@ export function buildCostcoParkingLot3D(worldGroup, props = []) {
   const group = new THREE.Group();
 
   const lotTex = createCostcoLotTexture();
+  const { normalMap: costcoNorm, roughnessMap: costcoRough } = getOverlayPbrDetailMaps('asphalt', {
+    width: 512,
+    height: 512,
+    tilesX: 2,
+    tilesY: 2,
+  });
   const lotMat = new THREE.MeshStandardMaterial({
     map: lotTex,
+    normalMap: costcoNorm,
+    normalScale: new THREE.Vector2(0.65, 0.65),
+    roughnessMap: costcoRough,
     roughness: 0.82,
     metalness: 0.08,
   });
+  lotMat.userData = { pbrSurface: 'asphalt' };
   const lotMesh = new THREE.Mesh(new THREE.PlaneGeometry(212, 98), lotMat);
   lotMesh.rotation.x = -Math.PI / 2;
   lotMesh.position.set(242, 0.06, 1010);
@@ -1237,7 +1394,14 @@ export function buildCostcoParkingLot3D(worldGroup, props = []) {
   group.add(lotMesh);
 
   // Paved Driveway Aprons connecting Costco Lot & Gas Station to Airport Blvd (x=120 & z=1075) & E Ellsworth Rd (z=945)
-  const apronMat = new THREE.MeshStandardMaterial({ color: 0x252932, roughness: 0.84, metalness: 0.08 });
+  const apronMat = createTiledPbrMaterial('asphalt', {
+    width: 22,
+    depth: 18,
+    tileMeters: 10,
+    roughness: 0.82,
+    metalness: 0.08,
+    normalScale: 0.65,
+  });
   for (const ap of [
     { x: 128, z: 980,  w: 18, d: 18 }, // West Gas Station Entrance off Airport Blvd
     { x: 128, z: 1036, w: 18, d: 20 }, // West Main Lot Entrance off Airport Blvd

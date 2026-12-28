@@ -140,17 +140,23 @@ export class WeatherController {
       const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
       for (const m of mats) {
         if (!m || !m.color) continue;
-        // Road asphalt & plaza standard materials
-        if (m.map && m.roughness !== undefined && Math.abs(m.roughness - 0.82) < 0.03 && !seenRoad.has(m)) {
+        // Road asphalt, parking lots, runway & tarmac PBR materials
+        const isPbrAsphalt = m.userData && m.userData.pbrSurface === 'asphalt';
+        if ((isPbrAsphalt || (m.map && m.roughness !== undefined && Math.abs(m.roughness - 0.82) < 0.03)) && !seenRoad.has(m)) {
           seenRoad.add(m);
           this.cachedRoadMats.push({ mat: m, origRough: m.roughness, origMetal: m.metalness || 0.08 });
         }
-        // Grass & foliage materials (green/autumn hues without canvas sign maps)
-        if (!m.map && m.roughness !== undefined && m.roughness >= 0.8 && !seenNature.has(m)) {
+        // Grass & foliage materials (PBR grass surfaces + untextured foliage hues)
+        const isPbrGrass = m.userData && m.userData.pbrSurface === 'grass';
+        if (isPbrGrass && !seenNature.has(m)) {
+          const hex = m.userData.origHex !== undefined ? m.userData.origHex : (m.color.getHex ? m.color.getHex() : 0x335d36);
+          seenNature.add(m);
+          this.cachedNatureMats.push({ mat: m, origHex: hex, isGroundGrass: true });
+        } else if (!m.map && m.roughness !== undefined && m.roughness >= 0.8 && !seenNature.has(m)) {
           const hex = m.color.getHex ? m.color.getHex() : null;
           if (hex !== null && [0x335d36, 0x3b733c, 0x3f7545, 0x386c34, 0x8d8c38, 0x2b6830, 0x3b7d34, 0xc86a19, 0xa83226, 0x225429].includes(hex)) {
             seenNature.add(m);
-            this.cachedNatureMats.push({ mat: m, origHex: hex });
+            this.cachedNatureMats.push({ mat: m, origHex: hex, isGroundGrass: false });
           }
         }
       }
@@ -201,11 +207,13 @@ export class WeatherController {
     // Snow-blanketed Michigan grass & frost-dusted trees during Winter Blizzard!
     for (const n of this.cachedNatureMats) {
       if (mode.id === 'snow') {
-        n.mat.color.setHex(n.origHex === 0x335d36 || n.origHex === 0x3b733c ? 0xe2e8f0 : 0xcbd5e1);
+        n.mat.color.setHex(
+          n.isGroundGrass || n.origHex === 0x335d36 || n.origHex === 0x3b733c ? 0xe2e8f0 : 0xcbd5e1
+        );
       } else if (mode.id === 'autumn') {
         // Richer golden-crimson foliage during Autumn Game-Day!
-        if (n.origHex === 0x2b6830) n.mat.color.setHex(0xd97706);
-        else if (n.origHex === 0x3b7d34) n.mat.color.setHex(0xb45309);
+        if (!n.isGroundGrass && n.origHex === 0x2b6830) n.mat.color.setHex(0xd97706);
+        else if (!n.isGroundGrass && n.origHex === 0x3b7d34) n.mat.color.setHex(0xb45309);
         else n.mat.color.setHex(n.origHex);
       } else {
         n.mat.color.setHex(n.origHex);

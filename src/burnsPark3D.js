@@ -9,6 +9,7 @@ import {
   buildHighRiseRooftopCrown3D,
 } from './architecture3D.js';
 import { SIDEWALK_HEIGHT } from './worldData.js';
+import { createTiledPbrMaterial } from './pbrTextures.js';
 
 // Shared architectural & residential materials for South University & Burns Park
 const SOUTH_U_RED_BRICK = getMasonryMaterial('#7e2f24', '#4e1a13', { style: 'brick', repeatX: 3, repeatY: 3 });
@@ -55,12 +56,20 @@ const SHUTTER_PALETTE = [
   new THREE.MeshStandardMaterial({ color: 0x3b2a1e, roughness: 0.64 }), // Espresso Walnut
 ];
 
-const TUDOR_STUCCO_MAT = new THREE.MeshStandardMaterial({ color: 0xefe7d4, roughness: 0.86 });
+const TUDOR_STUCCO_MAT = ARCH_MATS.stuccoWarm;
 const TUDOR_TIMBER_MAT = new THREE.MeshStandardMaterial({ color: 0x362014, roughness: 0.78 });
 const TRIM_WHITE_MAT = HOUSE_TRIM_PALETTE[0];
 const PORCH_WOOD_MAT = new THREE.MeshStandardMaterial({ color: 0x6b4b32, roughness: 0.76 });
 const FOUNDATION_MAT = new THREE.MeshStandardMaterial({ color: 0x686b73, roughness: 0.92 });
-const DRIVEWAY_MAT = new THREE.MeshStandardMaterial({ color: 0xb0b3ba, roughness: 0.9 });
+const DRIVEWAY_MAT = createTiledPbrMaterial('concrete', {
+  width: 4,
+  depth: 16,
+  tileMeters: 5,
+  tintHex: 0xd9dce2,
+  roughness: 0.9,
+  metalness: 0.03,
+  normalScale: 0.55,
+});
 const BRICK_WALK_MAT = getMasonryMaterial('#8d4131', '#5a2419', { style: 'brick', repeatX: 2, repeatY: 6 });
 const HEDGE_MAT = new THREE.MeshStandardMaterial({ color: 0x245629, roughness: 0.88 });
 const SHRUB_FLOWER_MAT = new THREE.MeshStandardMaterial({ color: 0x356938, roughness: 0.86 });
@@ -1290,7 +1299,16 @@ export function buildBurnsParkCenterpiece3D({
   const park = new THREE.Group();
 
   // 1. Lush Manicured Burns Park Turf Apron (X: 134..226, Z: 254..396 -> 92m x 142m, y = 0.04)
-  const lawnMat = new THREE.MeshStandardMaterial({ color: 0x3b7a3d, roughness: 0.92 });
+  const lawnMat = createTiledPbrMaterial('grass', {
+    width: 92,
+    depth: 142,
+    tileMeters: 14,
+    tintHex: 0x3b7a3d,
+    variant: 'mowed',
+    roughness: 0.96,
+    metalness: 0.0,
+    normalScale: 0.5,
+  });
   const lawn = new THREE.Mesh(new THREE.PlaneGeometry(92, 142), lawnMat);
   lawn.rotation.x = -Math.PI / 2;
   lawn.position.set(180, 0.04, 325);
@@ -1298,24 +1316,50 @@ export function buildBurnsParkCenterpiece3D({
   park.add(lawn);
 
   // 2. Paved Walking Paths & Central Plaza (y = 0.08 — completely flat, drivable & walkable!)
-  const pathMat = new THREE.MeshStandardMaterial({ color: 0xc9c4b8, roughness: 0.86 });
+  const ewPathMat = createTiledPbrMaterial('concrete', {
+    width: 94,
+    depth: 4.6,
+    tileMeters: 6,
+    tintHex: 0xece8de,
+    roughness: 0.88,
+    metalness: 0.03,
+    normalScale: 0.58,
+  });
+  const nsPathMat = createTiledPbrMaterial('concrete', {
+    width: 4.2,
+    depth: 144,
+    tileMeters: 6,
+    tintHex: 0xece8de,
+    roughness: 0.88,
+    metalness: 0.03,
+    normalScale: 0.58,
+  });
+  const plazaPathMat = createTiledPbrMaterial('concrete', {
+    width: 14.4,
+    depth: 14.4,
+    tileMeters: 6,
+    tintHex: 0xece8de,
+    roughness: 0.88,
+    metalness: 0.03,
+    normalScale: 0.58,
+  });
   // E-W Wells St Park Promenade (connects Wells St West Gate X=133.4 to East Gate X=226.6!)
-  const ewPath = new THREE.Mesh(new THREE.PlaneGeometry(93.6, 4.6), pathMat);
+  const ewPath = new THREE.Mesh(new THREE.PlaneGeometry(93.6, 4.6), ewPathMat);
   ewPath.rotation.x = -Math.PI / 2;
   ewPath.position.set(180, 0.08, 325);
   ewPath.receiveShadow = true;
   // N-S Central Park Path (Hill St Z=253.4 to Stadium Blvd Z=396.6)
-  const nsPath = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 143.6), pathMat);
+  const nsPath = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 143.6), nsPathMat);
   nsPath.rotation.x = -Math.PI / 2;
   nsPath.position.set(180, 0.08, 325);
   nsPath.receiveShadow = true;
   // Perimeter Walking Loop (X = 141..219, Z = 261..389)
-  const perimN = new THREE.Mesh(new THREE.PlaneGeometry(80.8, 2.8), pathMat);
+  const perimN = new THREE.Mesh(new THREE.PlaneGeometry(80.8, 2.8), ewPathMat);
   perimN.rotation.x = -Math.PI / 2;
   perimN.position.set(180, 0.075, 261);
   const perimS = perimN.clone();
   perimS.position.set(180, 0.075, 389);
-  const perimW = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 128), pathMat);
+  const perimW = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 128), nsPathMat);
   perimW.rotation.x = -Math.PI / 2;
   perimW.position.set(141, 0.075, 325);
   const perimE = perimW.clone();
@@ -1326,14 +1370,23 @@ export function buildBurnsParkCenterpiece3D({
   const plazaOuter = new THREE.Mesh(new THREE.CylinderGeometry(8.8, 9.0, 0.12, 28), ARCH_MATS.limestoneLight);
   plazaOuter.position.set(180, 0.06, 325);
   plazaOuter.receiveShadow = true;
-  const plazaInner = new THREE.Mesh(new THREE.CylinderGeometry(7.2, 7.2, 0.14, 24), pathMat);
+  const plazaInner = new THREE.Mesh(new THREE.CylinderGeometry(7.2, 7.2, 0.14, 24), plazaPathMat);
   plazaInner.position.set(180, 0.065, 325);
   plazaInner.receiveShadow = true;
   park.add(plazaOuter, plazaInner);
 
   // 3. BURNS PARK BASEBALL / SOFTBALL DIAMOND (North Half: X = 148..214, Z = 263..318 — wide open & drivable!)
   const dirtMat = new THREE.MeshStandardMaterial({ color: 0xb99162, roughness: 0.95 });
-  const infieldGrassMat = new THREE.MeshStandardMaterial({ color: 0x458b44, roughness: 0.9 });
+  const infieldGrassMat = createTiledPbrMaterial('grass', {
+    width: 17.5,
+    depth: 17.5,
+    tileMeters: 9,
+    tintHex: 0x458b44,
+    variant: 'mowed',
+    roughness: 0.95,
+    metalness: 0.0,
+    normalScale: 0.45,
+  });
   const chalkMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
 
   // Clay Infield Diamond centered at (169, 283) spanning 26m x 26m (home plate at NW corner 156,270 facing SE outfield!)

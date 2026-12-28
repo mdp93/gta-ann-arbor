@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createTiledPbrMaterial } from './pbrTextures.js';
 import {
   getMasonryMaterial,
   ARCH_MATS,
@@ -604,8 +605,26 @@ export function buildNicholsArboretumExpansion3D(worldGroup, makeSign) {
   addTrailChain(riverTrail);
 
   // (D) Rolling 3D Glacial Moraine Hills & Dow Prairie Golden Tallgrass Meadow!
-  const hillGrassMat = new THREE.MeshStandardMaterial({ color: 0x386c34, roughness: 0.94 });
-  const prairieGoldMat = new THREE.MeshStandardMaterial({ color: 0x8d8c38, roughness: 0.92 });
+  const hillGrassMat = createTiledPbrMaterial('grass', {
+    width: 72,
+    depth: 88,
+    tileMeters: 16,
+    tintHex: 0x386c34,
+    variant: 'natural',
+    roughness: 0.96,
+    metalness: 0.0,
+    normalScale: 0.55,
+  });
+  const prairieGoldMat = createTiledPbrMaterial('grass', {
+    width: 68,
+    depth: 68,
+    tileMeters: 16,
+    tintHex: 0x8d8c38,
+    variant: 'natural',
+    roughness: 0.96,
+    metalness: 0.0,
+    normalScale: 0.55,
+  });
 
   const hills = [
     { x: 378, z: -135, rx: 36, rz: 44, h: 6.5 },

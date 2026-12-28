@@ -1,19 +1,20 @@
 import * as THREE from 'three';
+import { applyPbrTextureSettings, buildNormalCanvasFromBumpCanvas } from './pbrTextures.js';
 
-// Fine tactile masonry & stone micro-grain textures (subtle surface material grain ONLY — zero painted 2D windows!)
+// High-resolution tactile masonry, stone, stucco & architectural PBR textures (512x512 albedo + normal + roughness)
 const grainCache = new Map();
 
 export function getMasonryMaterial(baseHex, mortarHex, {
-  style = 'brick', // 'brick' | 'limestone' | 'terracotta' | 'concrete' | 'clapboard' | 'shingle' | 'metal_panel'
-  roughness = 0.84,
+  style = 'brick', // 'brick' | 'limestone' | 'terracotta' | 'concrete' | 'stucco' | 'clapboard' | 'shingle' | 'metal_panel'
+  roughness = 0.88,
   metalness = 0.05,
   repeatX = 2,
   repeatY = 2,
 } = {}) {
-  const key = `${baseHex}_${mortarHex}_${style}_${repeatX}_${repeatY}`;
+  const key = `${baseHex}_${mortarHex}_${style}_${roughness}_${metalness}_${repeatX}_${repeatY}`;
   if (grainCache.has(key)) return grainCache.get(key);
 
-  const S = 256;
+  const S = 512;
   const canvas = document.createElement('canvas');
   const bump = document.createElement('canvas');
   const rough = document.createElement('canvas');
@@ -25,101 +26,206 @@ export function getMasonryMaterial(baseHex, mortarHex, {
 
   ctx.fillStyle = baseHex;
   ctx.fillRect(0, 0, S, S);
-  bCtx.fillStyle = '#d0d0d0';
+  bCtx.fillStyle = '#d4d4d4';
   bCtx.fillRect(0, 0, S, S);
-  // Base surface roughness (slightly smoother than mortar joints so faces catch glancing sun/PMREM light)
+
+  // Base surface roughness (slightly smoother than mortar joints so faces catch glancing sun & streetlight)
   const faceRough = style === 'limestone'
-    ? '#c8c8c8'
-    : style === 'clapboard'
-      ? '#bdbdbd'
-      : style === 'metal_panel'
-        ? '#9e9e9e'
-        : '#cfcfcf';
+    ? '#bcbcbc'
+    : style === 'concrete'
+      ? '#c6c6c6'
+      : style === 'stucco'
+        ? '#d8d8d8'
+        : style === 'clapboard'
+          ? '#b8b8b8'
+          : style === 'metal_panel'
+            ? '#969696'
+            : '#c4c4c4';
   rCtx.fillStyle = faceRough;
   rCtx.fillRect(0, 0, S, S);
 
   if (style === 'brick' || style === 'terracotta') {
     const rows = 16;
-    const rh = S / rows;
-    const bw = 32;
+    const rh = S / rows; // 32px
+    const bw = 64;
+    const mortarW = 4;
     for (let r = 0; r < rows; r++) {
       const y = Math.round(r * rh);
       const off = (r % 2) * (bw / 2);
       for (let x = -bw; x < S + bw; x += bw) {
-        // Subtle natural brick-to-brick tonal variation
-        const shade = ((r * 17 + x * 7) % 5) - 2;
-        if (shade !== 0) {
-          ctx.fillStyle = shade > 0 ? 'rgba(255,235,215,0.06)' : 'rgba(20,10,5,0.08)';
-          ctx.fillRect(x + off + 1, y + 1, bw - 2, rh - 2);
-          rCtx.fillStyle = shade > 0 ? '#bfbfbf' : '#dcdcdc';
-          rCtx.fillRect(x + off + 1, y + 1, bw - 2, rh - 2);
+        const bx = x + off;
+        // Rich natural per-brick tonal & sheen variation (warm clay / kiln-fired iron-spot / sunlit face)
+        const h = ((r * 37 + Math.round(x / bw) * 19 + 7) % 11) - 5;
+        if (h !== 0) {
+          ctx.fillStyle = h > 0
+            ? `rgba(255,232,205,${(h * 0.018).toFixed(3)})`
+            : `rgba(18,8,4,${(-h * 0.022).toFixed(3)})`;
+          ctx.fillRect(bx + mortarW, y + mortarW, bw - mortarW, rh - mortarW);
+
+          const rShade = Math.max(158, Math.min(228, 196 - h * 6));
+          rCtx.fillStyle = `rgb(${rShade},${rShade},${rShade})`;
+          rCtx.fillRect(bx + mortarW, y + mortarW, bw - mortarW, rh - mortarW);
+
+          const bShade = Math.max(188, Math.min(238, 214 + h * 4));
+          bCtx.fillStyle = `rgb(${bShade},${bShade},${bShade})`;
+          bCtx.fillRect(bx + mortarW, y + mortarW, bw - mortarW, rh - mortarW);
         }
+        // Subtle crisp upper bevel highlight on brick face
+        ctx.fillStyle = 'rgba(255,245,235,0.05)';
+        ctx.fillRect(bx + mortarW, y + mortarW, bw - mortarW, 2);
+        bCtx.fillStyle = '#e8e8e8';
+        bCtx.fillRect(bx + mortarW, y + mortarW, bw - mortarW, 2);
+
+        // Recessed vertical mortar joint
         ctx.fillStyle = mortarHex;
-        ctx.fillRect(x + off, y, 2, rh);
-        bCtx.fillStyle = '#555555';
-        bCtx.fillRect(x + off, y, 2, rh);
-        rCtx.fillStyle = '#f5f5f5';
-        rCtx.fillRect(x + off, y, 2, rh);
+        ctx.fillRect(bx, y, mortarW, rh);
+        bCtx.fillStyle = '#404040';
+        bCtx.fillRect(bx, y, mortarW, rh);
+        rCtx.fillStyle = '#f8f8f8';
+        rCtx.fillRect(bx, y, mortarW, rh);
       }
+      // Recessed horizontal mortar bed joint
       ctx.fillStyle = mortarHex;
-      ctx.fillRect(0, y, S, 2);
-      bCtx.fillStyle = '#555555';
-      bCtx.fillRect(0, y, S, 2);
-      rCtx.fillStyle = '#f5f5f5';
-      rCtx.fillRect(0, y, S, 2);
+      ctx.fillRect(0, y, S, mortarW);
+      bCtx.fillStyle = '#3a3a3a';
+      bCtx.fillRect(0, y, S, mortarW);
+      rCtx.fillStyle = '#f8f8f8';
+      rCtx.fillRect(0, y, S, mortarW);
     }
   } else if (style === 'limestone') {
     const rows = 8;
+    const rh = S / rows; // 64px
+    const bw = 128;
+    const mortarW = 4;
+    for (let r = 0; r < rows; r++) {
+      const y = Math.round(r * rh);
+      const off = (r % 2) * (bw / 2);
+      for (let x = -bw; x < S + bw; x += bw) {
+        const bx = x + off;
+        const h = ((r * 23 + Math.round(x / bw) * 13 + 3) % 9) - 4;
+        if (h !== 0) {
+          ctx.fillStyle = h > 0
+            ? `rgba(255,248,236,${(h * 0.015).toFixed(3)})`
+            : `rgba(28,24,18,${(-h * 0.016).toFixed(3)})`;
+          ctx.fillRect(bx + mortarW, y + mortarW, bw - mortarW, rh - mortarW);
+
+          const rShade = Math.max(154, Math.min(220, 188 - h * 5));
+          rCtx.fillStyle = `rgb(${rShade},${rShade},${rShade})`;
+          rCtx.fillRect(bx + mortarW, y + mortarW, bw - mortarW, rh - mortarW);
+
+          const bShade = Math.max(196, Math.min(238, 218 + h * 4));
+          bCtx.fillStyle = `rgb(${bShade},${bShade},${bShade})`;
+          bCtx.fillRect(bx + mortarW, y + mortarW, bw - mortarW, rh - mortarW);
+        }
+        // Carved ashlar stone top highlight & bottom lip
+        bCtx.fillStyle = '#e6e6e6';
+        bCtx.fillRect(bx + mortarW, y + mortarW, bw - mortarW, 2);
+
+        ctx.fillStyle = mortarHex;
+        ctx.fillRect(bx, y, mortarW, rh);
+        bCtx.fillStyle = '#606060';
+        bCtx.fillRect(bx, y, mortarW, rh);
+        rCtx.fillStyle = '#f4f4f4';
+        rCtx.fillRect(bx, y, mortarW, rh);
+      }
+      ctx.fillStyle = mortarHex;
+      ctx.fillRect(0, y, S, mortarW);
+      bCtx.fillStyle = '#5a5a5a';
+      bCtx.fillRect(0, y, S, mortarW);
+      rCtx.fillStyle = '#f4f4f4';
+      rCtx.fillRect(0, y, S, mortarW);
+    }
+  } else if (style === 'concrete') {
+    // Architectural precast concrete panels with crisp reveal seams & form-tie dimples
+    const cols = 2;
+    const rows = 4;
+    const cw = S / cols;
     const rh = S / rows;
     for (let r = 0; r < rows; r++) {
       const y = Math.round(r * rh);
-      ctx.fillStyle = mortarHex;
-      ctx.fillRect(0, y, S, 2);
-      bCtx.fillStyle = '#7a7a7a';
-      bCtx.fillRect(0, y, S, 2);
-      rCtx.fillStyle = '#f2f2f2';
-      rCtx.fillRect(0, y, S, 2);
-      const bw = 64;
-      const off = (r % 2) * 32;
-      for (let x = off; x < S; x += bw) {
-        ctx.fillRect(x, y, 2, rh);
-        bCtx.fillRect(x, y, 2, rh);
-        rCtx.fillRect(x, y, 2, rh);
+      for (let c = 0; c < cols; c++) {
+        const x = Math.round(c * cw);
+        const h = ((r * 7 + c * 11) % 5) - 2;
+        if (h !== 0) {
+          ctx.fillStyle = h > 0 ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.035)';
+          ctx.fillRect(x + 3, y + 3, cw - 6, rh - 6);
+        }
+        // Subtle form-tie dimples
+        for (const tx of [x + 34, x + cw - 34]) {
+          ctx.fillStyle = 'rgba(0,0,0,0.12)';
+          ctx.fillRect(tx - 2, y + rh * 0.5 - 2, 4, 4);
+          bCtx.fillStyle = '#707070';
+          bCtx.fillRect(tx - 2, y + rh * 0.5 - 2, 4, 4);
+        }
       }
+      ctx.fillStyle = mortarHex;
+      ctx.fillRect(0, y, S, 3);
+      bCtx.fillStyle = '#585858';
+      bCtx.fillRect(0, y, S, 3);
+      rCtx.fillStyle = '#f0f0f0';
+      rCtx.fillRect(0, y, S, 3);
+    }
+    for (let c = 0; c < cols; c++) {
+      const x = Math.round(c * cw);
+      ctx.fillStyle = mortarHex;
+      ctx.fillRect(x, 0, 3, S);
+      bCtx.fillStyle = '#585858';
+      bCtx.fillRect(x, 0, 3, S);
+      rCtx.fillStyle = '#f0f0f0';
+      rCtx.fillRect(x, 0, 3, S);
+    }
+  } else if (style === 'stucco') {
+    // Organic troweled plaster & warm architectural stucco mottling
+    for (let i = 0; i < 420; i++) {
+      const x = (i * 97) % S;
+      const y = (i * 193) % S;
+      const w = 14 + (i % 24);
+      const h = 8 + ((i * 7) % 16);
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(255,250,240,0.045)' : 'rgba(40,30,18,0.04)';
+      ctx.fillRect(x, y, w, h);
+      bCtx.fillStyle = i % 2 === 0 ? '#dfdfdf' : '#bebebe';
+      bCtx.fillRect(x, y, w, h);
+      rCtx.fillStyle = i % 3 === 0 ? '#e6e6e6' : '#d2d2d2';
+      rCtx.fillRect(x, y, w, h);
     }
   } else if (style === 'clapboard') {
-    for (let y = 0; y < S; y += 14) {
-      ctx.fillStyle = 'rgba(0,0,0,0.16)';
-      ctx.fillRect(0, y, S, 2);
-      bCtx.fillStyle = '#606060';
-      bCtx.fillRect(0, y, S, 3);
-      rCtx.fillStyle = '#ececec';
-      rCtx.fillRect(0, y, S, 3);
+    for (let y = 0; y < S; y += 28) {
+      ctx.fillStyle = 'rgba(255,255,255,0.04)';
+      ctx.fillRect(0, y + 4, S, 3);
+      ctx.fillStyle = 'rgba(0,0,0,0.18)';
+      ctx.fillRect(0, y, S, 4);
+      bCtx.fillStyle = '#525252';
+      bCtx.fillRect(0, y, S, 5);
+      rCtx.fillStyle = '#efefef';
+      rCtx.fillRect(0, y, S, 5);
     }
   } else if (style === 'shingle') {
     const rows = 16;
     const rh = S / rows;
-    const sw = 24;
+    const sw = 48;
     for (let r = 0; r < rows; r++) {
       const y = Math.round(r * rh);
       const off = (r % 2) * (sw / 2);
       for (let x = -sw; x < S + sw; x += sw) {
-        const shade = ((r * 13 + x * 5) % 5) - 2;
+        const shade = ((r * 13 + Math.round(x / sw) * 5) % 5) - 2;
         if (shade !== 0) {
-          ctx.fillStyle = shade > 0 ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.08)';
-          ctx.fillRect(x + off + 1, y + 1, sw - 2, rh - 2);
+          ctx.fillStyle = shade > 0 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.09)';
+          ctx.fillRect(x + off + 2, y + 2, sw - 4, rh - 4);
+          const rVal = shade > 0 ? '#bdbdbd' : '#dcdcdc';
+          rCtx.fillStyle = rVal;
+          rCtx.fillRect(x + off + 2, y + 2, sw - 4, rh - 4);
         }
         ctx.fillStyle = mortarHex;
-        ctx.fillRect(x + off, y + 3, 2, rh - 3);
-        bCtx.fillStyle = '#5a5a5a';
-        bCtx.fillRect(x + off, y + 3, 2, rh - 3);
+        ctx.fillRect(x + off, y + 5, 3, rh - 5);
+        bCtx.fillStyle = '#505050';
+        bCtx.fillRect(x + off, y + 5, 3, rh - 5);
       }
-      ctx.fillStyle = 'rgba(0,0,0,0.22)';
-      ctx.fillRect(0, y + rh - 2, S, 2);
-      bCtx.fillStyle = '#4c4c4c';
-      bCtx.fillRect(0, y + rh - 2, S, 2);
-      rCtx.fillStyle = '#efefef';
-      rCtx.fillRect(0, y + rh - 2, S, 2);
+      ctx.fillStyle = 'rgba(0,0,0,0.24)';
+      ctx.fillRect(0, y + rh - 4, S, 4);
+      bCtx.fillStyle = '#404040';
+      bCtx.fillRect(0, y + rh - 4, S, 4);
+      rCtx.fillStyle = '#f2f2f2';
+      rCtx.fillRect(0, y + rh - 4, S, 4);
     }
   } else if (style === 'metal_panel') {
     const cols = 4;
@@ -129,52 +235,56 @@ export function getMasonryMaterial(baseHex, mortarHex, {
     for (let r = 0; r < rows; r++) {
       const y = Math.round(r * rh);
       ctx.fillStyle = mortarHex;
-      ctx.fillRect(0, y, S, 3);
-      bCtx.fillStyle = '#484848';
-      bCtx.fillRect(0, y, S, 3);
+      ctx.fillRect(0, y, S, 5);
+      bCtx.fillStyle = '#383838';
+      bCtx.fillRect(0, y, S, 5);
       rCtx.fillStyle = '#dcdcdc';
-      rCtx.fillRect(0, y, S, 3);
+      rCtx.fillRect(0, y, S, 5);
     }
     for (let c = 0; c < cols; c++) {
       const x = Math.round(c * cw);
       ctx.fillStyle = mortarHex;
-      ctx.fillRect(x, 0, 3, S);
-      bCtx.fillStyle = '#484848';
-      bCtx.fillRect(x, 0, 3, S);
+      ctx.fillRect(x, 0, 5, S);
+      bCtx.fillStyle = '#383838';
+      bCtx.fillRect(x, 0, 5, S);
       rCtx.fillStyle = '#dcdcdc';
-      rCtx.fillRect(x, 0, 3, S);
+      rCtx.fillRect(x, 0, 5, S);
     }
   }
 
-  // Fine mineral grain
-  for (let i = 0; i < 650; i++) {
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.045)';
-    ctx.fillRect((i * 79) % S, (i * 149) % S, 2, 2);
+  // Crisp mineral / aggregate micro-grain across all 3 maps
+  const grainCount = style === 'stucco' ? 3200 : 2400;
+  for (let i = 0; i < grainCount; i++) {
+    const gx = (i * 137) % S;
+    const gy = (i * 251) % S;
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.055)';
+    ctx.fillRect(gx, gy, 2, 2);
+    bCtx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.07)';
+    bCtx.fillRect(gx, gy, 2, 2);
   }
 
-  const map = new THREE.CanvasTexture(canvas);
-  map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  if (map.repeat) map.repeat.set(Math.max(1, repeatX), Math.max(1, repeatY));
-  map.colorSpace = THREE.SRGBColorSpace;
+  const rx = Math.max(1, repeatX);
+  const ry = Math.max(1, repeatY);
 
-  const bumpMap = new THREE.CanvasTexture(bump);
-  bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
-  if (bumpMap.repeat) bumpMap.repeat.set(Math.max(1, repeatX), Math.max(1, repeatY));
+  const map = applyPbrTextureSettings(new THREE.CanvasTexture(canvas), { repeatX: rx, repeatY: ry, srgb: true });
+  const normalCanvas = buildNormalCanvasFromBumpCanvas(bump, style === 'metal_panel' ? 2.2 : 2.8);
+  const normalMap = applyPbrTextureSettings(new THREE.CanvasTexture(normalCanvas), { repeatX: rx, repeatY: ry, srgb: false });
+  const roughnessMap = applyPbrTextureSettings(new THREE.CanvasTexture(rough), { repeatX: rx, repeatY: ry, srgb: false });
 
-  const roughnessMap = new THREE.CanvasTexture(rough);
-  roughnessMap.wrapS = roughnessMap.wrapT = THREE.RepeatWrapping;
-  if (roughnessMap.repeat) roughnessMap.repeat.set(Math.max(1, repeatX), Math.max(1, repeatY));
-
-  // Keep non-metallic masonry >=0.92 so WeatherController never mistakes wall maps for 0.82 road asphalt
-  const safeRoughness = style === 'metal_panel' ? Math.min(roughness, 0.55) : Math.max(roughness, 0.92);
+  // Keep non-metallic masonry >=0.88 so WeatherController never mistakes wall maps for 0.82 road asphalt
+  const safeRoughness = style === 'metal_panel' ? Math.min(roughness, 0.55) : Math.max(roughness, 0.88);
+  const nScale = style === 'metal_panel' ? 0.55 : style === 'stucco' ? 0.52 : 0.78;
   const mat = new THREE.MeshStandardMaterial({
     map,
-    bumpMap,
-    bumpScale: style === 'metal_panel' ? 0.34 : 0.58,
+    normalMap,
+    normalScale: new THREE.Vector2(nScale, nScale),
     roughnessMap,
     roughness: safeRoughness,
     metalness,
   });
+  mat.userData = mat.userData || {};
+  mat.userData.pbrSurface = 'masonry';
+
   grainCache.set(key, mat);
   return mat;
 }
@@ -220,11 +330,12 @@ export const ARCH_MATS = {
   }),
 
   limestone: getMasonryMaterial('#d6cebe', '#b7ae9c', { style: 'limestone', repeatX: 2, repeatY: 2 }),
-  limestoneLight: new THREE.MeshStandardMaterial({ color: 0xe4ddd0, roughness: 0.68, metalness: 0.04 }),
-  precastWhite: new THREE.MeshStandardMaterial({ color: 0xebe8e1, roughness: 0.58, metalness: 0.06 }),
-  graniteDark: new THREE.MeshStandardMaterial({ color: 0x3b4049, roughness: 0.6, metalness: 0.18 }),
-  slateRoof: new THREE.MeshStandardMaterial({ color: 0x222c3a, roughness: 0.66, metalness: 0.18 }),
-  redTileRoof: new THREE.MeshStandardMaterial({ color: 0x8f3424, roughness: 0.65, metalness: 0.1 }),
+  limestoneLight: getMasonryMaterial('#e4ddd0', '#c8bfb0', { style: 'limestone', roughness: 0.88, metalness: 0.04, repeatX: 2, repeatY: 2 }),
+  precastWhite: getMasonryMaterial('#ebe8e1', '#d4d0c7', { style: 'concrete', roughness: 0.88, metalness: 0.05, repeatX: 2, repeatY: 2 }),
+  stuccoWarm: getMasonryMaterial('#efe7d4', '#dfd5be', { style: 'stucco', roughness: 0.90, metalness: 0.02, repeatX: 2, repeatY: 2 }),
+  graniteDark: getMasonryMaterial('#3b4049', '#252931', { style: 'limestone', roughness: 0.88, metalness: 0.16, repeatX: 2, repeatY: 2 }),
+  slateRoof: getMasonryMaterial('#222c3a', '#131922', { style: 'shingle', roughness: 0.88, metalness: 0.14, repeatX: 3, repeatY: 3 }),
+  redTileRoof: getMasonryMaterial('#8f3424', '#5c1d13', { style: 'shingle', roughness: 0.88, metalness: 0.08, repeatX: 3, repeatY: 3 }),
   copperPatina: new THREE.MeshStandardMaterial({ color: 0x34967d, roughness: 0.42, metalness: 0.48 }),
   bronze: new THREE.MeshStandardMaterial({ color: 0x4a3b2c, roughness: 0.36, metalness: 0.72 }),
   brassGold: new THREE.MeshStandardMaterial({ color: 0xd4af37, roughness: 0.25, metalness: 0.86 }),

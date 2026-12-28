@@ -9,6 +9,7 @@ import {
   SIDEWALK_HEIGHT,
 } from './worldData.js';
 import { buildRealisticStreetsAndSigns } from './streetscape.js';
+import { createTiledPbrMaterial } from './pbrTextures.js';
 import {
   getMasonryMaterial,
   ARCH_MATS,
@@ -162,8 +163,22 @@ export function buildAnnArborWorld(scene) {
   const collegiateBrickMat = getMasonryMaterial('#7d2f24', '#521c15', { style: 'brick', repeatX: 3, repeatY: 3 });
   const historicBrownBrickMat = getMasonryMaterial('#5c3a2d', '#3a2219', { style: 'brick', repeatX: 3, repeatY: 3 });
   const modernOrangeBrickMat = getMasonryMaterial('#a45136', '#6e321e', { style: 'brick', repeatX: 3, repeatY: 3 });
-  const urbanPlazaMat = new THREE.MeshStandardMaterial({ color: 0xb5b8c0, roughness: 0.88 });
-  const brickPlazaMat = new THREE.MeshStandardMaterial({ color: 0x823b2c, roughness: 0.88 });
+  const urbanPlazaMat = createTiledPbrMaterial('concrete', {
+    width: 18,
+    depth: 18,
+    tileMeters: 6,
+    tintHex: 0xe6e8ee,
+    roughness: 0.88,
+    metalness: 0.04,
+    normalScale: 0.58,
+  });
+  const brickPlazaMat = getMasonryMaterial('#823b2c', '#532117', {
+    style: 'brick',
+    roughness: 0.88,
+    metalness: 0.04,
+    repeatX: 4,
+    repeatY: 4,
+  });
 
   // Place a bespoke 3D Landmark Model with paved plaza apron, collider(s), and minimap footprint
   function placeLandmark3D(meshGroup, {
@@ -256,9 +271,18 @@ export function buildAnnArborWorld(scene) {
   }
 
   // 1. TERRAIN & HURON RIVER VALLEY
-  const grassMat = new THREE.MeshStandardMaterial({ color: 0x335d36, roughness: 0.94 });
+  const northGrassMat = createTiledPbrMaterial('grass', {
+    width: 1100,
+    depth: 360,
+    tileMeters: 22,
+    tintHex: 0x335d36,
+    variant: 'natural',
+    roughness: 0.96,
+    metalness: 0.0,
+    normalScale: 0.52,
+  });
 
-  const northGround = new THREE.Mesh(new THREE.BoxGeometry(1100, 3, 360), grassMat);
+  const northGround = new THREE.Mesh(new THREE.BoxGeometry(1100, 3, 360), northGrassMat);
   northGround.position.set(55, -1.5, -514.5);
   northGround.receiveShadow = true;
   worldGroup.add(northGround);
@@ -266,7 +290,17 @@ export function buildAnnArborWorld(scene) {
   const southNorthEdge = -265.5;
   const southFarEdge = WORLD_BOUNDS.maxZ + 80;
   const southDepth = southFarEdge - southNorthEdge;
-  const southGround = new THREE.Mesh(new THREE.BoxGeometry(1160, 3, southDepth), grassMat);
+  const southGrassMat = createTiledPbrMaterial('grass', {
+    width: 1160,
+    depth: southDepth,
+    tileMeters: 22,
+    tintHex: 0x335d36,
+    variant: 'natural',
+    roughness: 0.96,
+    metalness: 0.0,
+    normalScale: 0.52,
+  });
+  const southGround = new THREE.Mesh(new THREE.BoxGeometry(1160, 3, southDepth), southGrassMat);
   southGround.position.set(55, -1.5, (southNorthEdge + southFarEdge) / 2);
   southGround.receiveShadow = true;
   worldGroup.add(southGround);
@@ -412,9 +446,19 @@ export function buildAnnArborWorld(scene) {
   addBusShelter(-132, 626, Math.PI);
 
   // 3. CENTRAL CAMPUS — TRUE 3D MULTI-PART ARCHITECTURAL LANDMARKS!
+  const diagLawnMat = createTiledPbrMaterial('grass', {
+    width: 94,
+    depth: 148,
+    tileMeters: 14,
+    tintHex: 0x3b733c,
+    variant: 'mowed',
+    roughness: 0.96,
+    metalness: 0.0,
+    normalScale: 0.5,
+  });
   const diagLawn = new THREE.Mesh(
     new THREE.PlaneGeometry(94, 148),
-    new THREE.MeshStandardMaterial({ color: 0x3b733c, roughness: 0.92 })
+    diagLawnMat
   );
   diagLawn.rotation.x = -Math.PI / 2;
   diagLawn.position.set(60, 0.04, 58);

@@ -4,6 +4,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { getDistrictAt, getSurfaceElevation } from './worldData.js';
+import { configurePbrAnisotropy } from './pbrTextures.js';
 import { buildAnnArborWorld } from './worldBuilder.js';
 import { buildPbrEnvironment, AtmosphereController, configureSunShadows } from './environment.js';
 import { WeatherController } from './weather.js';
@@ -224,6 +225,7 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.12;
+configurePbrAnisotropy(renderer);
 container.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();

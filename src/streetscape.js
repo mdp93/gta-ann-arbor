@@ -10,6 +10,14 @@ import {
   getIntersectionInfo,
 } from './worldData.js';
 import { makeLabelTexture } from './worldBuilder.js';
+import {
+  applyPbrTextureSettings,
+  buildNormalCanvasFromBumpCanvas,
+  createTiledPbrMaterial,
+  getOverlayPbrDetailMaps,
+  getSurfaceBaseCanvases,
+  tileCanvasOnto,
+} from './pbrTextures.js';
 
 // High-resolution procedural canvas texture for Ann Arbor streets with full lane information:
 // - Double solid yellow centerline
@@ -25,22 +33,25 @@ function createRoadLaneTexture(road, segLen) {
   canvas.height = H;
   const ctx = canvas.getContext('2d');
 
-  // 1. Rich Asphalt Base + Aggregate Grain + Dual Tire-Wear Polish Tracks
-  ctx.fillStyle = '#252932';
-  ctx.fillRect(0, 0, W, H);
+  // 1. Rich Tiled PBR Asphalt Base + Aggregate Grain + Dual Tire-Wear Polish Tracks
+  const { albedo: asphaltBase } = getSurfaceBaseCanvases('asphalt');
+  const vTiles = Math.max(2, Math.min(8, Math.round(segLen / 16)));
+  if (!tileCanvasOnto(ctx, asphaltBase, W, H, 1, vTiles)) {
+    ctx.fillStyle = '#252932';
+    ctx.fillRect(0, 0, W, H);
+    for (let i = 0; i < 2200; i++) {
+      const x = (i * 97) % W;
+      const y = (i * 179) % H;
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.045)' : 'rgba(0,0,0,0.09)';
+      ctx.fillRect(x, y, 2, 2);
+    }
+  }
 
   // Subtle lighter/darker wheel wear tracks inside travel lanes
   const wearCenters = [115, 195, 317, 397];
   for (const wx of wearCenters) {
     ctx.fillStyle = 'rgba(255, 255, 255, 0.025)';
     ctx.fillRect(wx - 16, 0, 32, H);
-  }
-
-  for (let i = 0; i < 2200; i++) {
-    const x = (i * 97) % W;
-    const y = (i * 179) % H;
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.045)' : 'rgba(0,0,0,0.09)';
-    ctx.fillRect(x, y, 2, 2);
   }
 
   // Concrete gutter strip right along left & right curbs
@@ -242,54 +253,119 @@ function createRoadLaneTexture(road, segLen) {
   ctx.fillRect(cx + 8, 22, W - cx - 26, 15);
   ctx.fillRect(18, H - 37, cx - 26, 15);
 
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+  const tex = applyPbrTextureSettings(new THREE.CanvasTexture(canvas), {
+    repeatX: 1,
+    repeatY: 1,
+    srgb: true,
+    wrap: false,
+  });
+  return { tex, vTiles };
 }
 
-// Crisp concrete sidewalk + brick tree-lawn paver ribbon texture
-function createSidewalkTexture() {
+// Crisp 512x512 PBR concrete sidewalk + brick tree-lawn paver ribbon texture set (albedo + normal + roughness)
+function createSidewalkPbrCanvases() {
+  const W = 512;
+  const H = 512;
   const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 512;
+  const bump = document.createElement('canvas');
+  const rough = document.createElement('canvas');
+  canvas.width = bump.width = rough.width = W;
+  canvas.height = bump.height = rough.height = H;
   const ctx = canvas.getContext('2d');
+  const bCtx = bump.getContext('2d');
+  const rCtx = rough.getContext('2d');
 
-  // Concrete slab surface
-  ctx.fillStyle = '#c4c7ce';
-  ctx.fillRect(0, 0, 256, 512);
+  // Tile PBR concrete base across concrete slab surface
+  const { albedo: concBase, rough: concRough } = getSurfaceBaseCanvases('concrete');
+  if (!tileCanvasOnto(ctx, concBase, W, H, 1, 1)) {
+    ctx.fillStyle = '#c4c7ce';
+    ctx.fillRect(0, 0, W, H);
+  }
+  bCtx.fillStyle = '#d4d4d4';
+  bCtx.fillRect(0, 0, W, H);
+  if (!tileCanvasOnto(rCtx, concRough, W, H, 1, 1)) {
+    rCtx.fillStyle = '#dcdcdc';
+    rCtx.fillRect(0, 0, W, H);
+  }
 
-  // Concrete Curb edge on street side (left strip x = 0..24)
-  ctx.fillStyle = '#d8dce3';
-  ctx.fillRect(0, 0, 22, 512);
-  ctx.fillStyle = '#8b929e';
-  ctx.fillRect(22, 0, 3, 512);
+  // Concrete Curb edge on street side (left strip x = 0..48)
+  ctx.fillStyle = 'rgba(222, 226, 234, 0.72)';
+  ctx.fillRect(0, 0, 44, H);
+  ctx.fillStyle = '#7e8592';
+  ctx.fillRect(44, 0, 5, H);
+  bCtx.fillStyle = '#e4e4e4';
+  bCtx.fillRect(0, 0, 44, H);
+  bCtx.fillStyle = '#505050';
+  bCtx.fillRect(44, 0, 5, H);
+  rCtx.fillStyle = '#c8c8c8';
+  rCtx.fillRect(0, 0, 44, H);
 
-  // Ann Arbor Red-Brick Boulevard Tree-Lawn Paver Strip (x = 25..78)
+  // Ann Arbor Red-Brick Boulevard Tree-Lawn Paver Strip (x = 49..156)
   ctx.fillStyle = '#8c3f2f';
-  ctx.fillRect(25, 0, 52, 512);
-  ctx.fillStyle = '#682b1e';
-  for (let y = 0; y < 512; y += 16) {
-    ctx.fillRect(25, y, 52, 2);
+  ctx.fillRect(49, 0, 107, H);
+  bCtx.fillStyle = '#cccccc';
+  bCtx.fillRect(49, 0, 107, H);
+  rCtx.fillStyle = '#cfcfcf';
+  rCtx.fillRect(49, 0, 107, H);
+
+  const brickH = 16;
+  const brickW = 36;
+  for (let r = 0; r < H / brickH; r++) {
+    const y = r * brickH;
+    const off = (r % 2) * (brickW / 2);
+    for (let x = 49 - brickW; x < 156; x += brickW) {
+      const bx = Math.max(49, x + off);
+      const bw = Math.min(156, x + off + brickW) - bx;
+      if (bw > 3) {
+        const shade = ((r * 17 + x * 7) % 5) - 2;
+        if (shade !== 0) {
+          ctx.fillStyle = shade > 0 ? 'rgba(255,232,210,0.08)' : 'rgba(20,8,4,0.11)';
+          ctx.fillRect(bx + 2, y + 2, bw - 3, brickH - 3);
+        }
+        ctx.fillStyle = '#5e2519';
+        ctx.fillRect(bx, y, 2, brickH);
+        bCtx.fillStyle = '#484848';
+        bCtx.fillRect(bx, y, 2, brickH);
+        rCtx.fillStyle = '#f5f5f5';
+        rCtx.fillRect(bx, y, 2, brickH);
+      }
+    }
+    ctx.fillStyle = '#5e2519';
+    ctx.fillRect(49, y, 107, 2);
+    bCtx.fillStyle = '#484848';
+    bCtx.fillRect(49, y, 107, 2);
+    rCtx.fillStyle = '#f5f5f5';
+    rCtx.fillRect(49, y, 107, 2);
   }
 
-  // Sidewalk Concrete Expansion Control Joints
-  ctx.fillStyle = '#9aa0ab';
-  for (let y = 0; y < 512; y += 64) {
-    ctx.fillRect(0, y, 256, 3);
+  // Sidewalk Concrete Expansion Control Joints (crisp beveled grooves)
+  for (let y = 0; y < H; y += 128) {
+    ctx.fillStyle = 'rgba(92, 98, 110, 0.72)';
+    ctx.fillRect(0, y, W, 4);
+    bCtx.fillStyle = '#464646';
+    bCtx.fillRect(0, y, W, 4);
+    rCtx.fillStyle = '#f6f6f6';
+    rCtx.fillRect(0, y, W, 4);
   }
-  ctx.fillRect(166, 0, 2, 512);
+  ctx.fillStyle = 'rgba(92, 98, 110, 0.65)';
+  ctx.fillRect(332, 0, 3, H);
+  bCtx.fillStyle = '#525252';
+  bCtx.fillRect(332, 0, 3, H);
+  rCtx.fillStyle = '#f4f4f4';
+  rCtx.fillRect(332, 0, 3, H);
 
   // Subtle aggregate speckle
-  for (let i = 0; i < 700; i++) {
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)';
-    ctx.fillRect((i * 61) % 256, (i * 113) % 512, 2, 2);
+  for (let i = 0; i < 1400; i++) {
+    const gx = (i * 127) % W;
+    const gy = (i * 223) % H;
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)';
+    ctx.fillRect(gx, gy, 2, 2);
+    bCtx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)';
+    bCtx.fillRect(gx, gy, 2, 2);
   }
 
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+  const normal = buildNormalCanvasFromBumpCanvas(bump, 2.4);
+  return { albedo: canvas, normal, rough };
 }
 
 // Street Name Blade Texture (Authentic Ann Arbor Reflective Green & White Municipal Sign)
@@ -356,16 +432,66 @@ export function buildRealisticStreetsAndSigns(worldGroup, colliders, props = [])
   const swW = SIDEWALK_WIDTH;      // 5.4
   const swH = SIDEWALK_HEIGHT;     // 0.24
 
-  const baseAsphaltMat = new THREE.MeshStandardMaterial({ color: 0x252932, roughness: 0.84, metalness: 0.08 });
-  const swBaseTex = createSidewalkTexture();
-  const cornerConcreteMat = new THREE.MeshStandardMaterial({ color: 0xc5c8cf, roughness: 0.86 });
-  const curbFaceMat = new THREE.MeshStandardMaterial({ color: 0x7e8591, roughness: 0.92 });
+  const baseAsphaltMat = createTiledPbrMaterial('asphalt', {
+    width: ROAD_WIDTH + 0.3,
+    depth: ROAD_WIDTH + 0.3,
+    tileMeters: 10,
+    roughness: 0.82,
+    metalness: 0.08,
+    normalScale: 0.65,
+  });
+  const swPbrCanvases = createSidewalkPbrCanvases();
+  const swMatCache = new Map();
+  const getSidewalkTopMat = (repY) => {
+    const qy = Math.max(1, Math.round(repY));
+    if (swMatCache.has(qy)) return swMatCache.get(qy);
+    const map = applyPbrTextureSettings(new THREE.CanvasTexture(swPbrCanvases.albedo), { repeatX: 1, repeatY: qy, srgb: true });
+    const normalMap = applyPbrTextureSettings(new THREE.CanvasTexture(swPbrCanvases.normal), { repeatX: 1, repeatY: qy, srgb: false });
+    const roughnessMap = applyPbrTextureSettings(new THREE.CanvasTexture(swPbrCanvases.rough), { repeatX: 1, repeatY: qy, srgb: false });
+    const m = new THREE.MeshStandardMaterial({
+      map,
+      normalMap,
+      normalScale: new THREE.Vector2(0.62, 0.62),
+      roughnessMap,
+      roughness: 0.88,
+      metalness: 0.04,
+    });
+    m.userData = { pbrSurface: 'concrete' };
+    swMatCache.set(qy, m);
+    return m;
+  };
+  const cornerConcreteMat = createTiledPbrMaterial('concrete', {
+    width: swW,
+    depth: swW,
+    tileMeters: 5.4,
+    tintHex: 0xf4f5f7,
+    roughness: 0.88,
+    metalness: 0.04,
+    normalScale: 0.6,
+  });
+  const curbFaceMat = createTiledPbrMaterial('concrete', {
+    width: 6,
+    depth: 1,
+    tileMeters: 6,
+    tintHex: 0x9aa1ad,
+    roughness: 0.92,
+    metalness: 0.04,
+    normalScale: 0.5,
+  });
   const tactileAdaMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.72 });
   const crosswalkWhiteMat = new THREE.MeshStandardMaterial({ color: 0xe5e7eb, roughness: 0.9, metalness: 0.0 });
   const postSteelMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.35, metalness: 0.78 });
   const flangeMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.7 });
   const bridgeSteelMat = new THREE.MeshStandardMaterial({ color: 0x335374, roughness: 0.38, metalness: 0.72 });
-  const bridgeConcreteMat = new THREE.MeshStandardMaterial({ color: 0x9ca3af, roughness: 0.85 });
+  const bridgeConcreteMat = createTiledPbrMaterial('concrete', {
+    width: 16,
+    depth: 48,
+    tileMeters: 8,
+    tintHex: 0xd0d4dc,
+    roughness: 0.88,
+    metalness: 0.04,
+    normalScale: 0.55,
+  });
   const stopSignMat = new THREE.MeshBasicMaterial({ map: makeStopSignTexture(), transparent: true, side: THREE.DoubleSide });
 
   const registerSignProp = (mesh, x, z, baseY, origRotY = 0, speedMult = 0.92) => {
@@ -644,13 +770,23 @@ export function buildRealisticStreetsAndSigns(worldGroup, colliders, props = [])
     // Stop cleanly right behind intersection crosswalks!
     const segLen = Math.max(2, len - ROAD_WIDTH - 4.8);
 
-    // High-res custom lane-marked road surface!
-    const laneTex = createRoadLaneTexture(r, segLen);
+    // High-res custom lane-marked PBR road surface (albedo + matched tiled normal/roughness maps)!
+    const { tex: laneTex, vTiles } = createRoadLaneTexture(r, segLen);
+    const { normalMap: roadNormalMap, roughnessMap: roadRoughMap } = getOverlayPbrDetailMaps('asphalt', {
+      width: 512,
+      height: 1024,
+      tilesX: 1,
+      tilesY: vTiles,
+    });
     const segMat = new THREE.MeshStandardMaterial({
       map: laneTex,
+      normalMap: roadNormalMap,
+      normalScale: new THREE.Vector2(0.65, 0.65),
+      roughnessMap: roadRoughMap,
       roughness: 0.82,
       metalness: 0.08,
     });
+    segMat.userData = { pbrSurface: 'asphalt' };
 
     // Always PlaneGeometry(ROAD_WIDTH, segLen) rotated so U = across road width, V = along road length!
     const asphalt = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_WIDTH, segLen), segMat);
@@ -669,10 +805,20 @@ export function buildRealisticStreetsAndSigns(worldGroup, colliders, props = [])
     asphalt.receiveShadow = true;
     worldGroup.add(asphalt);
 
-    // Fill connector asphalt apron under crosswalk zone
+    // Fill connector asphalt apron under crosswalk zone (world-space tiled PBR asphalt)
+    const connW = horiz ? len - ROAD_WIDTH : ROAD_WIDTH;
+    const connD = horiz ? ROAD_WIDTH : len - ROAD_WIDTH;
+    const fullAsphaltMat = createTiledPbrMaterial('asphalt', {
+      width: connW,
+      depth: connD,
+      tileMeters: 10,
+      roughness: 0.82,
+      metalness: 0.08,
+      normalScale: 0.65,
+    });
     const fullAsphalt = new THREE.Mesh(
-      new THREE.PlaneGeometry(horiz ? len - ROAD_WIDTH : ROAD_WIDTH, horiz ? ROAD_WIDTH : len - ROAD_WIDTH),
-      baseAsphaltMat
+      new THREE.PlaneGeometry(connW, connD),
+      fullAsphaltMat
     );
     fullAsphalt.rotation.x = -Math.PI / 2;
     fullAsphalt.position.set(cx, r.isBridge ? 0.15 : 0.102, cz);
@@ -682,10 +828,7 @@ export function buildRealisticStreetsAndSigns(worldGroup, colliders, props = [])
     // Wide Raised 3D Concrete & Brick-Ribbon Sidewalks on BOTH sides of every road!
     if (!r.isBridge) {
       const swSegLen = Math.max(1, len - ROAD_WIDTH - swW * 2);
-      const swTex = swBaseTex.clone();
-      swTex.needsUpdate = true;
-      if (swTex.repeat) swTex.repeat.set(1, Math.max(1, Math.round(swSegLen / 12)));
-      const swTopMat = new THREE.MeshStandardMaterial({ map: swTex, roughness: 0.86 });
+      const swTopMat = getSidewalkTopMat(Math.max(1, Math.round(swSegLen / 10)));
 
       for (const side of [-1, 1]) {
         const offset = side * (halfRoad + swW / 2);
