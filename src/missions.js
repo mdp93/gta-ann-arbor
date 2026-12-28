@@ -1,5 +1,12 @@
 import * as THREE from 'three';
-import { computeGpsPath, BIG_HOUSE, MAIZE_N_SPRAY, UM_GOLF_SAND_ZONES } from './worldData.js';
+import {
+  computeGpsPath,
+  BIG_HOUSE,
+  MAIZE_N_SPRAY,
+  UM_GOLF_SAND_ZONES,
+  getOffroadSurfaceAt,
+  getSurfaceElevation,
+} from './worldData.js';
 import { ARB_PLANE_SPAWN, isOnArbAirfieldPavement } from './aircraft.js';
 
 export const MISSION_CATEGORY_COLORS = {
@@ -83,6 +90,17 @@ export const MISSION_DEFS = [
     startX: 18,
     startZ: -445,
     reward: 4800,
+  },
+  {
+    id: 'rooftop_sky_run',
+    shortLabel: 'Y',
+    title: 'Rooftop Sky Run',
+    category: 'campus',
+    order: 7,
+    requires: ['quad_chaos'],
+    startX: 54,
+    startZ: 24,
+    reward: 6200,
   },
 
   // --- Act 2 / Downtown & Heist Chain ---
@@ -177,12 +195,23 @@ export const MISSION_DEFS = [
     reward: 4400,
   },
   {
+    id: 'clubhouse_cup_run',
+    shortLabel: 'K',
+    title: 'Clubhouse Cup Sprint',
+    category: 'south_side',
+    order: 5,
+    requires: ['sand_trap_sabotage'],
+    startX: -250,
+    startZ: 478,
+    reward: 4800,
+  },
+  {
     id: 'buhr_stunt_run',
     shortLabel: 'J',
     title: 'Buhr Park Sled-Hill Stunt Run',
     category: 'south_side',
-    order: 5,
-    requires: ['sand_trap_sabotage'],
+    order: 6,
+    requires: ['clubhouse_cup_run'],
     startX: 255,
     startZ: 662,
     reward: 4600,
@@ -192,7 +221,7 @@ export const MISSION_DEFS = [
     shortLabel: 'P',
     title: 'Burns Park Getaway',
     category: 'south_side',
-    order: 6,
+    order: 7,
     requires: ['buhr_stunt_run'],
     startX: 180,
     startZ: 325,
@@ -203,7 +232,7 @@ export const MISSION_DEFS = [
     shortLabel: 'V',
     title: 'Penthouse Express',
     category: 'south_side',
-    order: 7,
+    order: 8,
     requires: ['burns_park_getaway'],
     startX: 32,
     startZ: 696,
@@ -214,7 +243,7 @@ export const MISSION_DEFS = [
     shortLabel: 'A',
     title: 'Aerial Recon: Over Ann Arbor',
     category: 'south_side',
-    order: 8,
+    order: 9,
     requires: ['penthouse_express'],
     startX: -222,
     startZ: 1122,
@@ -379,6 +408,38 @@ function createDuffelBagMesh() {
   return group;
 }
 
+function createGolfFlagCheckpointMesh() {
+  const group = new THREE.Group();
+  const pole = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.08, 0.08, 5.2, 10),
+    new THREE.MeshBasicMaterial({ color: 0xf8fafc })
+  );
+  pole.position.y = 2.6;
+  group.add(pole);
+
+  const flagPivot = new THREE.Group();
+  flagPivot.position.set(0, 4.65, 0);
+  const pennant = new THREE.Mesh(
+    new THREE.BoxGeometry(1.7, 0.95, 0.08),
+    new THREE.MeshBasicMaterial({ color: 0xffcb05 })
+  );
+  pennant.position.x = 0.85;
+  flagPivot.add(pennant);
+  group.add(flagPivot);
+
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(2.6, 3.4, 28),
+    new THREE.MeshBasicMaterial({ color: 0x06b6d4, side: THREE.DoubleSide })
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.24;
+  group.add(ring);
+
+  group.userData.flagPivot = flagPivot;
+  group.userData.ring = ring;
+  return group;
+}
+
 export class MissionManager {
   constructor(scene, vehicleMgr, pedMgr, policeMgr, audio, callbacks, atmosphere = null) {
     this.scene = scene;
@@ -491,6 +552,8 @@ export class MissionManager {
     this.gpsPath = [];
 
     if (!this.active) return;
+
+    this.active.jetpackMgr?.clearMissionPickup?.();
 
     for (const v of this.active.spawnedVehicles || []) {
       v.isMissionVehicle = false;
@@ -1150,6 +1213,91 @@ export class MissionManager {
       this.active.objective = `Collect all scattered drone parts on Gerstacker Grove (0 / ${partSpots.length})!`;
       this.active.targetPos = { x: partSpots[0].x, z: partSpots[0].z };
       this.cb.onToast('Lab drone exploded over Gerstacker Grove! Recover all 6 parts & dodge campus security!');
+    } else if (def.id === 'clubhouse_cup_run') {
+      // Spawn a sporty Clubhouse Course Runner in the Clubhouse parking lot center aisle (clear of stalls!)
+      const runner = this.vehicleMgr.spawnVehicle('wolverine_gt', -252, 502, 0, {
+        isParked: true,
+        isMissionVehicle: true,
+        maxHp: 280,
+      });
+      this.vehicleMgr.resprayVehicle(runner, 0x15803d);
+      this.active.runner = runner;
+      this.active.spawnedVehicles.push(runner);
+
+      this.active.checkpoints = [
+        { x: -256, z: 536, label: 'Hole 10 Tee & West Cart Path' },
+        { x: -258, z: 582, label: 'Hole 10 Putting Green' },
+        { x: -176, z: 582, label: 'Hole 1 Tee & South Fairway' },
+        { x: -162, z: 472, label: 'Hole 1 NW Sand Bunker' },
+        { x: -166, z: 444, label: 'Hole 1 Putting Green' },
+        { x: -112, z: 512, label: 'Hole 2 Center Pond Bunker' },
+        { x: -104, z: 580, label: 'Hole 2 Putting Green' },
+        { x: -44,  z: 444, label: 'Hole 3 East Ridge Green' },
+        { x: -260, z: 437, label: 'Clubhouse Practice Green Finish' },
+      ];
+      const flagMesh = createGolfFlagCheckpointMesh();
+      flagMesh.position.set(this.active.checkpoints[0].x, 0, this.active.checkpoints[0].z);
+      this.scene.add(flagMesh);
+      this.active.spawnedProps.push(flagMesh);
+      this.active.flagMesh = flagMesh;
+
+      this.active.cpIdx = 0;
+      this.active.waterPenaltyCd = 0;
+      this.active.waterHits = 0;
+      this.active.timer = 105;
+      this.active.progress = 0;
+      this.active.objective = `Hit Flagstick 1/${this.active.checkpoints.length}: ${this.active.checkpoints[0].label} (Avoid ponds!)`;
+      this.active.targetPos = { x: this.active.checkpoints[0].x, z: this.active.checkpoints[0].z };
+      this.cb.onToast('Clubhouse Cup Sprint! Grab the emerald GT or sprint all 9 course flagsticks — stay out of the ponds!');
+    } else if (def.id === 'rooftop_sky_run') {
+      this.active.jetpackMgr = player.jetpackMgr || null;
+      this.active.jetpackPos = { x: 64, z: 24 };
+      this.active.landingPad = { x: 54, z: 24, label: 'The Diag Finish Pad' };
+
+      const ringSpecs = [
+        { x: 28,   y: 70, z: -58, label: 'Burton Memorial Tower Spire' },
+        { x: -74,  y: 68, z: 20,  label: 'Tower Plaza & Main St Skyline' },
+        { x: -135, y: 48, z: 325, label: 'Michigan Stadium Rim' },
+        { x: 50,   y: 38, z: 188, label: 'Law Quad Gothic Courtyard' },
+        { x: 158,  y: 60, z: 211, label: 'Landmark South U Sky-Terrace' },
+        { x: 62,   y: 46, z: 115, label: 'Hatcher Library Overlook' },
+      ];
+      this.active.aerialRings = [];
+      for (let i = 0; i < ringSpecs.length; i++) {
+        const spec = ringSpecs[i];
+        const ring = createAerialRingMesh(i === 0 ? 0xffcb05 : 0x38bdf8, 8.5);
+        ring.position.set(spec.x, spec.y, spec.z);
+        if (i === 0) {
+          ring.lookAt(def.startX, spec.y, def.startZ);
+        } else {
+          const prev = ringSpecs[i - 1];
+          ring.lookAt(prev.x, spec.y, prev.z);
+        }
+        ring.visible = false;
+        this.scene.add(ring);
+        this.active.spawnedProps.push(ring);
+        this.active.aerialRings.push({ ...spec, mesh: ring, cleared: false });
+      }
+      this.active.ringIdx = 0;
+      this.active.timer = 150;
+      this.active.progress = 0;
+
+      if (player.hasJetpack) {
+        this.active.stage = 1;
+        this.active.aerialRings[0].mesh.visible = true;
+        this.active.objective = `Fly through Beacon 1/${ringSpecs.length}: ${ringSpecs[0].label} (ALT ${Math.round(ringSpecs[0].y * 3.28)} FT)`;
+        this.active.targetPos = { x: ringSpecs[0].x, z: ringSpecs[0].z };
+        this.cb.onToast('Jetpack online! Blast off through all 6 Ann Arbor skyline beacons!');
+      } else {
+        this.active.stage = 0;
+        this.active.jetpackMgr?.spawnMissionPickup?.(this.active.jetpackPos.x, this.active.jetpackPos.z, {
+          id: 'rooftop_sky_run_jetpack',
+          label: 'Central Campus Prototype Jetpack',
+        });
+        this.active.objective = 'Equip the prototype jetpack on The Diag Plaza!';
+        this.active.targetPos = { x: this.active.jetpackPos.x, z: this.active.jetpackPos.z };
+        this.cb.onToast('Grab the prototype jetpack on The Diag Plaza, then soar over Ann Arbor!');
+      }
     }
   }
 
@@ -1968,8 +2116,155 @@ export class MissionManager {
       this.objectiveBeacon.position.set(left[0].x, 0, left[0].z);
     }
 
-    // Recompute GPS path along Ann Arbor roads every 0.35s (skip road routing during aerial recon)
-    if (m.def.id === 'aerial_recon_a2' && m.stage >= 1) {
+    // Mission 22: Clubhouse Cup Sprint (South Side Chain #5 — UM Golf Course)
+    else if (m.def.id === 'clubhouse_cup_run') {
+      if (m.waterPenaltyCd > 0) {
+        m.waterPenaltyCd = Math.max(0, m.waterPenaltyCd - dt);
+      }
+      // Penalize splashing into either UM Golf Course water hazard pond
+      if (getOffroadSurfaceAt(player.x, player.z) === 'water_hazard' && m.waterPenaltyCd <= 0) {
+        m.waterPenaltyCd = 3.5;
+        m.waterHits++;
+        m.timer = Math.max(0.1, m.timer - 4.0);
+        this.audio.playCurbThump?.(0.5);
+        this.cb.onToast('WATER HAZARD! -4s penalty — steer clear of the golf ponds!', 'danger');
+      }
+
+      const cp = m.checkpoints[m.cpIdx];
+      m.targetPos = { x: cp.x, z: cp.z };
+      m.progress = (m.cpIdx / m.checkpoints.length) * 100;
+      m.objective = `Flagstick ${m.cpIdx + 1}/${m.checkpoints.length}: ${cp.label} (Avoid ponds!)`;
+      this.objectiveBeacon.visible = true;
+      this.objectiveBeacon.position.set(cp.x, 0, cp.z);
+
+      if (m.flagMesh) {
+        m.flagMesh.position.set(cp.x, 0, cp.z);
+        if (m.flagMesh.userData.flagPivot) {
+          m.flagMesh.userData.flagPivot.rotation.y = t * 2.2;
+        }
+        if (m.flagMesh.userData.ring) {
+          const pulse = 1 + Math.sin(t * 3.2) * 0.08;
+          m.flagMesh.userData.ring.scale.set(pulse, pulse, 1);
+        }
+      }
+
+      if (Math.hypot(player.x - cp.x, player.z - cp.z) < 9.5) {
+        this.audio.playCash();
+        m.cpIdx++;
+        if (m.cpIdx >= m.checkpoints.length) {
+          const speedBonus = m.timer >= 35 ? 1400 : m.timer >= 20 ? 700 : m.timer >= 10 ? 350 : 0;
+          const dryTag = m.waterHits === 0 ? ' • Clean Card' : '';
+          const bonusLabel = speedBonus > 0
+            ? `+$${speedBonus.toLocaleString()} Speed Bonus${dryTag}`
+            : (m.waterHits === 0 ? 'Clean Card' : '');
+          this.completeMission(player, speedBonus, bonusLabel);
+          return;
+        }
+        const nxt = m.checkpoints[m.cpIdx];
+        this.cb.onToast(`Flagstick ${m.cpIdx}/${m.checkpoints.length} cleared! Next: ${nxt.label}`);
+      }
+    }
+
+    // Mission 23: Rooftop Sky Run (Campus Chain #7 — Central Campus Jetpack Aerial)
+    else if (m.def.id === 'rooftop_sky_run') {
+      const jpMgr = m.jetpackMgr || player.jetpackMgr || null;
+
+      // Animate & show only the currently active skyline ring
+      for (let i = 0; i < m.aerialRings.length; i++) {
+        const ring = m.aerialRings[i];
+        ring.mesh.visible = m.stage === 1 && player.hasJetpack && i === m.ringIdx;
+        if (ring.mesh.visible) {
+          const pulse = 1 + Math.sin(t * 2.8) * 0.05;
+          ring.mesh.scale.set(pulse, pulse, pulse);
+        }
+      }
+
+      if (m.stage === 0) {
+        if (player.hasJetpack) {
+          m.stage = 1;
+          m.progress = 0;
+          this.objectiveBeacon.visible = false;
+          const r0 = m.aerialRings[0];
+          m.targetPos = { x: r0.x, z: r0.z };
+          m.objective = `Fly through Beacon 1/${m.aerialRings.length}: ${r0.label} (ALT ${Math.round(r0.y * 3.28)} FT)`;
+          this.cb.onToast('Airborne! Hold [Space] to climb & [Shift] to boost through all 6 skyline beacons!');
+        } else {
+          // Guarantee zero soft-lock if pickup was missing
+          if (jpMgr && !jpMgr.missionPickup && !jpMgr.droppedPickup) {
+            jpMgr.spawnMissionPickup(m.jetpackPos.x, m.jetpackPos.z, {
+              id: 'rooftop_sky_run_jetpack',
+              label: 'Central Campus Prototype Jetpack',
+            });
+          }
+          const pickup = jpMgr?.missionPickup || jpMgr?.droppedPickup || m.jetpackPos;
+          m.targetPos = { x: pickup.x, z: pickup.z };
+          m.objective = 'Equip the prototype jetpack on The Diag Plaza!';
+          this.objectiveBeacon.visible = true;
+          this.objectiveBeacon.position.set(pickup.x, 0, pickup.z);
+        }
+      } else if (m.stage === 1) {
+        if (!player.hasJetpack) {
+          if (jpMgr && !jpMgr.droppedPickup && !jpMgr.missionPickup) {
+            jpMgr.spawnMissionPickup(m.jetpackPos.x, m.jetpackPos.z, {
+              id: 'rooftop_sky_run_jetpack',
+              label: 'Central Campus Prototype Jetpack',
+            });
+          }
+          const pickup = jpMgr?.droppedPickup || jpMgr?.missionPickup || m.jetpackPos;
+          m.targetPos = { x: pickup.x, z: pickup.z };
+          m.objective = 'Re-equip your jetpack to continue the Rooftop Sky Run!';
+          this.objectiveBeacon.visible = true;
+          this.objectiveBeacon.position.set(pickup.x, 0, pickup.z);
+        } else {
+          const curRing = m.aerialRings[m.ringIdx];
+          m.targetPos = { x: curRing.x, z: curRing.z };
+          m.progress = (m.ringIdx / m.aerialRings.length) * 85;
+          m.objective = `Beacon ${m.ringIdx + 1}/${m.aerialRings.length}: ${curRing.label} (ALT ${Math.round(curRing.y * 3.28)} FT)`;
+          this.objectiveBeacon.visible = false;
+
+          const horiz = Math.hypot(player.x - curRing.x, player.z - curRing.z);
+          const vert = Math.abs((player.y || 0) - curRing.y);
+          const dist3d = Math.hypot(horiz, vert);
+          if (dist3d < 11.5 || (horiz < 10.0 && vert < 9.0)) {
+            curRing.cleared = true;
+            curRing.mesh.visible = false;
+            this.audio.playCash();
+            m.ringIdx++;
+            if (m.ringIdx >= m.aerialRings.length) {
+              m.stage = 2;
+              m.progress = 90;
+              this.cb.onToast('All 6 skyline beacons cleared! Touch down safely on The Diag finish pad!');
+            } else {
+              const nxt = m.aerialRings[m.ringIdx];
+              this.cb.onToast(`Beacon ${m.ringIdx}/${m.aerialRings.length} cleared! Next: ${nxt.label}`);
+            }
+          }
+        }
+      } else if (m.stage === 2) {
+        const pad = m.landingPad;
+        m.targetPos = { x: pad.x, z: pad.z };
+        m.objective = 'Land safely on The Diag Finish Pad!';
+        this.objectiveBeacon.visible = true;
+        this.objectiveBeacon.position.set(pad.x, 0, pad.z);
+
+        const horiz = Math.hypot(player.x - pad.x, player.z - pad.z);
+        const groundY = getSurfaceElevation(player.x, player.z);
+        const safelyGrounded = !player.inVehicle && !player.inAircraft && !player.jetpackAirborne && (player.y || 0) <= groundY + 1.25;
+        if (horiz < 7.5 && safelyGrounded) {
+          const speedBonus = m.timer >= 60 ? 1500 : m.timer >= 35 ? 750 : 0;
+          const bonusLabel = speedBonus > 0 ? `+$${speedBonus.toLocaleString()} Sky Ace Bonus` : '';
+          this.completeMission(player, speedBonus, bonusLabel);
+          return;
+        }
+      }
+    }
+
+    // Recompute GPS path along Ann Arbor roads every 0.35s (skip road routing during aerial/golf-course sprints)
+    if (
+      (m.def.id === 'aerial_recon_a2' && m.stage >= 1) ||
+      (m.def.id === 'rooftop_sky_run' && m.stage >= 1) ||
+      m.def.id === 'clubhouse_cup_run'
+    ) {
       this.gpsPath = [];
     } else {
       this.gpsTimer -= dt;
@@ -2043,6 +2338,41 @@ export class MissionManager {
             color: '#ef4444',
             shortLabel: '!',
             title: 'Fleeing Recital Thief',
+            markerType: 'objective',
+            missionId: this.active.def.id,
+          },
+        ];
+      }
+      if (this.active.def.id === 'clubhouse_cup_run' && this.active.checkpoints) {
+        const cp = this.active.checkpoints[this.active.cpIdx];
+        if (cp) {
+          return [
+            {
+              x: cp.x,
+              z: cp.z,
+              color: '#06b6d4',
+              shortLabel: String(this.active.cpIdx + 1),
+              title: `Flagstick ${this.active.cpIdx + 1}/${this.active.checkpoints.length}: ${cp.label}`,
+              markerType: 'objective',
+              missionId: this.active.def.id,
+            },
+          ];
+        }
+      }
+      if (this.active.def.id === 'rooftop_sky_run' && this.active.targetPos) {
+        const isRing = this.active.stage === 1 && this.active.aerialRings?.[this.active.ringIdx];
+        const ring = isRing ? this.active.aerialRings[this.active.ringIdx] : null;
+        return [
+          {
+            x: this.active.targetPos.x,
+            z: this.active.targetPos.z,
+            color: this.active.stage === 0 ? '#38bdf8' : '#ffcb05',
+            shortLabel: ring ? String(this.active.ringIdx + 1) : '!',
+            title: ring
+              ? `Sky Beacon ${this.active.ringIdx + 1}/${this.active.aerialRings.length}: ${ring.label}`
+              : this.active.stage === 0
+                ? 'Prototype Jetpack Pickup'
+                : 'The Diag Finish Pad',
             markerType: 'objective',
             missionId: this.active.def.id,
           },

@@ -390,6 +390,7 @@ export class JetpackManager {
     this.clock = 0;
     this.pickups = [];
     this.droppedPickup = null;
+    this.missionPickup = null;
 
     // Active wearable jetpack rig & flight dynamics state
     this.wornVisual = buildJetpackMesh({ includeHarness: true, includeFlames: true });
@@ -560,11 +561,13 @@ export class JetpackManager {
     player.jetpackAirborne = false;
     this._attachToPlayerRig(player);
 
-    // Clear the picked-up node (respawn fixed spawns later; remove dropped temporary node)
+    // Clear the picked-up node (respawn fixed spawns later; remove dropped or mission temporary node)
     if (sourceNode) {
       if (sourceNode.isDropped) {
         this.group.remove(sourceNode.visual.root);
         this.droppedPickup = null;
+      } else if (sourceNode.isMissionPickup) {
+        this.clearMissionPickup();
       } else {
         sourceNode.visual.root.visible = false;
         sourceNode.respawnTimer = PICKUP_RESPAWN_SEC;
@@ -649,6 +652,53 @@ export class JetpackManager {
   }
 
   /**
+   * Spawns a temporary mission-owned jetpack pickup so aerial missions can never soft-lock.
+   */
+  spawnMissionPickup(x, z, { id = 'mission_jetpack', label = 'Mission Jetpack' } = {}) {
+    this.clearMissionPickup();
+    const safe = resolveSafeDropSpot(x, z, this.world);
+    const visual = buildJetpackPickupNodeMesh();
+    visual.root.position.set(safe.x, safe.y, safe.z);
+    this.group.add(visual.root);
+    this.missionPickup = {
+      id,
+      label,
+      x: safe.x,
+      z: safe.z,
+      baseY: safe.y,
+      visual,
+      respawnTimer: 0,
+      pickupCooldown: 0,
+      isDropped: false,
+      isMissionPickup: true,
+      phase: 0,
+    };
+    return this.missionPickup;
+  }
+
+  /**
+   * Removes any active temporary mission jetpack pickup (called on mission complete/fail/cancel).
+   */
+  clearMissionPickup() {
+    if (!this.missionPickup) return;
+    const root = this.missionPickup.visual?.root;
+    if (root) {
+      this.group.remove(root);
+      root.traverse?.((child) => {
+        if (child.geometry) child.geometry.dispose();
+        if (child.material) {
+          if (Array.isArray(child.material)) {
+            for (const mat of child.material) mat.dispose?.();
+          } else {
+            child.material.dispose?.();
+          }
+        }
+      });
+    }
+    this.missionPickup = null;
+  }
+
+  /**
    * Animates hidden pickups, checks instant on-foot pickup triggers, and updates exhaust FX.
    */
   updateWorldPickups(dt, player) {
@@ -665,7 +715,9 @@ export class JetpackManager {
       player.health > 0
     );
 
-    const nodes = this.droppedPickup ? [...this.pickups, this.droppedPickup] : this.pickups;
+    const nodes = [...this.pickups];
+    if (this.droppedPickup) nodes.push(this.droppedPickup);
+    if (this.missionPickup) nodes.push(this.missionPickup);
 
     for (const node of nodes) {
       if (node.pickupCooldown > 0) {
