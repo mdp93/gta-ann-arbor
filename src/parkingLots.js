@@ -217,14 +217,14 @@ export const PARKING_LOT_DEFS = [
   },
   {
     id: 'north_campus_eecs',
-    name: 'Huron High / North Campus Lot',
+    name: 'Huron High Student & Faculty Lot',
     lotType: 'campus',
     centerX: 201,
-    centerZ: -409.5,
+    centerZ: -402.5,
     radius: 36,
     rows: [
-      // Paved school/commuter lot south of Huron High School (-444), north of Bonisteel Blvd (-380)
-      { axis: 'x', z: -409.5, x0: 184.0, x1: 218.0, spacing: 4.4, heading: 0 },
+      // Paved student/faculty lot south of Huron High bus drop-off loop (-411.2), north of Bonisteel Blvd (-380)
+      { axis: 'x', z: -402.5, x0: 185.6, x1: 216.6, spacing: 4.4, heading: 0 },
     ],
   },
   {
@@ -898,8 +898,7 @@ export function buildAdditionalParkingLotPads3D(worldGroup) {
     // Crisler North Tailgate Lot & Crisler South Event Lot
     { x: -42, z: 274,   w: 54, d: 32 },
     { x: -42, z: 378,   w: 54, d: 32 },
-    // North Campus Commuter & Dorm Lots (Hayward/Beal, Bursley Hall, Ford Robotics/NCRC, Huron Towers)
-    { x: 201,  z: -409.5, w: 42, d: 14 },
+    // North Campus Commuter & Dorm Lots (Bursley Hall, Ford Robotics/NCRC, Huron Towers; Huron High lot paved in northCampus3D.js)
     { x: -158, z: -509.5, w: 52, d: 14 },
     { x: 292,  z: -461.0, w: 56, d: 14 },
     { x: 78,   z: -366.0, w: 56, d: 10 },

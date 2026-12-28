@@ -6,7 +6,7 @@ import {
   build3DArchitecturalWing,
   createBatchedBoxInstances,
 } from './architecture3D.js';
-import { createTiledPbrMaterial } from './pbrTextures.js';
+import { createTiledPbrMaterial, applyPbrTextureSettings } from './pbrTextures.js';
 
 const SALMON_NORTH_BRICK = getMasonryMaterial('#a85d48', '#7a3f2e', { style: 'brick', repeatX: 3, repeatY: 3 });
 const SAARINEN_DARK_BRICK = getMasonryMaterial('#683227', '#3f1b14', { style: 'brick', repeatX: 3, repeatY: 3 });
@@ -1383,74 +1383,1071 @@ export function buildGallupPark3D(makeSign, addTree) {
   return g;
 }
 
-// 11. ANN ARBOR HURON HIGH SCHOOL (2727 Fuller Rd — Home of the River Rats, Forest Green & Gold Civic Campus!)
-export function buildHuronHighSchool3D(makeSign) {
+// 11. ANN ARBOR HURON HIGH SCHOOL (2727 Fuller Rd — Authentic Ann Arbor Brick Campus, Home of the River Rats!)
+let _huronTrackTexCache = null;
+let _huronTennisTexCache = null;
+let _huronChainLinkTexCache = null;
+
+function getHuronTrackAndFieldTexture() {
+  if (_huronTrackTexCache) return _huronTrackTexCache;
+  const W = 1024;
+  const H = 640;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+
+  // Outer campus grass apron blending seamlessly with the grounds
+  ctx.fillStyle = '#367b3b';
+  ctx.fillRect(0, 0, W, H);
+
+  // Subtle mowed grass texture variation in corners
+  ctx.fillStyle = 'rgba(255,255,255,0.03)';
+  for (let gx = 0; gx < W; gx += 64) {
+    ctx.fillRect(gx, 0, 32, H);
+  }
+
+  // Stadium capsule helper (centered in W x H)
+  const cx = W * 0.5;
+  const cy = H * 0.5;
+  const halfStr = 200; // straightaway half-length in px (~12.9m total straightaway)
+  const outerR = 304;  // outer turn radius in px (~9.8m)
+  const trackW = 78;   // 4-lane track width (~2.5m)
+  const innerR = outerR - trackW; // inner turf turn radius (226px)
+
+  function traceOval(r) {
+    ctx.beginPath();
+    ctx.moveTo(cx - halfStr, cy - r);
+    ctx.lineTo(cx + halfStr, cy - r);
+    ctx.arc(cx + halfStr, cy, r, -Math.PI / 2, Math.PI / 2);
+    ctx.lineTo(cx - halfStr, cy + r);
+    ctx.arc(cx - halfStr, cy, r, Math.PI / 2, -Math.PI / 2);
+    ctx.closePath();
+  }
+
+  // Concrete outer track rim
+  traceOval(outerR + 8);
+  ctx.fillStyle = '#cbd5e1';
+  ctx.fill();
+
+  // Terracotta / brick-red all-weather running track surface
+  traceOval(outerR);
+  ctx.fillStyle = '#a43e30';
+  ctx.fill();
+
+  // Subtle rubberized track micro-grain
+  ctx.fillStyle = 'rgba(255, 224, 210, 0.045)';
+  for (let i = 0; i < 420; i++) {
+    const px = (i * 197) % W;
+    const py = (i * 131) % H;
+    ctx.fillRect(px, py, 3, 3);
+  }
+
+  // Crisp white track lane dividers (4 distinct lanes + outer & inner edges)
+  ctx.strokeStyle = 'rgba(248, 250, 252, 0.92)';
+  const numLanes = 4;
+  for (let l = 0; l <= numLanes; l++) {
+    const r = innerR + (l / numLanes) * trackW;
+    ctx.lineWidth = (l === 0 || l === numLanes) ? 4 : 2.5;
+    traceOval(r);
+    ctx.stroke();
+  }
+
+  // Start / finish line & staggered start ticks on the south (+Y) straightaway
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillRect(cx + 92, cy + innerR + 2, 6, trackW - 4);
+  for (let l = 0; l < numLanes; l++) {
+    const ly = cy + innerR + ((l + 0.5) / numLanes) * trackW;
+    ctx.fillRect(cx - 110 + l * 14, ly - 5, 4, 10);
+  }
+
+  // Inner oval manicured athletic turf field
+  traceOval(innerR - 3);
+  ctx.fillStyle = '#2d7a36';
+  ctx.fill();
+
+  ctx.save();
+  traceOval(innerR - 3);
+  ctx.clip();
+
+  // Alternating mowed light/dark vertical turf stripes
+  const stripeW = 48;
+  ctx.fillStyle = '#378b3f';
+  for (let sx = cx - halfStr - innerR; sx < cx + halfStr + innerR; sx += stripeW * 2) {
+    ctx.fillRect(sx, cy - innerR, stripeW, innerR * 2);
+  }
+
+  // Regulation-look Football / Multi-Sport Field inside the oval
+  const fieldL = cx - 348;
+  const fieldR = cx + 348;
+  const fieldT = cy - 178;
+  const fieldB = cy + 178;
+  const fieldW = fieldR - fieldL;
+  const fieldH = fieldB - fieldT;
+  const endZoneW = 64;
+
+  // River Rats Forest Green & Gold End Zones
+  ctx.fillStyle = '#14532d';
+  ctx.fillRect(fieldL, fieldT, endZoneW, fieldH);
+  ctx.fillRect(fieldR - endZoneW, fieldT, endZoneW, fieldH);
+
+  // Subtle gold end zone inner border frames
+  ctx.strokeStyle = '#eab308';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(fieldL + 5, fieldT + 5, endZoneW - 10, fieldH - 10);
+  ctx.strokeRect(fieldR - endZoneW + 5, fieldT + 5, endZoneW - 10, fieldH - 10);
+
+  // Bold gold end-zone lettering ("HURON" / "RIVER RATS")
+  ctx.fillStyle = '#fde047';
+  ctx.font = 'bold 28px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.save();
+  ctx.translate(fieldL + endZoneW * 0.5, cy);
+  ctx.rotate(-Math.PI / 2);
+  ctx.fillText('HURON', 0, 0);
+  ctx.restore();
+  ctx.save();
+  ctx.translate(fieldR - endZoneW * 0.5, cy);
+  ctx.rotate(Math.PI / 2);
+  ctx.fillText('RIVER RATS', 0, 0);
+  ctx.restore();
+
+  // Crisp white sidelines, end lines & goal lines
+  ctx.strokeStyle = '#f8fafc';
+  ctx.lineWidth = 5;
+  ctx.strokeRect(fieldL, fieldT, fieldW, fieldH);
+
+  const playL = fieldL + endZoneW;
+  const playR = fieldR - endZoneW;
+  const playW = playR - playL;
+
+  ctx.beginPath();
+  for (let i = 0; i <= 10; i++) {
+    const x = playL + (i / 10) * playW;
+    ctx.moveTo(x, fieldT);
+    ctx.lineTo(x, fieldB);
+  }
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  // Yardage hash marks along upper and lower thirds
+  ctx.beginPath();
+  for (let i = 1; i < 40; i++) {
+    const hx = playL + (i / 40) * playW;
+    ctx.moveTo(hx, cy - 58);
+    ctx.lineTo(hx, cy - 48);
+    ctx.moveTo(hx, cy + 48);
+    ctx.lineTo(hx, cy + 58);
+  }
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Midfield Forest Green & Gold River Rats "H" Emblem
+  ctx.beginPath();
+  ctx.arc(cx, cy, 38, 0, Math.PI * 2);
+  ctx.fillStyle = '#14532d';
+  ctx.fill();
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = '#fde047';
+  ctx.stroke();
+
+  ctx.fillStyle = '#fde047';
+  ctx.font = 'bold 42px sans-serif';
+  ctx.fillText('H', cx, cy + 2);
+
+  ctx.restore();
+
+  _huronTrackTexCache = applyPbrTextureSettings(new THREE.CanvasTexture(canvas), {
+    repeatX: 1,
+    repeatY: 1,
+    srgb: true,
+    wrap: false,
+  });
+  return _huronTrackTexCache;
+}
+
+function getHuronTennisCourtsTexture() {
+  if (_huronTennisTexCache) return _huronTennisTexCache;
+  const W = 512;
+  const H = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+
+  // Emerald-green acrylic outer surround
+  ctx.fillStyle = '#1d5e3a';
+  ctx.fillRect(0, 0, W, H);
+
+  // Subtle acrylic court texture variation
+  ctx.fillStyle = 'rgba(255,255,255,0.03)';
+  for (let i = 0; i < 240; i++) {
+    ctx.fillRect((i * 83) % W, (i * 157) % H, 3, 3);
+  }
+
+  // Two side-by-side North-South US-Open blue tennis courts
+  const courtCenters = [W * 0.27, W * 0.73];
+  const cw = 182; // doubles width
+  const ch = 412; // baseline-to-baseline length
+  const topY = (H - ch) * 0.5;
+  const botY = topY + ch;
+
+  for (const cx of courtCenters) {
+    const x0 = cx - cw * 0.5;
+    const x1 = cx + cw * 0.5;
+    ctx.fillStyle = '#23608f';
+    ctx.fillRect(x0, topY, cw, ch);
+
+    ctx.strokeStyle = '#f8fafc';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(x0, topY, cw, ch);
+
+    const alley = 22;
+    const svcY0 = topY + 94;
+    const svcY1 = botY - 94;
+
+    ctx.beginPath();
+    // Singles sidelines
+    ctx.moveTo(x0 + alley, topY);
+    ctx.lineTo(x0 + alley, botY);
+    ctx.moveTo(x1 - alley, topY);
+    ctx.lineTo(x1 - alley, botY);
+    // Service lines
+    ctx.moveTo(x0 + alley, svcY0);
+    ctx.lineTo(x1 - alley, svcY0);
+    ctx.moveTo(x0 + alley, svcY1);
+    ctx.lineTo(x1 - alley, svcY1);
+    // Center service line & net line
+    ctx.moveTo(cx, svcY0);
+    ctx.lineTo(cx, svcY1);
+    ctx.moveTo(x0 - 8, H * 0.5);
+    ctx.lineTo(x1 + 8, H * 0.5);
+    // Baseline center hash marks
+    ctx.moveTo(cx, topY);
+    ctx.lineTo(cx, topY + 12);
+    ctx.moveTo(cx, botY);
+    ctx.lineTo(cx, botY - 12);
+    ctx.stroke();
+  }
+
+  _huronTennisTexCache = applyPbrTextureSettings(new THREE.CanvasTexture(canvas), {
+    repeatX: 1,
+    repeatY: 1,
+    srgb: true,
+    wrap: false,
+  });
+  return _huronTennisTexCache;
+}
+
+function getHuronChainLinkTexture() {
+  if (_huronChainLinkTexCache) return _huronChainLinkTexCache;
+  const S = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = S;
+  canvas.height = S;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, S, S);
+  ctx.strokeStyle = 'rgba(203, 213, 225, 0.58)';
+  ctx.lineWidth = 2;
+  const step = 16;
+  ctx.beginPath();
+  for (let i = -S; i <= S * 2; i += step) {
+    ctx.moveTo(i, 0);
+    ctx.lineTo(i + S, S);
+    ctx.moveTo(i + S, 0);
+    ctx.lineTo(i, S);
+  }
+  ctx.stroke();
+
+  _huronChainLinkTexCache = applyPbrTextureSettings(new THREE.CanvasTexture(canvas), {
+    repeatX: 4,
+    repeatY: 1,
+    srgb: true,
+    wrap: true,
+  });
+  return _huronChainLinkTexCache;
+}
+
+export function buildHuronHighSchool3D(makeSign, { addTree = null, animated = null } = {}) {
   const g = new THREE.Group();
 
-  const huronBrick = getMasonryMaterial('#7f3f30', '#54261c', { style: 'brick', repeatX: 4, repeatY: 2 });
-  const riverRatGreen = 0x14532d;
-  const goldMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.35, metalness: 0.3 });
+  // Reuse shared PBR brick, glass, concrete, grass & asphalt materials so draw calls stay low
+  const huronBrick = getMasonryMaterial('#8c4534', '#58291e', { style: 'brick', repeatX: 4, repeatY: 2 });
+  const huronGymBrick = getMasonryMaterial('#7e3d2e', '#4d231a', { style: 'brick', repeatX: 5, repeatY: 3 });
+  const campusLawnMat = createTiledPbrMaterial('grass', {
+    width: 52,
+    depth: 78,
+    tileMeters: 12,
+    tintHex: 0x367b3b,
+    variant: 'mowed',
+    roughness: 0.94,
+    metalness: 0.0,
+    normalScale: 0.48,
+  });
+  const plazaConcreteMat = createTiledPbrMaterial('concrete', {
+    width: 24,
+    depth: 24,
+    tileMeters: 6,
+    tintHex: 0xe5e7eb,
+    roughness: 0.88,
+    metalness: 0.04,
+    normalScale: 0.55,
+  });
+  const lotAsphaltMat = createTiledPbrMaterial('asphalt', {
+    width: 48,
+    depth: 26,
+    tileMeters: 12,
+    roughness: 0.84,
+    metalness: 0.08,
+    normalScale: 0.62,
+  });
 
-  // Main 2-Story Classroom Wing along the North Side (-Z)
-  const mainWing = build3DArchitecturalWing({
-    w: 36, d: 14.5, h: 10.6,
+  const riverRatGreenMat = new THREE.MeshStandardMaterial({ color: 0x14532d, roughness: 0.58, metalness: 0.14 });
+  const goldAccentMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.34, metalness: 0.42 });
+  const hedgeMat = new THREE.MeshStandardMaterial({ color: 0x1f5f2e, roughness: 0.92 });
+  const whitePaintMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+  const yellowPaintMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+  const accessibleBlueMat = new THREE.MeshBasicMaterial({ color: 0x2563eb });
+  const stadiumLightGlowMat = new THREE.MeshStandardMaterial({
+    color: 0xfff8dc,
+    emissive: 0xffe49c,
+    emissiveIntensity: 0.55,
+    roughness: 0.22,
+  });
+  const canopyGlowMat = new THREE.MeshStandardMaterial({
+    color: 0xffefc2,
+    emissive: 0xfbbf24,
+    emissiveIntensity: 0.45,
+    roughness: 0.25,
+  });
+
+  // Batched BoxGeometry collectors for low draw-call count across the entire campus
+  const limestoneBoxes = [];
+  const brickBoxes = [];
+  const steelBoxes = [];
+  const darkMetalBoxes = [];
+  const greenTrimBoxes = [];
+  const goldTrimBoxes = [];
+  const hedgeBoxes = [];
+  const whiteStripeBoxes = [];
+  const yellowStripeBoxes = [];
+
+  // ============================================================================
+  // A. CAMPUS GROUNDS BASE LAWN & PEDESTRIAN WALKWAYS (Centered at 201, -432.5)
+  // ============================================================================
+  const campusLawn = new THREE.Mesh(new THREE.PlaneGeometry(50.6, 77.4), campusLawnMat);
+  campusLawn.rotation.x = -Math.PI / 2;
+  campusLawn.position.set(0, 0.04, 0);
+  campusLawn.receiveShadow = true;
+  g.add(campusLawn);
+
+  // Entry Courtyard Plaza & Perimeter Sidewalks connecting School, Athletics, and Bus Loop
+  const plazaSlab = new THREE.Mesh(new THREE.BoxGeometry(20.4, 0.1, 8.6), plazaConcreteMat);
+  plazaSlab.position.set(-1.0, 0.05, 8.9);
+  plazaSlab.receiveShadow = true;
+  g.add(plazaSlab);
+
+  const northWalk = new THREE.Mesh(new THREE.BoxGeometry(49.2, 0.08, 2.2), plazaConcreteMat);
+  northWalk.position.set(0, 0.045, -11.3);
+  northWalk.receiveShadow = true;
+  g.add(northWalk);
+
+  for (const wx of [-24.2, 24.2]) {
+    const sideWalk = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.08, 26.2), plazaConcreteMat);
+    sideWalk.position.set(wx, 0.045, 0.7);
+    sideWalk.receiveShadow = true;
+    g.add(sideWalk);
+  }
+
+  // Decorative River Rats Forest Green & Gold Plaza Medallion in front of Main Doors
+  const medallionRim = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.15, 0.04, 24), goldAccentMat);
+  medallionRim.position.set(-1.2, 0.105, 10.1);
+  const medallionCore = new THREE.Mesh(new THREE.CylinderGeometry(1.82, 1.82, 0.05, 24), riverRatGreenMat);
+  medallionCore.position.set(-1.2, 0.11, 10.1);
+  g.add(medallionRim, medallionCore);
+
+  // ============================================================================
+  // B. MULTI-WING WARM BRICK HIGH SCHOOL, CURTAIN-WALL ATRIUM & GYMNASIUM WING
+  // ============================================================================
+  // 1. West Two-Story Academic Wing (Science & Humanities, rhythmic recessed 2-story windows)
+  const westWing = build3DArchitecturalWing({
+    w: 13.0,
+    d: 21.4,
+    h: 9.4,
     wallMat: huronBrick,
     trimMat: ARCH_MATS.limestoneLight,
     glassMat: ARCH_MATS.darkGlass,
-    baysX: 8, baysZ: 3, stories: 2,
-    groundHeight: 4.0,
+    mullionMat: ARCH_MATS.steelMullion,
+    baysX: 3,
+    baysZ: 5,
+    stories: 2,
+    pierWidth: 0.88,
+    pierDepth: 0.42,
+    spandrelHeight: 0.96,
+    groundHeight: 1.15,
     roofType: 'flat_cornice',
     rooftopUnits: true,
   });
-  mainWing.position.set(0, 0, -6.2);
-  g.add(mainWing);
+  westWing.position.set(-16.8, 0, 0.6);
+  g.add(westWing);
 
-  // Meyers Fieldhouse / Gymnasium Tall Brick Volume (Northeast Corner)
-  const gymWing = build3DArchitecturalWing({
-    w: 14.5, d: 13.0, h: 13.8,
-    wallMat: huronBrick,
-    trimMat: ARCH_MATS.limestone,
-    glassMat: ARCH_MATS.blueCurtainGlass,
-    baysX: 3, baysZ: 3, stories: 1,
-    groundHeight: 6.0,
-    roofType: 'flat_cornice',
-  });
-  gymWing.position.set(10.8, 0, 5.2);
-  g.add(gymWing);
-
-  // Projecting Front Entry Lobby Atrium & Forest-Green Canopy (Southwest Front Facing Lot & Bonisteel)
-  const entryAtrium = build3DArchitecturalWing({
-    w: 17.5, d: 11.2, h: 9.2,
-    wallMat: ARCH_MATS.limestoneLight,
-    trimMat: ARCH_MATS.steelMullion,
-    glassMat: ARCH_MATS.warmWindowGlass,
-    baysX: 4, baysZ: 2, stories: 2,
-    groundHeight: 4.2,
-    hasStorefront: true,
-    awningColor: riverRatGreen,
-    awningFaces: ['south'],
-    roofType: 'flat_cornice',
-  });
-  entryAtrium.position.set(-6.8, 0, 6.2);
-  g.add(entryAtrium);
-
-  // School Flagpole & Gold Finial in front plaza
-  const flagpole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 11.5, 8), ARCH_MATS.steelMullion);
-  flagpole.position.set(-16.5, 5.75, 11.5);
-  const finial = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), goldMat);
-  finial.position.set(-16.5, 11.6, 11.5);
-  const flag = new THREE.Mesh(
-    new THREE.BoxGeometry(2.2, 1.2, 0.06),
-    new THREE.MeshStandardMaterial({ color: riverRatGreen, roughness: 0.7 })
+  // Crisp precast coping crown & subtle River Rats green spandrel band on West Wing
+  limestoneBoxes.push(
+    { x: -16.8, y: 5.25, z: 0.6, w: 13.38, h: 0.28, d: 21.78 },
+    { x: -16.8, y: 9.52, z: 0.6, w: 13.52, h: 0.36, d: 21.92 }
   );
-  flag.position.set(-15.3, 10.6, 11.5);
-  g.add(flagpole, finial, flag);
+  greenTrimBoxes.push(
+    { x: -16.8, y: 9.22, z: 11.42, w: 12.6, h: 0.22, d: 0.14 },
+    { x: -16.8, y: 9.22, z: -10.22, w: 12.6, h: 0.22, d: 0.14 }
+  );
 
-  // Prominent Front Sign Facing South (+Z) toward Bonisteel Blvd & Parking Lot
+  // 2. North Two-Story Connecting Academic Spine (Enclosing U-Shaped Courtyard)
+  const northSpine = build3DArchitecturalWing({
+    w: 19.6,
+    d: 9.8,
+    h: 9.4,
+    wallMat: huronBrick,
+    trimMat: ARCH_MATS.limestoneLight,
+    glassMat: ARCH_MATS.darkGlass,
+    mullionMat: ARCH_MATS.steelMullion,
+    baysX: 5,
+    baysZ: 2,
+    stories: 2,
+    pierWidth: 0.86,
+    pierDepth: 0.42,
+    spandrelHeight: 0.96,
+    groundHeight: 1.15,
+    roofType: 'flat_cornice',
+    rooftopUnits: true,
+  });
+  northSpine.position.set(-1.2, 0, -5.2);
+  g.add(northSpine);
+
+  limestoneBoxes.push(
+    { x: -1.2, y: 5.25, z: -5.2, w: 19.92, h: 0.28, d: 10.16 },
+    { x: -1.2, y: 9.52, z: -5.2, w: 20.06, h: 0.36, d: 10.30 }
+  );
+
+  // 3. Central Main Entrance Atrium / Double-Height Glass Curtain-Wall Lobby
+  const atriumX = -1.2;
+  const atriumZ = 2.3;
+  const atriumW = 13.4;
+  const atriumD = 5.6;
+  const atriumH = 8.6;
+
+  // Reflective blue-tinted glass curtain wall envelope
+  const curtainWall = new THREE.Mesh(
+    new THREE.BoxGeometry(atriumW - 0.5, atriumH - 0.4, atriumD - 0.35),
+    ARCH_MATS.blueCurtainGlass
+  );
+  curtainWall.position.set(atriumX, (atriumH - 0.4) * 0.5, atriumZ);
+  curtainWall.castShadow = true;
+  curtainWall.receiveShadow = true;
+  g.add(curtainWall);
+
+  // Warm-lit glass entrance vestibule & upper lobby gallery panes inset on the south curtain wall
+  const lobbyDoorGlow = new THREE.Mesh(
+    new THREE.BoxGeometry(4.2, 2.7, 0.14),
+    ARCH_MATS.warmWindowGlass
+  );
+  lobbyDoorGlow.position.set(atriumX, 1.45, atriumZ + atriumD * 0.5 - 0.16);
+  const lobbyUpperGlow = new THREE.Mesh(
+    new THREE.BoxGeometry(atriumW - 2.6, 1.85, 0.14),
+    ARCH_MATS.warmWindowGlass
+  );
+  lobbyUpperGlow.position.set(atriumX, 5.4, atriumZ + atriumD * 0.5 - 0.16);
+  g.add(lobbyDoorGlow, lobbyUpperGlow);
+
+  // Limestone corner piers, base plinth & cornice crown framing the glass atrium
+  limestoneBoxes.push(
+    { x: atriumX - atriumW * 0.5 + 0.55, y: atriumH * 0.5, z: atriumZ + atriumD * 0.5 - 0.4, w: 1.15, h: atriumH, d: 0.95 },
+    { x: atriumX + atriumW * 0.5 - 0.55, y: atriumH * 0.5, z: atriumZ + atriumD * 0.5 - 0.4, w: 1.15, h: atriumH, d: 0.95 },
+    { x: atriumX, y: atriumH - 0.22, z: atriumZ, w: atriumW + 0.4, h: 0.56, d: atriumD + 0.4 },
+    { x: atriumX, y: 0.32, z: atriumZ, w: atriumW + 0.25, h: 0.64, d: atriumD + 0.25 }
+  );
+  // Atrium rooftop skylight clerestory monitor
+  const skylightFrame = new THREE.Mesh(new THREE.BoxGeometry(8.2, 0.95, 3.0), ARCH_MATS.skylightGlass);
+  skylightFrame.position.set(atriumX, atriumH + 0.48, atriumZ - 0.2);
+  g.add(skylightFrame);
+  darkMetalBoxes.push(
+    { x: atriumX, y: atriumH + 0.98, z: atriumZ - 0.2, w: 8.5, h: 0.14, d: 3.3 }
+  );
+
+  // Crisp steel curtain-wall mullions (vertical & horizontal transoms across south & side faces)
+  const frontGlassZ = atriumZ + atriumD * 0.5 - 0.14;
+  for (let i = -2; i <= 2; i++) {
+    steelBoxes.push({ x: atriumX + i * 2.2, y: atriumH * 0.5, z: frontGlassZ, w: 0.14, h: atriumH - 0.6, d: 0.16 });
+  }
+  for (const my of [2.8, 4.35, 6.45]) {
+    steelBoxes.push({ x: atriumX, y: my, z: frontGlassZ, w: atriumW - 1.2, h: 0.14, d: 0.16 });
+  }
+  // Wide double entrance vestibule doors framed in steel & glass
+  darkMetalBoxes.push(
+    { x: atriumX - 2.15, y: 1.45, z: frontGlassZ + 0.08, w: 0.18, h: 2.75, d: 0.22 },
+    { x: atriumX,        y: 1.45, z: frontGlassZ + 0.08, w: 0.18, h: 2.75, d: 0.22 },
+    { x: atriumX + 2.15, y: 1.45, z: frontGlassZ + 0.08, w: 0.18, h: 2.75, d: 0.22 },
+    { x: atriumX,        y: 2.86, z: frontGlassZ + 0.08, w: 4.5,  h: 0.18, d: 0.22 }
+  );
+
+  // Deep Overhanging Entrance Canopy projecting into Entry Courtyard (+Z)
+  const canopyZ = 7.0;
+  const canopyD = 4.2;
+  const canopyW = 14.4;
+  const canopySlab = new THREE.Mesh(new THREE.BoxGeometry(canopyW, 0.52, canopyD), ARCH_MATS.charcoalMetal);
+  canopySlab.position.set(atriumX, 4.32, canopyZ);
+  canopySlab.castShadow = true;
+  canopySlab.receiveShadow = true;
+  g.add(canopySlab);
+
+  // Forest Green & Gold architectural fascia trim wrapping the canopy
+  greenTrimBoxes.push({ x: atriumX, y: 4.18, z: canopyZ + canopyD * 0.5 + 0.04, w: canopyW + 0.12, h: 0.26, d: 0.1 });
+  goldTrimBoxes.push({ x: atriumX, y: 4.02, z: canopyZ + canopyD * 0.5 + 0.06, w: canopyW + 0.14, h: 0.08, d: 0.1 });
+
+  // 4 Sleek Canopy Support Columns (steel shaft on limestone plinth)
+  for (const cxOff of [-5.8, -2.5, 2.5, 5.8]) {
+    limestoneBoxes.push({ x: atriumX + cxOff, y: 0.45, z: canopyZ + 1.55, w: 0.52, h: 0.9, d: 0.52 });
+    steelBoxes.push({ x: atriumX + cxOff, y: 2.5, z: canopyZ + 1.55, w: 0.24, h: 3.3, d: 0.24 });
+  }
+  // Recessed warm soffit downlights underneath canopy
+  for (const lxOff of [-4.1, 0, 4.1]) {
+    const downlight = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.06, 0.45), canopyGlowMat);
+    downlight.position.set(atriumX + lxOff, 4.04, canopyZ + 0.4);
+    g.add(downlight);
+  }
+
+  // Prominent Clean "HURON HIGH SCHOOL" Architectural Fascia Sign atop the Canopy
   addSignRig(g, makeSign, 'HURON HIGH SCHOOL', {
-    x: -6.8, y: 5.5, z: 12.1, rotY: 0, w: 14.8, h: 1.9, bg: '#14532d', fg: '#fde047',
+    x: atriumX,
+    y: 5.55,
+    z: canopyZ + canopyD * 0.5 - 0.1,
+    rotY: 0,
+    w: 12.6,
+    h: 1.55,
+    bg: '#14532d',
+    fg: '#fde047',
     subText: '2727 FULLER RD • HOME OF THE RIVER RATS',
   });
+
+  // 4. Attached East Gymnasium / Auditorium Wing (Taller Windowless Brick Massing + Clerestory + Metal Roof Fascia)
+  const gymX = 15.8;
+  const gymZ = 0.6;
+  const gymW = 15.2;
+  const gymD = 21.4;
+  const gymBrickH = 10.6;
+
+  // Solid windowless brick massing for gym/auditorium hall
+  const gymCore = new THREE.Mesh(new THREE.BoxGeometry(gymW, gymBrickH, gymD), huronGymBrick);
+  gymCore.position.set(gymX, gymBrickH * 0.5, gymZ);
+  gymCore.castShadow = true;
+  gymCore.receiveShadow = true;
+  g.add(gymCore);
+
+  // Limestone base water-table plinth & upper belt course below clerestory
+  limestoneBoxes.push(
+    { x: gymX, y: 0.58, z: gymZ, w: gymW + 0.32, h: 1.16, d: gymD + 0.32 },
+    { x: gymX, y: gymBrickH + 0.18, z: gymZ, w: gymW + 0.44, h: 0.36, d: gymD + 0.44 }
+  );
+
+  // Rhythmic vertical brick pilasters articulating the tall windowless gym/auditorium walls
+  for (let pz = -8.5; pz <= 8.51; pz += 4.25) {
+    brickBoxes.push(
+      { x: gymX + gymW * 0.5 + 0.14, y: gymBrickH * 0.5, z: gymZ + pz, w: 0.36, h: gymBrickH - 0.2, d: 0.72 },
+      { x: gymX - gymW * 0.5 - 0.14, y: gymBrickH * 0.5, z: gymZ + pz, w: 0.36, h: gymBrickH - 0.2, d: 0.72 }
+    );
+  }
+  for (let px = -5.4; px <= 5.41; px += 3.6) {
+    brickBoxes.push(
+      { x: gymX + px, y: gymBrickH * 0.5, z: gymZ + gymD * 0.5 + 0.14, w: 0.72, h: gymBrickH - 0.2, d: 0.36 },
+      { x: gymX + px, y: gymBrickH * 0.5, z: gymZ - gymD * 0.5 - 0.14, w: 0.72, h: gymBrickH - 0.2, d: 0.36 }
+    );
+  }
+
+  // Subtle High Clerestory Ribbon Windows (y = 10.95 .. 12.25) wrapping the Gym/Auditorium Crown
+  const clerestoryGlass = new THREE.Mesh(
+    new THREE.BoxGeometry(gymW - 0.55, 1.35, gymD - 0.55),
+    ARCH_MATS.blueCurtainGlass
+  );
+  clerestoryGlass.position.set(gymX, 11.6, gymZ);
+  g.add(clerestoryGlass);
+
+  // Clerestory vertical steel mullions
+  for (let pz = -9.0; pz <= 9.01; pz += 3.0) {
+    steelBoxes.push(
+      { x: gymX + gymW * 0.5 - 0.22, y: 11.6, z: gymZ + pz, w: 0.14, h: 1.38, d: 0.14 },
+      { x: gymX - gymW * 0.5 + 0.22, y: 11.6, z: gymZ + pz, w: 0.14, h: 1.38, d: 0.14 }
+    );
+  }
+  for (let px = -6.0; px <= 6.01; px += 3.0) {
+    steelBoxes.push(
+      { x: gymX + px, y: 11.6, z: gymZ + gymD * 0.5 - 0.22, w: 0.14, h: 1.38, d: 0.14 },
+      { x: gymX + px, y: 11.6, z: gymZ - gymD * 0.5 + 0.22, w: 0.14, h: 1.38, d: 0.14 }
+    );
+  }
+
+  // Standing-Seam Metal Roof Fascia Crown (y = 12.28 .. 13.8) + Rooftop Air-Handling Units
+  const gymRoofCrown = new THREE.Mesh(
+    new THREE.BoxGeometry(gymW + 0.5, 1.52, gymD + 0.5),
+    ARCH_MATS.charcoalMetal
+  );
+  gymRoofCrown.position.set(gymX, 13.04, gymZ);
+  gymRoofCrown.castShadow = true;
+  g.add(gymRoofCrown);
+
+  const gymRoofMembrane = new THREE.Mesh(
+    new THREE.PlaneGeometry(gymW - 0.6, gymD - 0.6),
+    ARCH_MATS.roofMembrane
+  );
+  gymRoofMembrane.rotation.x = -Math.PI / 2;
+  gymRoofMembrane.position.set(gymX, 13.82, gymZ);
+  g.add(gymRoofMembrane);
+
+  greenTrimBoxes.push(
+    { x: gymX, y: 12.42, z: gymZ + gymD * 0.5 + 0.28, w: gymW + 0.52, h: 0.22, d: 0.08 },
+    { x: gymX, y: 12.42, z: gymZ - gymD * 0.5 - 0.28, w: gymW + 0.52, h: 0.22, d: 0.08 }
+  );
+  steelBoxes.push(
+    { x: gymX - 2.6, y: 14.35, z: gymZ - 3.5, w: 3.4, h: 1.1, d: 2.6 },
+    { x: gymX + 2.8, y: 14.25, z: gymZ + 4.2, w: 2.8, h: 0.9, d: 2.2 }
+  );
+
+  // Gym / Auditorium Courtyard Side Entry Canopy & Doors (facing West into Entry Plaza)
+  darkMetalBoxes.push(
+    { x: gymX - gymW * 0.5 - 0.85, y: 3.65, z: 7.4, w: 1.8, h: 0.24, d: 4.4 },
+    { x: gymX - gymW * 0.5 - 0.08, y: 1.5,  z: 7.4, w: 0.2, h: 2.6,  d: 2.8 }
+  );
+
+  // ============================================================================
+  // C. ENTRY PLAZA DETAILS: TWIN FLAGPOLES, BIKE RACKS, BENCHES & HEDGES
+  // ============================================================================
+  // Raised limestone planter bed with Twin Flagpoles (US Flag + Huron River Rats Flag)
+  limestoneBoxes.push({ x: -7.1, y: 0.34, z: 11.4, w: 4.0, h: 0.52, d: 1.9 });
+  hedgeBoxes.push({ x: -7.1, y: 0.72, z: 11.4, w: 3.5, h: 0.36, d: 1.4 });
+
+  const poleSpecs = [
+    { x: -7.9, h: 12.2, flagColor: 0x1d4ed8, stripeColor: 0xdc2626 }, // US Flag silhouette
+    { x: -6.2, h: 10.8, flagColor: 0x14532d, stripeColor: 0xeab308 }, // Huron River Rats Green & Gold
+  ];
+  for (const ps of poleSpecs) {
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.11, ps.h, 8), ARCH_MATS.steelMullion);
+    pole.position.set(ps.x, 0.55 + ps.h * 0.5, 11.4);
+    pole.castShadow = true;
+    const finial = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), ARCH_MATS.brassGold);
+    finial.position.set(ps.x, 0.62 + ps.h, 11.4);
+    const flagBody = new THREE.Mesh(
+      new THREE.BoxGeometry(2.1, 1.15, 0.05),
+      new THREE.MeshStandardMaterial({ color: ps.flagColor, roughness: 0.72 })
+    );
+    flagBody.position.set(ps.x + 1.12, ps.h - 0.25, 11.4);
+    const flagBand = new THREE.Mesh(
+      new THREE.BoxGeometry(2.12, 0.32, 0.06),
+      new THREE.MeshStandardMaterial({ color: ps.stripeColor, roughness: 0.72 })
+    );
+    flagBand.position.set(ps.x + 1.12, ps.h - 0.58, 11.4);
+    g.add(pole, finial, flagBody, flagBand);
+  }
+
+  // Student Galvanized U-Loop Bike Racks (East & West flanks of Courtyard Plaza)
+  const bikeRackClusters = [
+    { x: 5.5, z: 10.6, count: 5, stepX: 0.75, stepZ: 0 },
+    { x: -9.1, z: 7.4, count: 4, stepX: 0, stepZ: 0.75 },
+  ];
+  for (const cl of bikeRackClusters) {
+    for (let i = 0; i < cl.count; i++) {
+      const rx = cl.x + (i - (cl.count - 1) * 0.5) * cl.stepX;
+      const rz = cl.z + (i - (cl.count - 1) * 0.5) * cl.stepZ;
+      const alongX = cl.stepZ > 0;
+      // U-loop legs + top bar
+      steelBoxes.push(
+        { x: rx - (alongX ? 0.32 : 0), y: 0.44, z: rz - (alongX ? 0 : 0.32), w: 0.07, h: 0.76, d: 0.07 },
+        { x: rx + (alongX ? 0.32 : 0), y: 0.44, z: rz + (alongX ? 0 : 0.32), w: 0.07, h: 0.76, d: 0.07 },
+        { x: rx, y: 0.82, z: rz, w: alongX ? 0.72 : 0.07, h: 0.07, d: alongX ? 0.07 : 0.72 }
+      );
+    }
+  }
+
+  // Courtyard Benches & Foundation Hedges along Academic & Gym Facades
+  for (const [bx, bz] of [[-5.6, 8.6], [3.2, 8.6]]) {
+    darkMetalBoxes.push({ x: bx, y: 0.38, z: bz, w: 2.1, h: 0.14, d: 0.58 });
+    darkMetalBoxes.push(
+      { x: bx - 0.82, y: 0.22, z: bz, w: 0.12, h: 0.34, d: 0.5 },
+      { x: bx + 0.82, y: 0.22, z: bz, w: 0.12, h: 0.34, d: 0.5 }
+    );
+  }
+  hedgeBoxes.push(
+    { x: -16.8, y: 0.45, z: 12.0, w: 11.4, h: 0.82, d: 1.0 },
+    { x: 15.8,  y: 0.45, z: 12.0, w: 13.4, h: 0.82, d: 1.0 },
+    { x: -23.7, y: 0.45, z: 0.6,  w: 0.85, h: 0.78, d: 18.0 },
+    { x: 23.7,  y: 0.45, z: 0.6,  w: 0.85, h: 0.78, d: 18.0 }
+  );
+
+  // ============================================================================
+  // D. HIGH SCHOOL ATHLETIC CAMPUS (NORTH ZONE: TRACK, TURF, BLEACHERS & TENNIS)
+  // ============================================================================
+  // 1. Oval Running Track & Athletic Turf Field (Walkable & Drivable!)
+  const trackCenterX = -8.2;
+  const trackCenterZ = -22.8;
+  const trackMat = new THREE.MeshStandardMaterial({
+    map: getHuronTrackAndFieldTexture(),
+    roughness: 0.9,
+    metalness: 0.02,
+  });
+  const trackPlane = new THREE.Mesh(new THREE.PlaneGeometry(33.0, 20.6), trackMat);
+  trackPlane.rotation.x = -Math.PI / 2;
+  trackPlane.position.set(trackCenterX, 0.085, trackCenterZ);
+  trackPlane.receiveShadow = true;
+  g.add(trackPlane);
+
+  // Twin 3D Gold Football Goalposts at West & East End Lines
+  for (const side of [-1, 1]) {
+    const gx = trackCenterX + side * 11.15;
+    // Gooseneck post, horizontal crossbar, and twin gold uprights
+    goldTrimBoxes.push(
+      { x: gx + side * 0.45, y: 1.05, z: trackCenterZ, w: 0.14, h: 2.0, d: 0.14 },
+      { x: gx + side * 0.22, y: 2.02, z: trackCenterZ, w: 0.56, h: 0.13, d: 0.14 },
+      { x: gx,               y: 2.05, z: trackCenterZ, w: 0.13, h: 0.13, d: 3.1 },
+      { x: gx,               y: 3.75, z: trackCenterZ - 1.5, w: 0.11, h: 3.3, d: 0.11 },
+      { x: gx,               y: 3.75, z: trackCenterZ + 1.5, w: 0.11, h: 3.3, d: 0.11 }
+    );
+  }
+
+  // 2. Compact Aluminum Bleachers & Elevated River Rats Press Box (North Sideline, Facing South)
+  const blX = -8.2;
+  const blZ = -35.8;
+  const blW = 14.6;
+
+  // Concrete pad under bleachers
+  limestoneBoxes.push({ x: blX, y: 0.09, z: blZ, w: blW + 0.6, h: 0.18, d: 3.6 });
+
+  // 4-Tier Rising Aluminum Bleacher Seating + Footboards
+  for (let tier = 0; tier < 4; tier++) {
+    const ty = 0.55 + tier * 0.52;
+    const tz = blZ + 1.25 - tier * 0.72;
+    steelBoxes.push(
+      { x: blX, y: ty, z: tz, w: blW - 0.4, h: 0.14, d: 0.42 },
+      { x: blX, y: ty - 0.26, z: tz + 0.24, w: blW - 0.4, h: 0.08, d: 0.28 }
+    );
+  }
+  // Structural A-frame support uprights & rear safety guardrail
+  for (let sx = -6.6; sx <= 6.61; sx += 3.3) {
+    darkMetalBoxes.push(
+      { x: blX + sx, y: 1.25, z: blZ - 0.4, w: 0.16, h: 2.3, d: 2.4 },
+      { x: blX + sx, y: 2.75, z: blZ - 1.55, w: 0.12, h: 1.0, d: 0.12 }
+    );
+  }
+  steelBoxes.push(
+    { x: blX, y: 3.22, z: blZ - 1.55, w: blW - 0.2, h: 0.09, d: 0.09 },
+    { x: blX, y: 2.78, z: blZ - 1.55, w: blW - 0.2, h: 0.07, d: 0.07 }
+  );
+
+  // Elevated River Rats Press Box centered above the top bleacher row
+  const pressBox = new THREE.Mesh(new THREE.BoxGeometry(5.2, 2.25, 2.0), riverRatGreenMat);
+  pressBox.position.set(blX, 3.85, blZ - 0.85);
+  pressBox.castShadow = true;
+  g.add(pressBox);
+
+  const pressWin = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.95, 0.14), ARCH_MATS.darkGlass);
+  pressWin.position.set(blX, 4.05, blZ + 0.16);
+  g.add(pressWin);
+
+  darkMetalBoxes.push(
+    { x: blX, y: 5.06, z: blZ - 0.78, w: 5.6, h: 0.22, d: 2.45 }, // Press box overhanging roof
+    { x: blX - 2.1, y: 1.45, z: blZ - 1.35, w: 0.26, h: 2.8, d: 0.26 },
+    { x: blX + 2.1, y: 1.45, z: blZ - 1.35, w: 0.26, h: 2.8, d: 0.26 }
+  );
+  goldTrimBoxes.push(
+    { x: blX, y: 3.12, z: blZ + 0.18, w: 5.24, h: 0.16, d: 0.08 },
+    { x: blX, y: 4.86, z: blZ + 0.18, w: 5.24, h: 0.12, d: 0.08 }
+  );
+  addSignRig(g, makeSign, 'RIVER RATS FIELD', {
+    x: blX,
+    y: 2.85,
+    z: blZ + 0.28,
+    rotY: 0,
+    w: 4.8,
+    h: 0.65,
+    bg: '#14532d',
+    fg: '#fde047',
+  });
+
+  // 3. Four Tall Stadium Floodlight Poles framing the Track & Field
+  const lightPoleCoords = [
+    [-23.8, -33.6],
+    [7.4,   -33.6],
+    [-23.8, -12.0],
+    [7.4,   -12.0],
+  ];
+  for (const [lx, lz] of lightPoleCoords) {
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.26, 13.6, 8), ARCH_MATS.steelMullion);
+    pole.position.set(lx, 6.8, lz);
+    pole.castShadow = true;
+    const head = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.85, 0.45), ARCH_MATS.darkIron);
+    head.position.set(lx, 13.5, lz);
+    head.lookAt(trackCenterX, 1.5, trackCenterZ);
+    const bank = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 0.62), stadiumLightGlowMat);
+    bank.position.set(0, 0, 0.24);
+    head.add(bank);
+    g.add(pole, head);
+  }
+
+  // 4. Twin Outdoor Tennis Courts (Northeast Quadrant, Green/Blue Acrylic + Nets + Chain-Link Fence)
+  const tcX = 17.2;
+  const tcZ = -24.8;
+  const tcW = 15.0;
+  const tcD = 24.4;
+
+  const tennisMat = new THREE.MeshStandardMaterial({
+    map: getHuronTennisCourtsTexture(),
+    roughness: 0.86,
+    metalness: 0.02,
+  });
+  const tennisPlane = new THREE.Mesh(new THREE.PlaneGeometry(tcW, tcD), tennisMat);
+  tennisPlane.rotation.x = -Math.PI / 2;
+  tennisPlane.position.set(tcX, 0.085, tcZ);
+  tennisPlane.receiveShadow = true;
+  g.add(tennisPlane);
+
+  // Twin 3D Tennis Nets with White Top Tape & Forest-Green Steel Posts
+  const tennisNetMat = new THREE.MeshBasicMaterial({
+    color: 0x1e293b,
+    transparent: true,
+    opacity: 0.58,
+    side: THREE.DoubleSide,
+  });
+  for (const cOff of [-3.45, 3.45]) {
+    const nx = tcX + cOff;
+    const netMesh = new THREE.Mesh(new THREE.PlaneGeometry(5.8, 0.92), tennisNetMat);
+    netMesh.position.set(nx, 0.56, tcZ);
+    g.add(netMesh);
+    whiteStripeBoxes.push({ x: nx, y: 1.03, z: tcZ, w: 5.84, h: 0.07, d: 0.06 });
+    greenTrimBoxes.push(
+      { x: nx - 2.95, y: 0.58, z: tcZ, w: 0.09, h: 1.12, d: 0.09 },
+      { x: nx + 2.95, y: 0.58, z: tcZ, w: 0.09, h: 1.12, d: 0.09 }
+    );
+  }
+
+  // Chain-Link Perimeter Fencing (h = 2.7m) with Open South & West Entry Gates
+  const fenceH = 2.7;
+  const fMinX = tcX - tcW * 0.5;
+  const fMaxX = tcX + tcW * 0.5;
+  const fMinZ = tcZ - tcD * 0.5;
+  const fMaxZ = tcZ + tcD * 0.5;
+
+  const chainLinkMat = new THREE.MeshBasicMaterial({
+    map: getHuronChainLinkTexture(),
+    transparent: true,
+    opacity: 0.72,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+
+  // Fence mesh segments (leaving 3.6m South gate & 3.4m West gate open for players!)
+  const fenceSegments = [
+    // North fence (full width)
+    { x: tcX, z: fMinZ, len: tcW, rotY: 0 },
+    // East fence (full depth)
+    { x: fMaxX, z: tcZ, len: tcD, rotY: Math.PI / 2 },
+    // South fence split around central 3.6m gate
+    { x: fMinX + 2.85, z: fMaxZ, len: 5.7, rotY: 0 },
+    { x: fMaxX - 2.85, z: fMaxZ, len: 5.7, rotY: 0 },
+    // West fence split around 3.4m gate facing track
+    { x: fMinX, z: fMinZ + 5.25, len: 10.5, rotY: Math.PI / 2 },
+    { x: fMinX, z: fMaxZ - 5.25, len: 10.5, rotY: Math.PI / 2 },
+  ];
+  for (const seg of fenceSegments) {
+    const panel = new THREE.Mesh(new THREE.PlaneGeometry(seg.len, fenceH), chainLinkMat);
+    panel.position.set(seg.x, fenceH * 0.5 + 0.08, seg.z);
+    panel.rotation.y = seg.rotY;
+    g.add(panel);
+
+    // Top & bottom horizontal steel fence rails + interval posts
+    const isZ = Math.abs(seg.rotY) > 0.5;
+    steelBoxes.push(
+      { x: seg.x, y: fenceH + 0.06, z: seg.z, w: isZ ? 0.07 : seg.len, h: 0.07, d: isZ ? seg.len : 0.07 },
+      { x: seg.x, y: 0.14,          z: seg.z, w: isZ ? 0.06 : seg.len, h: 0.06, d: isZ ? seg.len : 0.06 }
+    );
+    const numSpans = Math.max(1, Math.round(seg.len / 3.8));
+    for (let i = 0; i <= numSpans; i++) {
+      const offset = -seg.len * 0.5 + (i / numSpans) * seg.len;
+      steelBoxes.push({
+        x: seg.x + (isZ ? 0 : offset),
+        y: fenceH * 0.5 + 0.08,
+        z: seg.z + (isZ ? offset : 0),
+        w: 0.09,
+        h: fenceH + 0.08,
+        d: 0.09,
+      });
+    }
+  }
+
+  // ============================================================================
+  // E. FRONT BUS DROP-OFF LOOP, STUDENT PARKING LOT MARKINGS & LANDSCAPING
+  // ============================================================================
+  // Unified PBR Asphalt Pad covering Bus Drop-Off Lane + Student Parking Lot
+  const mainAsphalt = new THREE.Mesh(new THREE.PlaneGeometry(46.8, 24.4), lotAsphaltMat);
+  mainAsphalt.rotation.x = -Math.PI / 2;
+  mainAsphalt.position.set(0, 0.062, 25.4);
+  mainAsphalt.receiveShadow = true;
+  g.add(mainAsphalt);
+
+  // Twin Paved Driveway Aprons connecting West Entrance & East Exit to Bonisteel Blvd
+  for (const ax of [-19.2, 19.2]) {
+    const apron = new THREE.Mesh(new THREE.PlaneGeometry(7.6, 2.8), lotAsphaltMat);
+    apron.rotation.x = -Math.PI / 2;
+    apron.position.set(ax, 0.062, 38.4);
+    apron.receiveShadow = true;
+    g.add(apron);
+  }
+
+  // Bus Drop-Off Zone Yellow Curb Marking & One-Way Flow Bars along North Curb (lz = 13.4)
+  yellowStripeBoxes.push(
+    { x: 0, y: 0.09, z: 13.35, w: 32.0, h: 0.03, d: 0.24 },
+    // One-way drop-off lane directional dashes
+    { x: -11.5, y: 0.08, z: 15.8, w: 2.6, h: 0.015, d: 0.22 },
+    { x: 10.5,  y: 0.08, z: 15.8, w: 2.6, h: 0.015, d: 0.22 },
+    // End-cap no-parking diagonal hatch strips at East/West ends of Student Parking Lot
+    { x: -20.8, y: 0.08, z: 30.0, w: 2.2, h: 0.015, d: 0.24 },
+    { x: -20.8, y: 0.08, z: 28.6, w: 2.2, h: 0.015, d: 0.24 },
+    { x: -20.8, y: 0.08, z: 31.4, w: 2.2, h: 0.015, d: 0.24 },
+    { x: 20.8,  y: 0.08, z: 30.0, w: 2.2, h: 0.015, d: 0.24 },
+    { x: 20.8,  y: 0.08, z: 28.6, w: 2.2, h: 0.015, d: 0.24 },
+    { x: 20.8,  y: 0.08, z: 31.4, w: 2.2, h: 0.015, d: 0.24 }
+  );
+
+  // White Zebra Crosswalks (Atrium Entrance -> Bus Island -> Student Parking Lot)
+  for (let i = -2; i <= 2; i++) {
+    whiteStripeBoxes.push(
+      { x: -1.2 + i * 0.72, y: 0.08, z: 15.7, w: 0.36, h: 0.016, d: 3.8 },
+      { x: -1.2 + i * 0.72, y: 0.08, z: 25.8, w: 0.36, h: 0.016, d: 2.8 }
+    );
+  }
+  // White stop bars at West & East Bonisteel exit driveways
+  whiteStripeBoxes.push(
+    { x: -19.2, y: 0.08, z: 37.1, w: 5.8, h: 0.016, d: 0.36 },
+    { x: 19.2,  y: 0.08, z: 37.1, w: 5.8, h: 0.016, d: 0.36 }
+  );
+
+  // Landscaped Stadium-Shaped Median Island forming the Curved Front Bus Drop-Off Loop
+  const islZ = 21.3;
+  const islBodyW = 20.8;
+  const islR = 2.6;
+
+  // Rounded-end raised concrete curb island (smoothly drivable low curb)
+  const islCurbMid = new THREE.Mesh(new THREE.BoxGeometry(islBodyW, 0.16, islR * 2), plazaConcreteMat);
+  islCurbMid.position.set(0, 0.11, islZ);
+  islCurbMid.receiveShadow = true;
+  g.add(islCurbMid);
+
+  const islLawnMid = new THREE.Mesh(new THREE.BoxGeometry(islBodyW - 0.5, 0.18, islR * 2 - 0.6), campusLawnMat);
+  islLawnMid.position.set(0, 0.125, islZ);
+  islLawnMid.receiveShadow = true;
+  g.add(islLawnMid);
+
+  for (const side of [-1, 1]) {
+    const capCurb = new THREE.Mesh(new THREE.CylinderGeometry(islR, islR, 0.16, 18), plazaConcreteMat);
+    capCurb.position.set(side * islBodyW * 0.5, 0.11, islZ);
+    capCurb.receiveShadow = true;
+    const capLawn = new THREE.Mesh(new THREE.CylinderGeometry(islR - 0.3, islR - 0.3, 0.18, 18), campusLawnMat);
+    capLawn.position.set(side * islBodyW * 0.5, 0.125, islZ);
+    capLawn.receiveShadow = true;
+    g.add(capCurb, capLawn);
+  }
+
+  // Central Pedestrian Walk Cut-Through across the Bus Loop Island
+  const islWalk = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.2, islR * 2 + 0.1), plazaConcreteMat);
+  islWalk.position.set(-1.2, 0.12, islZ);
+  islWalk.receiveShadow = true;
+  g.add(islWalk);
+
+  // Trimmed Island Hedges & Brick-and-Limestone Monument Sign Facing Bonisteel Blvd
+  hedgeBoxes.push(
+    { x: -7.8, y: 0.46, z: islZ, w: 6.4, h: 0.58, d: 1.35 },
+    { x: 6.8,  y: 0.46, z: islZ + 0.9, w: 7.4, h: 0.56, d: 1.15 }
+  );
+
+  // Low Huron High School Brick Monument Sign on the East Half of the Bus Loop Island
+  brickBoxes.push({ x: 6.8, y: 0.72, z: islZ - 0.35, w: 6.2, h: 1.05, d: 0.78 });
+  limestoneBoxes.push({ x: 6.8, y: 1.32, z: islZ - 0.35, w: 6.5, h: 0.18, d: 0.92 });
+  addSignRig(g, makeSign, 'HURON HIGH SCHOOL', {
+    x: 6.8,
+    y: 2.05,
+    z: islZ - 0.35,
+    rotY: 0,
+    w: 5.8,
+    h: 1.15,
+    bg: '#14532d',
+    fg: '#fde047',
+    subText: 'HOME OF THE RIVER RATS',
+  });
+
+  // Student Parking Lot Wheel Stops & Accessible Blue Stall Accent (aligned with parkingLots.js z = -402.5 => lz = +30.0)
+  for (let px = -15.4; px <= 15.5; px += 4.4) {
+    limestoneBoxes.push({ x: px, y: 0.12, z: 27.55, w: 2.1, h: 0.14, d: 0.24 });
+  }
+  const adaBadge = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5), accessibleBlueMat);
+  adaBadge.rotation.x = -Math.PI / 2;
+  adaBadge.position.set(-2.2, 0.082, 30.0);
+  g.add(adaBadge);
+
+  // Landscaped Frontage Hedges along Bonisteel Blvd (clear of West & East driveway aprons at ±19.2)
+  hedgeBoxes.push(
+    { x: 0, y: 0.44, z: 38.1, w: 27.2, h: 0.72, d: 1.0 }
+  );
+
+  // ============================================================================
+  // F. FLUSH ALL BATCHED BOX INSTANCES (9 InstancedMesh Draw Calls Total!)
+  // ============================================================================
+  const batchSpecs = [
+    [limestoneBoxes,    ARCH_MATS.limestoneLight, true],
+    [brickBoxes,        huronGymBrick,            true],
+    [steelBoxes,        ARCH_MATS.steelMullion,   true],
+    [darkMetalBoxes,    ARCH_MATS.darkIron,       true],
+    [greenTrimBoxes,    riverRatGreenMat,         false],
+    [goldTrimBoxes,     goldAccentMat,            false],
+    [hedgeBoxes,        hedgeMat,                 true],
+    [whiteStripeBoxes,  whitePaintMat,            false],
+    [yellowStripeBoxes, yellowPaintMat,           false],
+  ];
+  for (const [list, mat, cast] of batchSpecs) {
+    const inst = createBatchedBoxInstances(list, mat, { castShadow: cast, receiveShadow: true });
+    if (inst) g.add(inst);
+  }
+
+  // ============================================================================
+  // G. MATURE CAMPUS TREES (Instanced via worldBuilder.addTree — 0 Extra Draw Calls!)
+  // ============================================================================
+  if (addTree) {
+    const CX = 201.0;
+    const CZ = -432.5;
+    const campusTrees = [
+      // Bonisteel Blvd landscaped frontage (flanking driveways & central lawn)
+      [CX - 13.0, CZ + 38.0, 1.05],
+      [CX - 4.0,  CZ + 38.1, 0.95],
+      [CX + 5.5,  CZ + 38.0, 1.10],
+      [CX + 13.2, CZ + 38.1, 1.00],
+      // Bus Drop-Off Loop Median Island focal shade trees
+      [CX - 9.8,  CZ + 21.3, 0.92],
+      [CX + 11.4, CZ + 21.3, 0.92],
+      // West & East campus perimeter corners (clear of walkways, buildings, track & courts)
+      [CX - 23.8, CZ + 14.8, 1.05],
+      [CX + 23.8, CZ + 14.8, 1.05],
+      [CX - 23.5, CZ - 36.8, 1.00],
+      [CX + 5.5,  CZ - 36.5, 0.95],
+    ];
+    for (const [tx, tz, sc] of campusTrees) {
+      addTree(tx, tz, sc);
+    }
+  }
+
+  // Dynamic twilight/night illumination for Stadium Floodlights & Entrance Canopy Downlights
+  if (animated) {
+    animated.push({
+      update(_t, _dt, nightFactor = 0.25) {
+        stadiumLightGlowMat.emissiveIntensity = 0.35 + nightFactor * 2.1;
+        canopyGlowMat.emissiveIntensity = 0.30 + nightFactor * 1.6;
+      },
+    });
+  }
 
   return g;
 }

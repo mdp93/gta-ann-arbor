@@ -1562,11 +1562,30 @@ export function buildAnnArborWorld(scene) {
   });
   buildNorthCampusMusicPond3D(worldGroup);
 
-  // Huron High School (North of Gallup Park, east of Gerstacker Grove across Beal Ave)
-  placeLandmark3D(buildHuronHighSchool3D(makeLabelTexture), {
-    x: 201, z: -444, w: 38, d: 28, h: 14.5,
-    label: 'Huron High School', minimapColor: '#15803d', plazaPad: 2.0,
+  // Huron High School (2727 Fuller Rd — Authentic Multi-Wing Brick High School, Athletic Track/Field, Tennis Courts & Bus Loop)
+  placeLandmark3D(buildHuronHighSchool3D(makeLabelTexture, { addTree, animated }), {
+    x: 201, z: -432.5, w: 50.6, d: 77.4, h: 14.5,
+    label: 'Huron High School', minimapColor: '#166534', plazaPad: 0, collide: false,
   });
+  // Solid building & bleacher colliders (keeping athletic track/turf field, tennis courts, plaza & bus loop walkable/drivable!)
+  colliders.push(
+    { minX: 177.7, maxX: 190.7, minZ: -442.6, maxZ: -421.2, height: 11.5, label: 'Huron High West Academic Wing' },
+    { minX: 190.0, maxX: 209.6, minZ: -442.6, maxZ: -432.8, height: 11.5, label: 'Huron High Academic Spine' },
+    { minX: 193.1, maxX: 206.5, minZ: -433.0, maxZ: -427.4, height: 10.5, label: 'Huron High Main Atrium' },
+    { minX: 209.2, maxX: 224.4, minZ: -442.6, maxZ: -421.2, height: 15.5, label: 'Huron High Gym & Auditorium' },
+    { minX: 185.5, maxX: 200.1, minZ: -470.1, maxZ: -466.5, height: 6.2,  label: 'Huron High Bleachers & Press Box' }
+  );
+  // Crisp campus site-plan footprints on radar & [M] GPS map (buildings, track/turf field, bleachers & tennis courts)
+  mapBuildings.push(
+    { x: 184.2, z: -431.9, w: 13.0, d: 21.4, color: '#9a3412', label: '' },
+    { x: 199.8, z: -437.7, w: 19.6, d: 9.8,  color: '#9a3412', label: '' },
+    { x: 199.8, z: -430.2, w: 13.4, d: 5.6,  color: '#14532d', label: '' },
+    { x: 216.8, z: -431.9, w: 15.2, d: 21.4, color: '#7c2d12', label: '' },
+    { x: 192.8, z: -455.3, w: 32.4, d: 20.0, color: '#a43e30', label: '' },
+    { x: 192.8, z: -455.3, w: 26.8, d: 14.4, color: '#15803d', label: '' },
+    { x: 192.8, z: -468.3, w: 14.6, d: 3.6,  color: '#64748b', label: '' },
+    { x: 218.2, z: -457.3, w: 15.0, d: 24.4, color: '#23608f', label: '' }
+  );
 
   // North of Huron Riverfront (West -> East): Mitchell Field, Huron Towers, Gallup Park
   const mitchellField = buildMitchellField3D(makeLabelTexture);
