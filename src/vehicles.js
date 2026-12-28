@@ -1964,6 +1964,9 @@ export class VehicleManager {
       bodyRoll: 0,
       bodyPitch: 0,
       isBraking: false,
+      isReversing: false,
+      nosActive: false,
+      brakePulsePhase: 0,
       hp: opts.maxHp || spec.maxHp,
       maxHp: opts.maxHp || spec.maxHp,
       nos: 100,
@@ -2404,6 +2407,8 @@ export class VehicleManager {
 
       v.prevSpeed = v.speed;
       v.isBraking = false;
+      v.isReversing = false;
+      v.nosActive = false;
 
       if (v.isPlayerControlled) {
         activePlayerCar = v;
@@ -2424,19 +2429,34 @@ export class VehicleManager {
 
       // Dynamic Headlight Projectors, Taillight Running Bars, Brake Clusters, Reverse Lamps & Turn/Hazard Blinkers!
       v.blinkerPhase = (v.blinkerPhase || 0) + dt * 13.5;
+      v.brakePulsePhase = (v.brakePulsePhase || 0) + dt * 18.0;
       const blinkOn = Math.sin(v.blinkerPhase) > 0;
+      const brakePulse = 0.5 + 0.5 * Math.sin(v.brakePulsePhase);
       const beamsOn = Boolean(this.headlightsForced || v.isPlayerControlled);
+      const reversing = Boolean(v.isReversing || v.speed < -0.6);
       if (v.headlightMat) {
         v.headlightMat.color.setHex(beamsOn && (v.hasDriver || v.isPlayerControlled) ? 0xffffff : 0xcbd5e1);
       }
       if (v.tailRunMat) {
-        v.tailRunMat.color.setHex(v.isBraking ? 0xff1744 : beamsOn ? 0xdc2626 : 0x7f1d1d);
+        if (v.isBraking) {
+          v.tailRunMat.color.setHex(brakePulse > 0.5 ? 0xff4d6d : 0xff1744);
+        } else if (reversing) {
+          v.tailRunMat.color.setHex(0xef4444);
+        } else {
+          v.tailRunMat.color.setHex(beamsOn ? 0xdc2626 : 0x7f1d1d);
+        }
       }
       if (v.brakeMat) {
-        v.brakeMat.color.setHex(v.isBraking ? 0xff1744 : beamsOn ? 0xb91c1c : 0x7f1d1d);
+        if (v.isBraking) {
+          v.brakeMat.color.setHex(brakePulse > 0.45 ? 0xff5a5f : 0xff0a36);
+        } else if (reversing) {
+          v.brakeMat.color.setHex(0xdc2626);
+        } else {
+          v.brakeMat.color.setHex(beamsOn ? 0xb91c1c : 0x7f1d1d);
+        }
       }
       if (v.reverseMat) {
-        v.reverseMat.color.setHex(v.speed < -0.8 ? 0xf8fafc : 0x27272a);
+        v.reverseMat.color.setHex(reversing ? (brakePulse > 0.5 ? 0xffffff : 0xe0f2fe) : 0x27272a);
       }
       if (v.turnLeftMat && v.turnRightMat) {
         const hazards = v.hp < v.maxHp * 0.42
@@ -2612,6 +2632,7 @@ export class VehicleManager {
     }
 
     const boosting = input.sprint && input.forward && v.nos > 4;
+    v.nosActive = boosting;
     if (boosting) {
       maxSpd *= 1.32;
       accel *= 1.65;
@@ -2638,6 +2659,7 @@ export class VehicleManager {
         v.isBraking = true;
       } else {
         v.speed = Math.max(-maxSpd * 0.42, v.speed - accel * 0.78 * dt);
+        v.isReversing = true;
       }
     } else {
       const drag = 13.5 * grip * dt;

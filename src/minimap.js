@@ -376,6 +376,74 @@ export class MinimapRenderer {
     };
   }
 
+  drawGpsRoute(ctx, gpsPath, scale, { outerWidth = 7.4, mainWidth = 4.4, coreWidth = 1.6, glowBlur = 6 } = {}) {
+    if (!gpsPath || gpsPath.length < 2) return;
+    ctx.save();
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+
+    const tracePath = () => {
+      ctx.beginPath();
+      ctx.moveTo(gpsPath[0].x * scale, gpsPath[0].z * scale);
+      for (let i = 1; i < gpsPath.length; i++) {
+        ctx.lineTo(gpsPath[i].x * scale, gpsPath[i].z * scale);
+      }
+    };
+
+    // High-contrast dark casing outline so the GPS route pops in night/rain/snow
+    ctx.strokeStyle = 'rgba(4, 9, 20, 0.92)';
+    ctx.lineWidth = outerWidth;
+    tracePath();
+    ctx.stroke();
+
+    // Vibrant neon fuchsia-magenta route body with crisp glow
+    ctx.shadowColor = 'rgba(244, 114, 182, 0.85)';
+    ctx.shadowBlur = glowBlur;
+    ctx.strokeStyle = '#ff4df0';
+    ctx.lineWidth = mainWidth;
+    tracePath();
+    ctx.stroke();
+
+    // Bright center highlight filament for effortless readability
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = 'rgba(255, 240, 255, 0.9)';
+    ctx.lineWidth = coreWidth;
+    tracePath();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  drawPulsingTargetRing(ctx, x, y, baseRadius = 8, color = '#f0abfc') {
+    const t = (this.flashPhase * 0.16) % 1;
+    const ringR = baseRadius + t * (baseRadius * 1.55);
+    const alpha = Math.max(0, 1 - t);
+
+    ctx.save();
+    // Soft static halo behind the active destination
+    ctx.strokeStyle = 'rgba(255, 203, 5, 0.35)';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.arc(x, y, baseRadius + 2.5, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Expanding outer pulse ring
+    ctx.globalAlpha = alpha * 0.92;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.arc(x, y, ringR, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Crisp dark outer rim for visibility against bright backgrounds
+    ctx.globalAlpha = alpha * 0.45;
+    ctx.strokeStyle = '#020617';
+    ctx.lineWidth = 1.0;
+    ctx.beginPath();
+    ctx.arc(x, y, ringR + 1.4, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   renderRadar(state, dt) {
     this.flashPhase += dt * 9;
     const ctx = this.rCtx;
@@ -397,19 +465,13 @@ export class MinimapRenderer {
 
     this.drawWorldGeometry(ctx, scale);
 
-    // GPS Route Line
-    if (state.gpsPath && state.gpsPath.length > 1) {
-      ctx.strokeStyle = '#e879f9';
-      ctx.lineWidth = 4.5;
-      ctx.lineJoin = 'round';
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(state.gpsPath[0].x * scale, state.gpsPath[0].z * scale);
-      for (let i = 1; i < state.gpsPath.length; i++) {
-        ctx.lineTo(state.gpsPath[i].x * scale, state.gpsPath[i].z * scale);
-      }
-      ctx.stroke();
-    }
+    // High-contrast GPS Route Line
+    this.drawGpsRoute(ctx, state.gpsPath, scale, {
+      outerWidth: 7.4,
+      mainWidth: 4.4,
+      coreWidth: 1.5,
+      glowBlur: 5,
+    });
 
     // Maize 'n' Spray icon
     ctx.fillStyle = '#38bdf8';
@@ -498,7 +560,7 @@ export class MinimapRenderer {
       }
     }
 
-    // Clamp off-screen objective indicator to edge of radar ring
+    // Pulsing ring around active destination marker (on-radar or clamped to radar edge)
     if (state.primaryTarget) {
       const dx = (state.primaryTarget.x - state.px) * scale;
       const dz = (state.primaryTarget.z - state.pz) * scale;
@@ -507,6 +569,7 @@ export class MinimapRenderer {
       if (dist > maxR) {
         const ex = state.px * scale + (dx / dist) * maxR;
         const ez = state.pz * scale + (dz / dist) * maxR;
+        this.drawPulsingTargetRing(ctx, ex, ez, 6.2, '#f0abfc');
         ctx.fillStyle = '#f0abfc';
         ctx.strokeStyle = '#000';
         ctx.lineWidth = 2;
@@ -514,6 +577,14 @@ export class MinimapRenderer {
         ctx.arc(ex, ez, 6, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
+      } else {
+        this.drawPulsingTargetRing(
+          ctx,
+          state.primaryTarget.x * scale,
+          state.primaryTarget.z * scale,
+          7.2,
+          '#f0abfc'
+        );
       }
     }
 
@@ -563,7 +634,10 @@ export class MinimapRenderer {
     ctx.restore();
   }
 
-  renderFullMap(state) {
+  renderFullMap(state, dt = 0) {
+    if (dt > 0) {
+      this.flashPhase += dt * 9;
+    }
     this.lastFullState = state;
     const ctx = this.fCtx;
 
@@ -603,23 +677,13 @@ export class MinimapRenderer {
       );
     }
 
-    // GPS Route Line
-    if (state.gpsPath && state.gpsPath.length > 1) {
-      ctx.strokeStyle = 'rgba(0, 0, 0, 0.55)';
-      ctx.lineWidth = 6.5;
-      ctx.lineJoin = 'round';
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(state.gpsPath[0].x * scale, state.gpsPath[0].z * scale);
-      for (let i = 1; i < state.gpsPath.length; i++) {
-        ctx.lineTo(state.gpsPath[i].x * scale, state.gpsPath[i].z * scale);
-      }
-      ctx.stroke();
-
-      ctx.strokeStyle = '#e879f9';
-      ctx.lineWidth = 3.8;
-      ctx.stroke();
-    }
+    // High-contrast GPS Route Line
+    this.drawGpsRoute(ctx, state.gpsPath, scale, {
+      outerWidth: 8.6,
+      mainWidth: 4.8,
+      coreWidth: 1.7,
+      glowBlur: 7,
+    });
 
     // Subtle moving traffic dots (so players can even see active Ann Arbor traffic flow on GPS!)
     for (const v of state.vehicles) {
@@ -882,6 +946,14 @@ export class MinimapRenderer {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(m.shortLabel || '★', sx, sy + 0.5);
+    }
+
+    // Pulsing ring around active destination on the full [M] map
+    if (state.primaryTarget) {
+      const ptScr = this.worldToScreen(state.primaryTarget.x, state.primaryTarget.z);
+      if (isInsideViewport(ptScr.sx, ptScr.sy, 40)) {
+        this.drawPulsingTargetRing(ctx, ptScr.sx, ptScr.sy, 10.5, '#f0abfc');
+      }
     }
 
     // Draw Player Arrow & Pulsing Halo on top of icons

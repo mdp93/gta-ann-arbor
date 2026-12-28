@@ -41,6 +41,7 @@ const missionProgBar = document.getElementById('mission-progress-bar');
 const freeRoamHint = document.getElementById('free-roam-hint');
 
 const radioBanner = document.getElementById('radio-banner');
+const respawnFade = document.getElementById('respawn-fade');
 const actionPrompt = document.getElementById('action-prompt');
 const starEls = Array.from(document.querySelectorAll('#wanted-row .star'));
 const cashDisplay = document.getElementById('cash-display');
@@ -134,11 +135,64 @@ function showBanner(mainText, subText, style = 'gold', durationSec = 3.2) {
 }
 
 let radioTimeout = null;
+let radioFadeTimeout = null;
+function clearRadioTimers() {
+  if (radioTimeout) {
+    clearTimeout(radioTimeout);
+    radioTimeout = null;
+  }
+  if (radioFadeTimeout) {
+    clearTimeout(radioFadeTimeout);
+    radioFadeTimeout = null;
+  }
+}
+
 function flashTopPill(text) {
+  clearRadioTimers();
+  radioBanner.classList.remove('radio-station', 'radio-off', 'radio-fading');
   radioBanner.textContent = text;
   radioBanner.classList.remove('hidden');
-  if (radioTimeout) clearTimeout(radioTimeout);
   radioTimeout = setTimeout(() => radioBanner.classList.add('hidden'), 2400);
+}
+
+function showRadioStationBadge(stationInfo) {
+  if (!stationInfo) return;
+  clearRadioTimers();
+  radioBanner.classList.remove('hidden', 'radio-fading', 'radio-off', 'radio-station');
+  radioBanner.textContent = '';
+
+  const icon = document.createElement('span');
+  icon.className = 'radio-badge-icon';
+  icon.textContent = stationInfo.off ? '🔇' : '📻';
+
+  const textWrap = document.createElement('span');
+  textWrap.className = 'radio-badge-text';
+
+  const mainEl = document.createElement('span');
+  mainEl.className = 'radio-badge-main';
+  mainEl.textContent = stationInfo.title;
+
+  const subEl = document.createElement('span');
+  subEl.className = 'radio-badge-sub';
+  subEl.textContent = stationInfo.subtitle;
+
+  textWrap.appendChild(mainEl);
+  textWrap.appendChild(subEl);
+  radioBanner.appendChild(icon);
+  radioBanner.appendChild(textWrap);
+
+  // Trigger clean pop-in animation on consecutive station switches
+  void radioBanner.offsetWidth;
+  radioBanner.classList.add('radio-station');
+  if (stationInfo.off) radioBanner.classList.add('radio-off');
+
+  radioFadeTimeout = setTimeout(() => {
+    radioBanner.classList.add('radio-fading');
+  }, 1900);
+  radioTimeout = setTimeout(() => {
+    radioBanner.classList.add('hidden');
+    radioBanner.classList.remove('radio-fading');
+  }, 2180);
 }
 
 // --- Three.js Modern PBR Scene Setup ---
@@ -812,7 +866,7 @@ window.addEventListener('keydown', (e) => {
           releaseCameraLook();
           camYawTarget = cameraYaw;
           camPitchTarget = cameraPitch;
-          flashTopPill(`📻 ${audio.currentStationName}`);
+          showRadioStationBadge(audio.getCurrentStationInfo());
         }
       }
       break;
@@ -866,8 +920,8 @@ window.addEventListener('keydown', (e) => {
       break;
     case 'KeyR':
       if (gameStarted && (player.inVehicle || player.inAircraft)) {
-        const name = audio.cycleRadioStation();
-        flashTopPill(`📻 ${name}`);
+        audio.cycleRadioStation();
+        showRadioStationBadge(audio.getCurrentStationInfo());
       }
       break;
     case 'KeyC':
@@ -998,8 +1052,8 @@ const touchControls = new TouchControls({
     },
     onRadio: () => {
       if (gameStarted && !mapOpen && !shopOpen && (player.inVehicle || player.inAircraft)) {
-        const name = audio.cycleRadioStation();
-        flashTopPill(`📻 ${name}`);
+        audio.cycleRadioStation();
+        showRadioStationBadge(audio.getCurrentStationInfo());
       }
     },
     onCancel: () => {
@@ -1025,7 +1079,7 @@ const touchControls = new TouchControls({
           releaseCameraLook();
           camYawTarget = cameraYaw;
           camPitchTarget = cameraPitch;
-          flashTopPill(`📻 ${audio.currentStationName}`);
+          showRadioStationBadge(audio.getCurrentStationInfo());
         }
       }
     },
@@ -1138,7 +1192,58 @@ newGameBtn.addEventListener('click', () => launchGame(false));
 closeMapBtn.addEventListener('click', toggleFullMap);
 closeShopBtn.addEventListener('click', closeShopModal);
 
-// --- Wasted & Busted Respawn Flows ---
+// --- Wasted, Busted & River Respawn Flows (with Smooth Black Fade Overlay) ---
+let respawnFadeTimers = [];
+let riverRespawnPending = false;
+
+function snapCameraToPlayer() {
+  const dist = player.inVehicle ? 13.0 : 10.8;
+  const height = player.inVehicle ? 5.2 : 4.2;
+  camCollisionPullT = 1.0;
+  camCurrentPos.set(
+    player.x - Math.sin(cameraYaw) * dist,
+    player.y + height,
+    player.z - Math.cos(cameraYaw) * dist
+  );
+  camCurrentLook.set(player.x, player.y + 1.7, player.z);
+}
+
+function runRespawnFade(onTeleport, { delayMs = 850, fadeMs = 420, holdMs = 260 } = {}) {
+  for (const id of respawnFadeTimers) clearTimeout(id);
+  respawnFadeTimers = [];
+
+  if (!respawnFade) {
+    respawnFadeTimers.push(setTimeout(() => {
+      onTeleport();
+      snapCameraToPlayer();
+    }, delayMs + fadeMs));
+    return;
+  }
+
+  respawnFadeTimers.push(setTimeout(() => {
+    respawnFade.classList.add('active');
+  }, delayMs));
+
+  respawnFadeTimers.push(setTimeout(() => {
+    onTeleport();
+    snapCameraToPlayer();
+  }, delayMs + fadeMs));
+
+  respawnFadeTimers.push(setTimeout(() => {
+    respawnFade.classList.remove('active');
+  }, delayMs + fadeMs + holdMs));
+}
+
+function triggerRiverRespawn(v) {
+  if (riverRespawnPending) return;
+  riverRespawnPending = true;
+  if (v) v.speed = 0;
+  runRespawnFade(() => {
+    player.handleRiverSplash(v);
+    riverRespawnPending = false;
+  }, { delayMs: 0, fadeMs: 360, holdMs: 140 });
+}
+
 function triggerRespawn(mode) {
   if (respawnLockTimer > 0) return;
   respawnLockTimer = 2.6;
@@ -1171,29 +1276,108 @@ function triggerRespawn(mode) {
   if (mode === 'busted') {
     showBanner('BUSTED!', `RELEASED FROM DOWNTOWN AAPD HQ (-$${fee})`, 'busted', 2.8);
     audio.playFail();
-    setTimeout(() => {
+    runRespawnFade(() => {
       player.x = -99.5;
       player.z = -109.5;
       player.y = getSurfaceElevation(player.x, player.z);
       player.health = 100;
       player.mesh.position.set(player.x, player.y, player.z);
-    }, 1300);
+    }, { delayMs: 850, fadeMs: 420, holdMs: 260 });
   } else {
     showBanner('WASTED!', `PATCHED UP AT MICHIGAN MEDICINE (-$${fee})`, 'danger', 2.8);
     audio.playFail();
-    setTimeout(() => {
+    runRespawnFade(() => {
       player.x = 150;
       player.z = -130.8;
       player.y = getSurfaceElevation(player.x, player.z);
       player.health = 100;
       player.mesh.position.set(player.x, player.y, player.z);
-    }, 1300);
+    }, { delayMs: 850, fadeMs: 420, holdMs: 260 });
   }
 }
 
 // --- Modern Multi-Mode 3D Camera (Dynamic Chase / Low Action / Hood Driver Cam) ---
 const camCurrentPos = new THREE.Vector3(player.x - 12, 8, player.z - 12);
 const camCurrentLook = new THREE.Vector3(player.x, 2, player.z);
+let camCollisionPullT = 1.0;
+
+/**
+ * Casts a 3D segment from the player/vehicle anchor to the desired chase camera position
+ * against world building/wall colliders, returning the closest hit fraction t in [0.22, 1.0].
+ */
+function findCameraWallHitFraction(ax, ay, az, bx, by, bz, colliders) {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const dz = bz - az;
+  const segMinX = Math.min(ax, bx);
+  const segMaxX = Math.max(ax, bx);
+  const segMinZ = Math.min(az, bz);
+  const segMaxZ = Math.max(az, bz);
+  const segMinY = Math.min(ay, by);
+  const pad = 0.65;
+  let bestT = 1.0;
+
+  for (let i = 0; i < colliders.length; i++) {
+    const c = colliders[i];
+    if (segMinY > c.height + 0.35) continue;
+    const minX = c.minX - pad;
+    const maxX = c.maxX + pad;
+    if (segMaxX < minX || segMinX > maxX) continue;
+    const minZ = c.minZ - pad;
+    const maxZ = c.maxZ + pad;
+    if (segMaxZ < minZ || segMinZ > maxZ) continue;
+
+    let tmin = 0.0;
+    let tmax = bestT;
+
+    // X slab
+    if (Math.abs(dx) < 1e-6) {
+      if (ax < minX || ax > maxX) continue;
+    } else {
+      const invDx = 1 / dx;
+      let t1 = (minX - ax) * invDx;
+      let t2 = (maxX - ax) * invDx;
+      if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+      tmin = Math.max(tmin, t1);
+      tmax = Math.min(tmax, t2);
+      if (tmin > tmax) continue;
+    }
+
+    // Y slab
+    const minY = -10;
+    const maxY = c.height + 0.35;
+    if (Math.abs(dy) < 1e-6) {
+      if (ay < minY || ay > maxY) continue;
+    } else {
+      const invDy = 1 / dy;
+      let t1 = (minY - ay) * invDy;
+      let t2 = (maxY - ay) * invDy;
+      if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+      tmin = Math.max(tmin, t1);
+      tmax = Math.min(tmax, t2);
+      if (tmin > tmax) continue;
+    }
+
+    // Z slab
+    if (Math.abs(dz) < 1e-6) {
+      if (az < minZ || az > maxZ) continue;
+    } else {
+      const invDz = 1 / dz;
+      let t1 = (minZ - az) * invDz;
+      let t2 = (maxZ - az) * invDz;
+      if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+      tmin = Math.max(tmin, t1);
+      tmax = Math.min(tmax, t2);
+      if (tmin > tmax) continue;
+    }
+
+    if (tmin > 0.01 && tmin < bestT) {
+      bestT = tmin;
+    }
+  }
+
+  return bestT < 1.0 ? Math.max(0.22, bestT - 0.04) : 1.0;
+}
 
 function updateCamera(dt) {
   if (camera.up) {
@@ -1360,8 +1544,9 @@ function updateCamera(dt) {
       camCurrentPos.z + vz * 42
     );
 
-    const targetFov = 66 + Math.min(14, (Math.abs(v.speed) / 78) * 14);
-    camera.fov += (targetFov - camera.fov) * Math.min(1, 8 * dt);
+    const speedRatio = Math.min(1, Math.abs(v.speed) / Math.max(35, v.spec.maxSpeed || 58));
+    const targetFov = 64 + speedRatio * 9.0 + (v.nosActive ? 3.5 : 0);
+    camera.fov += (targetFov - camera.fov) * Math.min(1, 7.5 * dt);
     camera.updateProjectionMatrix();
     camera.position.copy(camCurrentPos);
     camera.lookAt(camCurrentLook);
@@ -1398,8 +1583,11 @@ function updateCamera(dt) {
       cameraYaw += diff * Math.min(1, 4.6 * dt);
     }
 
-    const targetFov = (isLowCam ? 64 : 59) + Math.min(15, (Math.abs(v.speed) / 78) * 14);
-    camera.fov += (targetFov - camera.fov) * Math.min(1, 6 * dt);
+    const speedRatio = Math.min(1, Math.abs(v.speed) / Math.max(35, v.spec.maxSpeed || 58));
+    const baseFov = isLowCam ? 61 : 58;
+    const speedFovBoost = speedRatio * 8.5 + (v.nosActive ? 3.5 : 0);
+    const targetFov = baseFov + speedFovBoost;
+    camera.fov += (targetFov - camera.fov) * Math.min(1, 6.5 * dt);
     camera.updateProjectionMatrix();
   } else {
     if (onFootFreeLookTimer > 0) {
@@ -1427,12 +1615,28 @@ function updateCamera(dt) {
   }
 
   const effectiveYaw = player.inVehicle ? cameraYaw + vehLookOffset : cameraYaw;
-  const desiredX = player.x - Math.sin(effectiveYaw) * targetDist;
-  const desiredZ = player.z - Math.cos(effectiveYaw) * targetDist;
-  const camGroundY = player.inVehicle ? 0 : getSurfaceElevation(desiredX, desiredZ);
-  const desiredY = Math.max(player.inVehicle ? 1.5 : camGroundY + 1.2, player.y + targetHeight);
+  const idealX = player.x - Math.sin(effectiveYaw) * targetDist;
+  const idealZ = player.z - Math.cos(effectiveYaw) * targetDist;
+  const camGroundY = player.inVehicle ? 0 : getSurfaceElevation(idealX, idealZ);
+  const idealY = Math.max(player.inVehicle ? 1.5 : camGroundY + 1.2, player.y + targetHeight);
 
-  const posRate = activeSideLook ? 20 : (player.inVehicle ? 11 : 14);
+  // Chase Camera Wall Collision / Pull-In: prevent camera from clipping behind buildings or stadium walls
+  const anchorX = player.x;
+  const anchorY = player.y + (player.inVehicle ? 1.5 : 1.6);
+  const anchorZ = player.z;
+  const hitT = findCameraWallHitFraction(anchorX, anchorY, anchorZ, idealX, idealY, idealZ, world.colliders);
+  const pullRate = hitT < camCollisionPullT ? Math.min(1, 18 * dt) : Math.min(1, 4.5 * dt);
+  camCollisionPullT += (hitT - camCollisionPullT) * pullRate;
+
+  const pullLiftY = (1 - camCollisionPullT) * 1.15;
+  const desiredX = anchorX + (idealX - anchorX) * camCollisionPullT;
+  const desiredZ = anchorZ + (idealZ - anchorZ) * camCollisionPullT;
+  const desiredY = Math.max(
+    player.inVehicle ? 1.5 : getSurfaceElevation(desiredX, desiredZ) + 1.2,
+    anchorY + (idealY - anchorY) * camCollisionPullT + pullLiftY
+  );
+
+  const posRate = activeSideLook ? 20 : (hitT < 0.99 ? 18 : (player.inVehicle ? 11 : 14));
   const lerpRate = Math.min(1, posRate * dt);
   camCurrentPos.x += (desiredX - camCurrentPos.x) * lerpRate;
   camCurrentPos.y += (desiredY - camCurrentPos.y) * lerpRate;
@@ -1693,6 +1897,9 @@ function animate(now) {
   }
 
   if (mapOpen || shopOpen) {
+    if (mapOpen) {
+      minimap.renderFullMap(minimap.lastFullState || collectMapState(), dt);
+    }
     renderer.render(scene, camera);
     return;
   }
@@ -1711,7 +1918,7 @@ function animate(now) {
     wantedLevel: player.wantedLevel,
     inVehicle: Boolean(player.inVehicle),
     cash: player.cash,
-    onRiverSplash: (v) => player.handleRiverSplash(v),
+    onRiverSplash: (v) => triggerRiverRespawn(v),
     onStuntLaunch: (v, ramp) => {
       const perpX = -ramp.dirZ;
       const perpZ = ramp.dirX;

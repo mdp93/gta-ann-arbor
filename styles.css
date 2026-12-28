@@ -603,6 +603,90 @@ kbd {
   font-size: 15px;
   letter-spacing: 1.5px;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6);
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+#radio-banner.radio-station {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  background: linear-gradient(135deg, rgba(6, 20, 44, 0.95), rgba(0, 39, 76, 0.94));
+  border: 2px solid var(--maize);
+  border-radius: 14px;
+  padding: 7px 16px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.68), 0 0 18px rgba(255, 203, 5, 0.22);
+  animation: radioPopIn 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+#radio-banner.radio-station.radio-off {
+  border-color: rgba(148, 163, 184, 0.72);
+  color: #cbd5e1;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.6);
+}
+
+#radio-banner.radio-fading {
+  opacity: 0;
+  transform: translateY(-6px) scale(0.97);
+}
+
+.radio-badge-icon {
+  font-size: 18px;
+  line-height: 1;
+  filter: drop-shadow(0 0 6px rgba(255, 203, 5, 0.45));
+}
+
+.radio-badge-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.15;
+}
+
+.radio-badge-main {
+  font-family: Impact, "Arial Black", sans-serif;
+  font-size: 15px;
+  letter-spacing: 1.4px;
+  color: var(--maize);
+}
+
+#radio-banner.radio-station.radio-off .radio-badge-main {
+  color: #e2e8f0;
+}
+
+.radio-badge-sub {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.9px;
+  color: #cbd5e1;
+  text-transform: uppercase;
+  margin-top: 2px;
+}
+
+@keyframes radioPopIn {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* Smooth full-screen black fade overlay for Busted / Wasted / River respawns */
+#respawn-fade {
+  position: fixed;
+  inset: 0;
+  background: #000;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 19;
+  transition: opacity 0.4s ease;
+}
+
+#respawn-fade.active {
+  opacity: 1;
 }
 
 #action-prompt {
@@ -1278,6 +1362,35 @@ html, body {
   .veh-look-hint,
   .hud-version {
     display: none !important;
+  }
+
+  #top-center-hud {
+    top: max(8px, env(safe-area-inset-top));
+    max-width: 72vw;
+  }
+
+  #radio-banner {
+    font-size: 12px;
+    padding: 4px 12px;
+    letter-spacing: 1px;
+  }
+
+  #radio-banner.radio-station {
+    padding: 5px 11px;
+    gap: 7px;
+  }
+
+  .radio-badge-icon {
+    font-size: 14px;
+  }
+
+  .radio-badge-main {
+    font-size: 12px;
+    letter-spacing: 0.9px;
+  }
+
+  .radio-badge-sub {
+    font-size: 9px;
   }
 
   #top-left-hud {

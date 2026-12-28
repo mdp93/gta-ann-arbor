@@ -220,6 +220,19 @@ export class SoundEngine {
     return RADIO_STATIONS[this.stationIdx].name;
   }
 
+  getCurrentStationInfo() {
+    const station = RADIO_STATIONS[this.stationIdx];
+    const parts = station.name.split(' — ');
+    return {
+      name: station.name,
+      title: parts[0] || station.name,
+      subtitle: parts[1] || (station.off ? 'SILENCE' : 'ANN ARBOR FM'),
+      off: Boolean(station.off),
+      index: this.stationIdx,
+      total: RADIO_STATIONS.length,
+    };
+  }
+
   update(dt, inVehicle, speedRatio = 0, pitchMult = 1.0, aircraftState = null) {
     if (!this.ready) return;
     const inAircraft = Boolean(aircraftState && aircraftState.active);
