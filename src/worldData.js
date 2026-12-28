@@ -134,6 +134,11 @@ export const NODES = {
   eis_stone: { id: 'eis_stone', x: 240,  z: 615 },
   eis_platt: { id: 'eis_platt', x: 365,  z: 615 },
 
+  // South Side - Boardwalk Loop (Z = 738, linking Briarwood East Ring Road -> Kensington/Boardwalk -> Buhr Park & Packard/Stone School)
+  bwk_state: { id: 'bwk_state', x: 0,    z: 738 },
+  bwk_ind:   { id: 'bwk_ind',   x: 120,  z: 738 },
+  bwk_stone: { id: 'bwk_stone', x: 240,  z: 738 },
+
   // South Side - Briarwood Circle South & Victors Way (Z = 805, north of I-94 Corridor)
   bri_sw:    { id: 'bri_sw',    x: -300, z: 805 },
   bri_smid:  { id: 'bri_smid',  x: -95,  z: 805 },
@@ -247,6 +252,10 @@ export const ROADS = [
   { a: 'eis_ind',   b: 'eis_stone', name: 'E Eisenhower Pkwy',    laneStyle: '4lane',    speedLimit: 40 },
   { a: 'eis_stone', b: 'eis_platt', name: 'E Eisenhower Pkwy',    laneStyle: '4lane',    speedLimit: 40 },
 
+  // East-West: Boardwalk Loop (Linking Briarwood Mall East Gate -> Kensington/Boardwalk Cluster -> Buhr Park)
+  { a: 'bwk_state', b: 'bwk_ind',   name: 'Boardwalk Loop',       laneStyle: '2lane',    speedLimit: 30 },
+  { a: 'bwk_ind',   b: 'bwk_stone', name: 'Boardwalk Loop',       laneStyle: '2lane',    speedLimit: 30 },
+
   // East-West: Briarwood Circle South & Victors Way
   { a: 'bri_sw',    b: 'bri_smid',  name: 'Briarwood Cir',        laneStyle: '4lane',    speedLimit: 35 },
   { a: 'bri_smid',  b: 'bri_se',    name: 'Briarwood Cir',        laneStyle: '4lane',    speedLimit: 35, hasBusBox: true },
@@ -329,20 +338,23 @@ export const ROADS = [
   { a: 'sta_main',  b: 'eis_main',  name: 'S Main St',            laneStyle: '4lane',    speedLimit: 35 },
   { a: 'sta_state', b: 'gra_state', name: 'S State St',           laneStyle: '4lane',    speedLimit: 35, hasBusBox: true },
   { a: 'gra_state', b: 'eis_state', name: 'S State St',           laneStyle: '4lane',    speedLimit: 35 },
-  { a: 'eis_state', b: 'bri_se',    name: 'S State St',           laneStyle: '4lane',    speedLimit: 35 },
+  { a: 'eis_state', b: 'bwk_state', name: 'S State St',           laneStyle: '4lane',    speedLimit: 35 },
+  { a: 'bwk_state', b: 'bri_se',    name: 'S State St',           laneStyle: '4lane',    speedLimit: 35 },
   { a: 'bri_se',    b: 'ell_state', name: 'S State St Overpass',  laneStyle: '4lane',    speedLimit: 40 },
   { a: 'ell_state', b: 'air_state', name: 'S State Rd',           laneStyle: '4lane',    speedLimit: 35 },
   { a: 'hoo_eastu', b: 'wel_eastu', name: 'Lincoln Ave',          laneStyle: '2lane',    speedLimit: 25 },
   { a: 'wel_eastu', b: 'sta_ind',   name: 'Lincoln Ave',          laneStyle: '2lane',    speedLimit: 25 },
   { a: 'sta_ind',   b: 'gra_ind',   name: 'S Industrial Hwy',     laneStyle: '2lane',    speedLimit: 30 },
   { a: 'gra_ind',   b: 'eis_ind',   name: 'S Industrial Hwy',     laneStyle: '2lane',    speedLimit: 30 },
-  { a: 'eis_ind',   b: 'vic_ind',   name: 'Boardwalk Dr',         laneStyle: '2lane',    speedLimit: 30 },
+  { a: 'eis_ind',   b: 'bwk_ind',   name: 'Boardwalk Dr',         laneStyle: '2lane',    speedLimit: 30 },
+  { a: 'bwk_ind',   b: 'vic_ind',   name: 'Boardwalk Dr',         laneStyle: '2lane',    speedLimit: 30 },
   { a: 'ell_air',   b: 'cos_sw',    name: 'Airport Blvd',         laneStyle: '4lane',    speedLimit: 35 },
   { a: 'hoo_glen',  b: 'wel_pack',  name: 'Packard St',           laneStyle: 'bike_ave', speedLimit: 30 },
   { a: 'wel_pack',  b: 'sta_stone', name: 'Packard St',           laneStyle: 'bike_ave', speedLimit: 30 },
-  { a: 'sta_stone', b: 'gra_stone', name: 'Stone School Rd',      laneStyle: 'bike_ave', speedLimit: 30 },
-  { a: 'gra_stone', b: 'eis_stone', name: 'Stone School Rd',      laneStyle: 'bike_ave', speedLimit: 30 },
-  { a: 'eis_stone', b: 'vic_stone', name: 'Stone School Rd',      laneStyle: 'bike_ave', speedLimit: 30 },
+  { a: 'sta_stone', b: 'gra_stone', name: 'Packard / Stone School', laneStyle: 'bike_ave', speedLimit: 30 },
+  { a: 'gra_stone', b: 'eis_stone', name: 'Packard / Stone School', laneStyle: 'bike_ave', speedLimit: 30 },
+  { a: 'eis_stone', b: 'bwk_stone', name: 'Stone School Rd',      laneStyle: 'bike_ave', speedLimit: 30 },
+  { a: 'bwk_stone', b: 'vic_stone', name: 'Stone School Rd',      laneStyle: 'bike_ave', speedLimit: 30 },
   { a: 'vic_stone', b: 'ell_stone', name: 'Stone School Overpass',laneStyle: '4lane',    speedLimit: 35 },
   { a: 'hoo_bald',  b: 'wel_bald',  name: 'Baldwin Ave',          laneStyle: '2lane',    speedLimit: 25 },
   { a: 'wel_bald',  b: 'sta_bald',  name: 'Baldwin Ave',          laneStyle: '2lane',    speedLimit: 25 },
@@ -422,7 +434,9 @@ export const DISTRICTS = [
   { name: 'STADIUM DISTRICT — BIG HOUSE',      minX: -280, maxX: 8,   minZ: 240,  maxZ: 424 },
   { name: 'UM GOLF COURSE & CLUBHOUSE',        minX: -365, maxX: 15,  minZ: 424,  maxZ: 605 },
   { name: 'BURNS PARK NEIGHBORHOOD',           minX: 8,    maxX: 435, minZ: 238,  maxZ: 605 },
-  { name: 'EISENHOWER & BRIARWOOD MALL',       minX: -365, maxX: 435, minZ: 605,  maxZ: 822 },
+  { name: 'BUHR PARK & PACKARD CORRIDOR',      minX: 240,  maxX: 435, minZ: 605,  maxZ: 822 },
+  { name: 'EISENHOWER & BOARDWALK DISTRICT',   minX: 8,    maxX: 240, minZ: 605,  maxZ: 822 },
+  { name: 'EISENHOWER & BRIARWOOD MALL',       minX: -365, maxX: 8,   minZ: 605,  maxZ: 822 },
   { name: 'I-94 RING HIGHWAY CORRIDOR',        minX: -365, maxX: 435, minZ: 822,  maxZ: 928 },
   { name: 'COSTCO WHOLESALE & AIRPORT BLVD',   minX: 112,  maxX: 435, minZ: 928,  maxZ: 1090 },
   { name: 'ANN ARBOR MUNICIPAL AIRPORT (ARB)', minX: -365, maxX: 435, minZ: 928,  maxZ: 1185 },

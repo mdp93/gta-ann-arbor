@@ -36,6 +36,8 @@ const TIER1_LANDMARK_PATTERNS = [
   'Kerrytown Market',
   'UM Golf Course',
   'Burns Park',
+  'Buhr Park',
+  'Revel & Roll',
   "Good Time Charley's",
   'Briarwood Mall',
   'Municipal Airport',
@@ -1177,14 +1179,36 @@ export class MinimapRenderer {
       RIVER_HALF_WIDTH * 2 * scale
     );
 
-    // The Diag, North Campus Grove, Burns Park & South Side UM Golf Course highlights
+    // The Diag, North Campus Grove, Burns Park, Buhr Park & South Side UM Golf Course highlights
     ctx.fillStyle = '#254f2c';
     ctx.fillRect(10 * scale, -18 * scale, 100 * scale, 150 * scale);
     ctx.fillRect(134 * scale, 254 * scale, 92 * scale, 142 * scale); // Burns Park
+    ctx.fillRect(254 * scale, 629 * scale, 97 * scale, 162 * scale); // Buhr Park
+    ctx.fillRect(379 * scale, 631 * scale, 50 * scale, 158 * scale); // Buhr Park East Meadow
     ctx.fillRect(-206 * scale, 425 * scale, 192 * scale, 174 * scale);
     ctx.fillRect(-286 * scale, 425 * scale, 52 * scale, 174 * scale);
     if (detailed) {
       ctx.fillRect(27 * scale, -469 * scale, 116 * scale, 78 * scale);
+
+      // Buhr Park outdoor pool, tennis/basketball courts, walking paths & sled hill contour on Full Map
+      ctx.fillStyle = '#0ea5e9';
+      ctx.fillRect(311 * scale, 655 * scale, 24 * scale, 14 * scale);
+      ctx.fillStyle = '#25638f';
+      ctx.fillRect(306 * scale, 700 * scale, 15 * scale, 28 * scale);
+      ctx.fillRect(325 * scale, 700 * scale, 15 * scale, 28 * scale);
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(271 * scale, 700 * scale, 16 * scale, 27 * scale);
+      ctx.fillStyle = 'rgba(74, 150, 78, 0.45)';
+      ctx.beginPath();
+      if (ctx.ellipse) {
+        ctx.ellipse(302.5 * scale, 760 * scale, 30 * scale, 17 * scale, 0, 0, Math.PI * 2);
+      } else {
+        ctx.arc(302.5 * scale, 760 * scale, 17 * scale, 0, Math.PI * 2);
+      }
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(226, 232, 240, 0.32)';
+      ctx.lineWidth = Math.max(1, 2.0 * scale);
+      ctx.strokeRect(260 * scale, 636 * scale, 85 * scale, 148 * scale);
 
       // Burns Park baseball infield diamond & paved cross-paths on Full Map
       ctx.fillStyle = '#b99364';
@@ -1244,9 +1268,11 @@ export class MinimapRenderer {
       ctx.restore();
     }
 
-    // Briarwood Mall Ring Road / Parking Expanse, Costco Parking Lot & ARB Airport Tarmac/Taxiways
+    // Briarwood Mall Ring Road / Parking Expanse, East Eisenhower Lots, Costco Parking Lot & ARB Airport Tarmac/Taxiways
     ctx.fillStyle = detailed ? '#262f3d' : '#2d3644';
     ctx.fillRect(-285 * scale, 630 * scale, 270 * scale, 160 * scale); // Briarwood Ring Road & Lots
+    ctx.fillRect(14 * scale, 630 * scale, 92 * scale, 160 * scale);    // Revel & Roll, Kensington & Victors Way Lots
+    ctx.fillRect(134 * scale, 630 * scale, 92 * scale, 160 * scale);   // Boardwalk Office Park Lots
     ctx.fillRect(136 * scale, 961 * scale, 212 * scale, 98 * scale);   // Costco Lot
     ctx.fillRect(-255 * scale, 1062 * scale, 357 * scale, 36 * scale); // ARB Apron
     ctx.fillRect(-325 * scale, 1095 * scale, 650 * scale, 14 * scale); // ARB Taxiway Alpha

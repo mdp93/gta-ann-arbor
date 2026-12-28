@@ -8,6 +8,7 @@ import {
   ARCH_MATS,
   createPitchedRoofMesh,
   build3DArchitecturalWing,
+  createBatchedBoxInstances,
 } from './architecture3D.js';
 import {
   applyPbrTextureSettings,
@@ -20,8 +21,122 @@ import {
 const GOLF_BRICK = getMasonryMaterial('#7d2f24', '#4d1a13', { style: 'brick', repeatX: 3, repeatY: 3 });
 const MALL_TRAVERTINE = getMasonryMaterial('#dfd7c8', '#bfb5a2', { style: 'limestone', repeatX: 3, repeatY: 2 });
 const MALL_BUFF_BRICK = getMasonryMaterial('#c6ad8f', '#9b8265', { style: 'brick', repeatX: 4, repeatY: 3 });
+const OFFICE_DARK_BRICK = getMasonryMaterial('#4e2b24', '#2e1612', { style: 'brick', repeatX: 4, repeatY: 3 });
+const REVEL_SLATE_BRICK = getMasonryMaterial('#343c4a', '#1d222c', { style: 'brick', repeatX: 4, repeatY: 2 });
 const COSTCO_TILTUP = getMasonryMaterial('#d6d1c7', '#b4aea2', { style: 'clapboard', repeatX: 4, repeatY: 3 });
 const HANGAR_STEEL_CLAD = getMasonryMaterial('#cbd5e1', '#94a3b8', { style: 'clapboard', repeatX: 3, repeatY: 3 });
+
+// Shared East-of-Briarwood PBR surfaces & batched foliage materials (kept module-scoped to minimize draw calls)
+const EAST_LOT_ASPHALT = createTiledPbrMaterial('asphalt', {
+  width: 92,
+  depth: 80,
+  tileMeters: 12,
+  roughness: 0.82,
+  metalness: 0.08,
+  normalScale: 0.65,
+});
+const EAST_DRIVE_ASPHALT = createTiledPbrMaterial('asphalt', {
+  width: 24,
+  depth: 24,
+  tileMeters: 10,
+  roughness: 0.82,
+  metalness: 0.08,
+  normalScale: 0.65,
+});
+const EAST_WALK_CONCRETE = createTiledPbrMaterial('concrete', {
+  width: 18,
+  depth: 18,
+  tileMeters: 6,
+  tintHex: 0xe2e5ec,
+  roughness: 0.88,
+  metalness: 0.03,
+  normalScale: 0.52,
+});
+const BUHR_PARK_TURF = createTiledPbrMaterial('grass', {
+  width: 96,
+  depth: 160,
+  tileMeters: 16,
+  tintHex: 0x346f38,
+  variant: 'mowed',
+  roughness: 0.96,
+  metalness: 0.0,
+  normalScale: 0.5,
+});
+const BUHR_HILL_TURF = createTiledPbrMaterial('grass', {
+  width: 64,
+  depth: 38,
+  tileMeters: 14,
+  tintHex: 0x3e7d3f,
+  variant: 'mowed',
+  roughness: 0.95,
+  metalness: 0.0,
+  normalScale: 0.46,
+});
+const SHARED_POLE_MAT = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.78, roughness: 0.32 });
+const SHARED_LED_MAT = new THREE.MeshStandardMaterial({
+  color: 0xfef9c3,
+  emissive: 0xfde68a,
+  emissiveIntensity: 0.45,
+  roughness: 0.25,
+});
+const SHARED_TREE_TRUNK_MAT = new THREE.MeshStandardMaterial({ color: 0x4e3523, roughness: 0.94 });
+const SHARED_TREE_CANOPY_MATS = [
+  new THREE.MeshStandardMaterial({ color: 0x2b6830, roughness: 0.84 }),
+  new THREE.MeshStandardMaterial({ color: 0x3c7e35, roughness: 0.84 }),
+  new THREE.MeshStandardMaterial({ color: 0xc2661a, roughness: 0.82 }),
+];
+
+function addBatchedShadeTrees(parent, coords) {
+  if (!coords || !coords.length) return;
+  const trunkGeo = new THREE.CylinderGeometry(0.28, 0.44, 3.6, 7);
+  const crownGeo = new THREE.DodecahedronGeometry(1.0, 1);
+  const trunkInst = new THREE.InstancedMesh(trunkGeo, SHARED_TREE_TRUNK_MAT, coords.length);
+  trunkInst.castShadow = false;
+  trunkInst.receiveShadow = false;
+
+  const buckets = SHARED_TREE_CANOPY_MATS.map(() => []);
+  const pos = new THREE.Vector3();
+  const quat = new THREE.Quaternion();
+  const scl = new THREE.Vector3();
+  const mat4 = new THREE.Matrix4();
+
+  for (let i = 0; i < coords.length; i++) {
+    const [tx, tz, sc = 1.0, by = 0.04] = coords[i];
+    pos.set(tx, by + 1.8 * sc, tz);
+    scl.set(sc, sc, sc);
+    mat4.compose(pos, quat, scl);
+    trunkInst.setMatrixAt(i, mat4);
+
+    const bIdx = Math.abs(Math.round(tx * 3 + tz * 5)) % buckets.length;
+    buckets[bIdx].push([tx, by + 4.8 * sc, tz, 2.35 * sc]);
+    buckets[bIdx].push([tx + 1.1 * sc, by + 4.2 * sc, tz + 0.65 * sc, 1.55 * sc]);
+    buckets[bIdx].push([tx - 1.0 * sc, by + 4.35 * sc, tz - 0.7 * sc, 1.48 * sc]);
+  }
+
+  if (trunkInst.instanceMatrix) trunkInst.instanceMatrix.needsUpdate = true;
+  if (typeof trunkInst.computeBoundingSphere === 'function') trunkInst.computeBoundingSphere();
+  else trunkInst.frustumCulled = false;
+  parent.add(trunkInst);
+
+  for (let c = 0; c < buckets.length; c++) {
+    const list = buckets[c];
+    if (!list.length) continue;
+    const inst = new THREE.InstancedMesh(crownGeo, SHARED_TREE_CANOPY_MATS[c], list.length);
+    inst.castShadow = false;
+    inst.receiveShadow = false;
+    for (let k = 0; k < list.length; k++) {
+      const [cx, cy, cz, cr] = list[k];
+      pos.set(cx, cy, cz);
+      scl.set(cr, cr, cr);
+      mat4.compose(pos, quat, scl);
+      inst.setMatrixAt(k, mat4);
+    }
+    if (inst.instanceMatrix) inst.instanceMatrix.needsUpdate = true;
+    if (typeof inst.computeBoundingSphere === 'function') inst.computeBoundingSphere();
+    else inst.frustumCulled = false;
+    parent.add(inst);
+  }
+}
 
 function addSignRig(parent, makeSign, text, {
   x = 0, y = 5.5, z = 0, rotY = 0, w = 16, h = 2.4,
@@ -658,7 +773,8 @@ export function buildBriarwoodParkingAndRingRoad3D(worldGroup, makeSign, props =
   const entrances = [
     { x: -150, z: 622, w: 24, d: 18 }, // North to W Eisenhower Pkwy
     { x: -150, z: 798, w: 24, d: 18 }, // South to Briarwood Cir S
-    { x: -8,   z: 710, w: 18, d: 24 }, // East to S State St
+    { x: -8,   z: 710, w: 18, d: 24 }, // East to S State St & Kensington Boulevard
+    { x: -8,   z: 738, w: 18, d: 18 }, // East-South straight onto Boardwalk Loop
     { x: -292, z: 710, w: 18, d: 24 }, // West to Briarwood Cir W
   ];
   for (const en of entrances) {
@@ -867,32 +983,896 @@ export function buildBriarwoodMall3D(makeSign) {
   return g;
 }
 
-export function buildEastEisenhowerHotel3D(makeSign) {
+export function buildEastEisenhowerHotel3D(makeSign, animated = []) {
   const g = new THREE.Group();
+
+  // Upgraded 5-story Kensington / Sheraton-style hotel tower (preserves exact 44x22 footprint!)
   const tower = build3DArchitecturalWing({
     w: 44, d: 22, h: 20.5,
     wallMat: MALL_TRAVERTINE,
-    trimMat: ARCH_MATS.steelMullion,
+    trimMat: ARCH_MATS.limestoneLight,
     glassMat: ARCH_MATS.blueCurtainGlass,
+    mullionMat: ARCH_MATS.steelMullion,
     baysX: 9, baysZ: 4, stories: 5,
-    groundHeight: 4.6,
+    groundHeight: 4.8,
     hasStorefront: true,
     awningColor: 0x00274c,
-    awningFaces: ['north'],
+    awningFaces: ['north', 'west'],
     roofType: 'flat_cornice',
     rooftopUnits: true,
   });
   g.add(tower);
 
-  const porte = new THREE.Mesh(new THREE.BoxGeometry(13, 0.45, 6.2), ARCH_MATS.precastWhite);
-  porte.position.set(0, 4.4, -13.2);
-  g.add(porte);
+  // Warm illuminated lobby & atrium glass glow + twilight cornice accent strip
+  const hotelGlowMat = new THREE.MeshStandardMaterial({
+    color: 0xffe4b5,
+    emissive: 0xf59e0b,
+    emissiveIntensity: 0.42,
+    roughness: 0.16,
+    metalness: 0.35,
+  });
+
+  // Double-height glazed lobby entrance bays on North (-Z) & West (-X) faces
+  const lobbyGlassN = new THREE.Mesh(new THREE.BoxGeometry(15.5, 4.1, 0.38), hotelGlowMat);
+  lobbyGlassN.position.set(0, 2.2, -11.02);
+  const lobbyGlassW = new THREE.Mesh(new THREE.BoxGeometry(0.38, 4.1, 9.2), hotelGlowMat);
+  lobbyGlassW.position.set(-22.02, 2.2, 0);
+  g.add(lobbyGlassN, lobbyGlassW);
+
+  // Grand Covered Porte-Cochère Entrance Canopy on North arrival drive (-Z) with 4 limestone/steel columns
+  const porteRoof = new THREE.Mesh(new THREE.BoxGeometry(17.5, 0.68, 7.6), ARCH_MATS.precastWhite);
+  porteRoof.position.set(0, 4.95, -14.7);
+  porteRoof.castShadow = true;
+  const porteTrim = new THREE.Mesh(new THREE.BoxGeometry(17.7, 0.24, 7.8), ARCH_MATS.graniteDark);
+  porteTrim.position.set(0, 5.25, -14.7);
+  const porteSoffit = new THREE.Mesh(new THREE.PlaneGeometry(16.6, 6.8), hotelGlowMat);
+  porteSoffit.rotation.x = Math.PI / 2;
+  porteSoffit.position.set(0, 4.58, -14.7);
+  g.add(porteRoof, porteTrim, porteSoffit);
+
+  for (const px of [-7.6, -2.6, 2.6, 7.6]) {
+    const col = new THREE.Mesh(new THREE.BoxGeometry(0.55, 4.6, 0.55), ARCH_MATS.limestoneLight);
+    col.position.set(px, 2.3, -18.0);
+    col.castShadow = false;
+    g.add(col);
+  }
+
+  // Rooftop Sheraton/Kensington architectural mechanical crown & subtle warm cornice light band
+  const crown = new THREE.Mesh(new THREE.BoxGeometry(28, 2.1, 10.5), ARCH_MATS.graniteDark);
+  crown.position.set(0, 21.55, 0);
+  crown.castShadow = false;
+  const corniceBand = new THREE.Mesh(new THREE.BoxGeometry(44.4, 0.26, 22.4), hotelGlowMat);
+  corniceBand.position.set(0, 20.1, 0);
+  g.add(crown, corniceBand);
 
   addSignRig(g, makeSign, 'THE KENSINGTON HOTEL • EISENHOWER', {
     x: 0, y: 17.8, z: -11.4, rotY: Math.PI, w: 24, h: 2.2,
     bg: '#00274c', fg: '#ffcb05',
+    subText: 'CONFERENCE CENTER • DINING • STATE & EISENHOWER',
   });
+  addSignRig(g, makeSign, 'THE KENSINGTON', {
+    x: -22.4, y: 17.8, z: 0, rotY: -Math.PI / 2, w: 16.5, h: 2.1,
+    bg: '#00274c', fg: '#ffcb05',
+    subText: 'ANN ARBOR HOTEL & SUITES',
+  });
+
+  if (animated) {
+    animated.push({
+      update(_t, _dt, nightFactor = 0.25) {
+        hotelGlowMat.emissiveIntensity = 0.28 + nightFactor * 1.15;
+      },
+    });
+  }
+
   return g;
+}
+
+// ============================================================================
+// 2B. REVEL & ROLL (COLONIAL LANES) — BOWLING ALLEY & ARCADE EAST OF BRIARWOOD
+// ============================================================================
+export function buildRevelAndRoll3D(makeSign, animated = []) {
+  const g = new THREE.Group();
+  const W = 46;
+  const D = 22;
+  const H = 9.2;
+
+  // Classic low-slung bowling alley & arcade hall (retro-modern dark brick + steel fascia)
+  const hall = build3DArchitecturalWing({
+    w: W, d: D, h: H,
+    wallMat: REVEL_SLATE_BRICK,
+    trimMat: ARCH_MATS.precastWhite,
+    glassMat: ARCH_MATS.darkGlass,
+    mullionMat: ARCH_MATS.steelMullion,
+    baysX: 8, baysZ: 4, stories: 2,
+    groundHeight: 4.6,
+    hasStorefront: true,
+    roofType: 'flat_cornice',
+    rooftopUnits: true,
+  });
+  g.add(hall);
+
+  // Retro brick wing accent on the west arcade lounge corner
+  const brickWing = new THREE.Mesh(new THREE.BoxGeometry(14.5, H + 0.5, D + 0.35), GOLF_BRICK);
+  brickWing.position.set(-15.5, (H + 0.5) / 2, 0);
+  brickWing.castShadow = true;
+  brickWing.receiveShadow = true;
+  g.add(brickWing);
+
+  // Mid-century angled steel entrance marquee canopy facing South (parking lot) & West (State St / Briarwood)
+  const canopyS = new THREE.Mesh(new THREE.BoxGeometry(20, 0.45, 4.4), ARCH_MATS.charcoalMetal);
+  canopyS.position.set(-4, 4.75, D / 2 + 2.0);
+  canopyS.rotation.x = -0.08;
+  canopyS.castShadow = false;
+  const canopyW = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.45, 11.5), ARCH_MATS.charcoalMetal);
+  canopyW.position.set(-W / 2 - 1.7, 4.75, 1.5);
+  canopyW.rotation.z = 0.08;
+  canopyW.castShadow = false;
+  g.add(canopyS, canopyW);
+
+  for (const px of [-12.5, 4.5]) {
+    const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 4.6, 8), ARCH_MATS.steelMullion);
+    strut.position.set(px, 2.3, D / 2 + 3.8);
+    strut.castShadow = false;
+    g.add(strut);
+  }
+
+  // Dynamic evening neon accents (electric cyan, hot rose/magenta, golden maize)
+  const neonCyanMat = new THREE.MeshStandardMaterial({
+    color: 0x38bdf8,
+    emissive: 0x0ea5e9,
+    emissiveIntensity: 0.75,
+    roughness: 0.2,
+  });
+  const neonRoseMat = new THREE.MeshStandardMaterial({
+    color: 0xfb7185,
+    emissive: 0xf43f5e,
+    emissiveIntensity: 0.78,
+    roughness: 0.2,
+  });
+  const neonGoldMat = new THREE.MeshStandardMaterial({
+    color: 0xfde047,
+    emissive: 0xfacc15,
+    emissiveIntensity: 0.7,
+    roughness: 0.2,
+  });
+  const arcadeGlowMat = new THREE.MeshStandardMaterial({
+    color: 0xfbcfe8,
+    emissive: 0xec4899,
+    emissiveIntensity: 0.45,
+    roughness: 0.16,
+    metalness: 0.3,
+  });
+
+  // Wrapping upper & mid-wall neon light tubes across all 4 facades
+  const topNeon = new THREE.Mesh(new THREE.BoxGeometry(W + 0.55, 0.26, D + 0.55), neonCyanMat);
+  topNeon.position.y = H - 0.45;
+  const midNeon = new THREE.Mesh(new THREE.BoxGeometry(W + 0.55, 0.22, D + 0.55), neonRoseMat);
+  midNeon.position.y = H - 1.15;
+  const canopyRimS = new THREE.Mesh(new THREE.BoxGeometry(20.2, 0.18, 0.18), neonGoldMat);
+  canopyRimS.position.set(-4, 4.95, D / 2 + 4.18);
+  const canopyRimW = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 11.7), neonGoldMat);
+  canopyRimW.position.set(-W / 2 - 3.55, 4.95, 1.5);
+  g.add(topNeon, midNeon, canopyRimS, canopyRimW);
+
+  // Backlit arcade & bowling lounge storefront windows
+  const arcadeWinS = new THREE.Mesh(new THREE.BoxGeometry(17.5, 3.2, 0.3), arcadeGlowMat);
+  arcadeWinS.position.set(-4, 2.1, D / 2 + 0.04);
+  const arcadeWinW = new THREE.Mesh(new THREE.BoxGeometry(0.3, 3.2, 9.5), arcadeGlowMat);
+  arcadeWinW.position.set(-W / 2 - 0.04, 2.1, 1.5);
+  g.add(arcadeWinS, arcadeWinW);
+
+  // Rooftop iconic 3D Bowling Pin & Glowing Cobalt Bowling Ball marquee crest!
+  const pinGroup = new THREE.Group();
+  pinGroup.position.set(-15.5, H + 0.4, 2.0);
+  const pinWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.25, metalness: 0.1 });
+  const pinBelly = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.56, 2.4, 12), pinWhiteMat);
+  pinBelly.position.y = 1.2;
+  const pinNeck = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.62, 1.35, 12), pinWhiteMat);
+  pinNeck.position.y = 3.05;
+  const pinBand = new THREE.Mesh(new THREE.CylinderGeometry(0.37, 0.42, 0.34, 12), neonRoseMat);
+  pinBand.position.y = 3.35;
+  const pinHead = new THREE.Mesh(new THREE.SphereGeometry(0.42, 10, 10), pinWhiteMat);
+  pinHead.position.y = 4.05;
+  const ballMat = new THREE.MeshStandardMaterial({
+    color: 0x1d4ed8,
+    emissive: 0x2563eb,
+    emissiveIntensity: 0.35,
+    roughness: 0.12,
+    metalness: 0.55,
+  });
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(1.15, 14, 12), ballMat);
+  ball.position.set(1.65, 1.15, 0.35);
+  pinGroup.add(pinBelly, pinNeck, pinBand, pinHead, ball);
+  g.add(pinGroup);
+
+  // Bold Retro/Modern Facade Signage on North (Eisenhower), West (Briarwood/State), and South (Lot)
+  addSignRig(g, makeSign, 'REVEL & ROLL • COLONIAL LANES', {
+    x: 2, y: 7.1, z: -D / 2 - 0.35, rotY: Math.PI, w: 23.5, h: 2.35,
+    bg: '#0f172a', fg: '#38bdf8', border: '#f43f5e', fontSize: 44,
+    subText: 'BOWLING • ARCADE • CRAFT PUB • EISENHOWER',
+  });
+  addSignRig(g, makeSign, 'REVEL & ROLL', {
+    x: -4, y: 7.0, z: D / 2 + 0.35, rotY: 0, w: 19.5, h: 2.25,
+    bg: '#0f172a', fg: '#fde047', border: '#38bdf8', fontSize: 52,
+    subText: 'COLONIAL LANES • BOWLING & ARCADE',
+  });
+  addSignRig(g, makeSign, 'REVEL & ROLL', {
+    x: -W / 2 - 0.35, y: 7.1, z: 0, rotY: -Math.PI / 2, w: 15.5, h: 2.1,
+    bg: '#0f172a', fg: '#fb7185', border: '#facc15', fontSize: 46,
+    subText: 'BOWLING & ARCADE',
+  });
+
+  if (animated) {
+    animated.push({
+      update(t, _dt, nightFactor = 0.25) {
+        const pulse = 0.92 + Math.sin(t * 2.6) * 0.08;
+        neonCyanMat.emissiveIntensity = (0.45 + nightFactor * 1.45) * pulse;
+        neonRoseMat.emissiveIntensity = (0.48 + nightFactor * 1.55) * (0.92 + Math.cos(t * 2.1) * 0.08);
+        neonGoldMat.emissiveIntensity = 0.42 + nightFactor * 1.3;
+        arcadeGlowMat.emissiveIntensity = 0.24 + nightFactor * 1.05;
+      },
+    });
+  }
+
+  return g;
+}
+
+// ============================================================================
+// 2C. EISENHOWER / BOARDWALK MID-RISE GLASS & BRICK OFFICE BUILDINGS
+// ============================================================================
+export function buildEisenhowerOfficeBuilding3D(makeSign, {
+  w = 46,
+  d = 22,
+  h = 18.0,
+  stories = 4,
+  wallMat = ARCH_MATS.precastWhite,
+  trimMat = ARCH_MATS.steelMullion,
+  glassMat = ARCH_MATS.blueCurtainGlass,
+  title = 'BOARDWALK TECH PLAZA',
+  subText = 'EISENHOWER & BOARDWALK COMMERCE PARK',
+  signFace = 'north', // 'north' | 'south'
+  signBg = '#0f172a',
+  signFg = '#38bdf8',
+  accentColor = 0x0f172a,
+} = {}) {
+  const g = new THREE.Group();
+
+  const mainWing = build3DArchitecturalWing({
+    w, d, h,
+    wallMat,
+    trimMat,
+    glassMat,
+    mullionMat: ARCH_MATS.steelMullion,
+    baysX: Math.max(7, Math.round(w / 5.2)),
+    baysZ: Math.max(3, Math.round(d / 5.5)),
+    stories,
+    groundHeight: 4.5,
+    hasStorefront: true,
+    roofType: 'flat_cornice',
+    rooftopUnits: true,
+  });
+  g.add(mainWing);
+
+  // Projecting modern glass-and-steel lobby vestibule & entrance canopy
+  const dirZ = signFace === 'north' ? -1 : 1;
+  const lobbyAtrium = new THREE.Mesh(new THREE.BoxGeometry(13.5, h - 1.8, 2.2), glassMat);
+  lobbyAtrium.position.set(0, (h - 1.8) / 2, dirZ * (d / 2 + 0.45));
+  lobbyAtrium.castShadow = false;
+  const entryCanopy = new THREE.Mesh(new THREE.BoxGeometry(15.2, 0.42, 4.2), ARCH_MATS.charcoalMetal);
+  entryCanopy.position.set(0, 4.45, dirZ * (d / 2 + 2.2));
+  entryCanopy.castShadow = false;
+  const lobbyGlow = new THREE.Mesh(new THREE.BoxGeometry(11.6, 3.6, 0.35), ARCH_MATS.warmWindowGlass);
+  lobbyGlow.position.set(0, 2.0, dirZ * (d / 2 + 1.5));
+  g.add(lobbyAtrium, entryCanopy, lobbyGlow);
+
+  // Rooftop architectural screen wall & subtle accent fascia
+  const accentMat = new THREE.MeshStandardMaterial({ color: accentColor, roughness: 0.42, metalness: 0.45 });
+  const roofScreen = new THREE.Mesh(new THREE.BoxGeometry(w * 0.56, 1.8, d * 0.42), accentMat);
+  roofScreen.position.set(0, h + 0.9, 0);
+  roofScreen.castShadow = false;
+  g.add(roofScreen);
+
+  addSignRig(g, makeSign, title, {
+    x: 0,
+    y: h - 2.1,
+    z: dirZ * (d / 2 + 1.75),
+    rotY: dirZ < 0 ? Math.PI : 0,
+    w: Math.min(w * 0.52, 22),
+    h: 2.0,
+    bg: signBg,
+    fg: signFg,
+    subText,
+  });
+
+  // Opposite-side secondary monument fascia sign so the building reads cleanly from both arterial sides
+  addSignRig(g, makeSign, title, {
+    x: 0,
+    y: h - 2.1,
+    z: -dirZ * (d / 2 + 0.35),
+    rotY: dirZ < 0 ? 0 : Math.PI,
+    w: Math.min(w * 0.46, 19),
+    h: 1.75,
+    bg: signBg,
+    fg: signFg,
+  });
+
+  return g;
+}
+
+// ============================================================================
+// 2D. EAST EISENHOWER / BOARDWALK GROUNDS (PBR LOTS, LOOPED DRIVES, MEDIANS & POLES)
+// ============================================================================
+export function buildEastEisenhowerGrounds3D(worldGroup, makeSign, props = [], animated = []) {
+  const group = new THREE.Group();
+
+  // 1. Compact Striped Parking Lot for Revel & Roll (North Block A: X=14..106, Z=630..684)
+  const revelLot = new THREE.Mesh(new THREE.PlaneGeometry(92, 54), EAST_LOT_ASPHALT);
+  revelLot.rotation.x = -Math.PI / 2;
+  revelLot.position.set(60, 0.06, 657);
+  revelLot.receiveShadow = true;
+  group.add(revelLot);
+
+  // 2. Kensington Hotel Looped Arrival Court & South Office Lot (Center & South Block A)
+  const hotelCourt = new THREE.Mesh(new THREE.PlaneGeometry(92, 41), EAST_LOT_ASPHALT);
+  hotelCourt.rotation.x = -Math.PI / 2;
+  hotelCourt.position.set(60, 0.06, 704.5);
+  hotelCourt.receiveShadow = true;
+  const southOfficeALot = new THREE.Mesh(new THREE.PlaneGeometry(92, 38), EAST_LOT_ASPHALT);
+  southOfficeALot.rotation.x = -Math.PI / 2;
+  southOfficeALot.position.set(60, 0.06, 771);
+  southOfficeALot.receiveShadow = true;
+  group.add(hotelCourt, southOfficeALot);
+
+  // 3. Boardwalk Office Cluster North & South Paved Parking Fields (Block B: X=134..226)
+  const boardwalkNorthLot = new THREE.Mesh(new THREE.PlaneGeometry(92, 93), EAST_LOT_ASPHALT);
+  boardwalkNorthLot.rotation.x = -Math.PI / 2;
+  boardwalkNorthLot.position.set(180, 0.06, 676.5);
+  boardwalkNorthLot.receiveShadow = true;
+  const boardwalkSouthLot = new THREE.Mesh(new THREE.PlaneGeometry(92, 38), EAST_LOT_ASPHALT);
+  boardwalkSouthLot.rotation.x = -Math.PI / 2;
+  boardwalkSouthLot.position.set(180, 0.06, 771);
+  boardwalkSouthLot.receiveShadow = true;
+  group.add(boardwalkNorthLot, boardwalkSouthLot);
+
+  // 4. Paved Looped Access Drive Aprons linking straight across S State St to Briarwood's Ring Road,
+  //    E Eisenhower Pkwy, Boardwalk Dr, Boardwalk Loop, Victors Way & Stone School Rd!
+  const aprons = [
+    // Linking directly across S State St from Briarwood Mall East Ring Road (Z=710) into Kensington Hotel Loop
+    { x: 11,  z: 710, w: 14, d: 20 },
+    // Revel & Roll compact lot entries (State St, Eisenhower Pkwy, Boardwalk Dr)
+    { x: 11,  z: 672, w: 14, d: 14 },
+    { x: 90,  z: 623, w: 16, d: 14 },
+    { x: 109, z: 672, w: 14, d: 14 },
+    // Kensington Porte-Cochère east exit to Boardwalk Dr & south exit to Boardwalk Loop
+    { x: 109, z: 690, w: 14, d: 14 },
+    { x: 60,  z: 726, w: 18, d: 14 },
+    // Victors Way Corporate Center north/south access drives
+    { x: 60,  z: 750, w: 18, d: 14 },
+    { x: 60,  z: 793, w: 18, d: 14 },
+    // Boardwalk Tech Plaza & Boardwalk Commons looped campus drives (Eisenhower, Boardwalk Dr, Stone School Rd, Boardwalk Loop, Victors Way)
+    { x: 180, z: 623, w: 18, d: 14 },
+    { x: 131, z: 654, w: 14, d: 14 },
+    { x: 229, z: 654, w: 14, d: 14 },
+    { x: 131, z: 712, w: 14, d: 14 },
+    { x: 229, z: 712, w: 14, d: 14 },
+    { x: 180, z: 726, w: 18, d: 14 },
+    { x: 180, z: 750, w: 18, d: 14 },
+    { x: 180, z: 793, w: 18, d: 14 },
+  ];
+  for (const ap of aprons) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(ap.w, ap.d), EAST_DRIVE_ASPHALT);
+    m.rotation.x = -Math.PI / 2;
+    m.position.set(ap.x, 0.115, ap.z);
+    group.add(m);
+  }
+
+  // 5. Crisp Batched White Parking Stall Striping (1 InstancedMesh draw call across all East Eisenhower lots!)
+  const stripeBoxes = [];
+  // Revel & Roll south parking stalls (Z = 674)
+  for (let sx = 28; sx <= 92; sx += 4.2) {
+    stripeBoxes.push({ x: sx, y: 0.102, z: 675, w: 0.18, h: 0.015, d: 5.2 });
+  }
+  // Kensington Hotel east flanking stalls
+  for (let sz = 696; sz <= 718; sz += 4.2) {
+    stripeBoxes.push({ x: 96, y: 0.102, z: sz, w: 5.0, h: 0.015, d: 0.18 });
+  }
+  // Boardwalk Tech Plaza north & south campus parking bays
+  for (let sx = 148; sx <= 212; sx += 4.4) {
+    stripeBoxes.push({ x: sx, y: 0.102, z: 644, w: 0.18, h: 0.015, d: 5.2 });
+    stripeBoxes.push({ x: sx, y: 0.102, z: 712, w: 0.18, h: 0.015, d: 5.2 });
+  }
+  // South office parking bays
+  for (let sx = 22; sx <= 32; sx += 4.5) {
+    stripeBoxes.push({ x: sx, y: 0.102, z: 771, w: 0.18, h: 0.015, d: 14.0 });
+  }
+  for (let sx = 88; sx <= 98; sx += 4.5) {
+    stripeBoxes.push({ x: sx, y: 0.102, z: 771, w: 0.18, h: 0.015, d: 14.0 });
+  }
+  const stripeMat = new THREE.MeshBasicMaterial({ color: 0xe2e8f0 });
+  const stripeInst = createBatchedBoxInstances(stripeBoxes, stripeMat, { castShadow: false, receiveShadow: false });
+  if (stripeInst) group.add(stripeInst);
+
+  // 6. Landscaped Curbed Medians & Entry Roundabout Islands (batched curbs + grass caps = 2 draw calls!)
+  const medians = [
+    // Boulevard median directly opposite Briarwood Mall East Gate splitting Kensington Hotel entry drive
+    { x: 25,  z: 710, w: 10.5, d: 4.8 },
+    // Divider median separating Revel & Roll parking lot from Kensington Hotel north porte-cochère loop
+    { x: 60,  z: 683, w: 46.0, d: 2.8 },
+    // North Eisenhower landscaped frontage islands
+    { x: 24,  z: 635, w: 12.0, d: 3.4 },
+    { x: 95,  z: 635, w: 12.0, d: 3.4 },
+    { x: 152, z: 635, w: 18.0, d: 3.4 },
+    { x: 208, z: 635, w: 18.0, d: 3.4 },
+    // Boardwalk Office Park central landscaped campus medians
+    { x: 154, z: 704, w: 14.0, d: 3.2 },
+    { x: 206, z: 704, w: 14.0, d: 3.2 },
+    // South office frontage landscaped strips
+    { x: 24,  z: 758, w: 10.0, d: 2.8 },
+    { x: 96,  z: 758, w: 10.0, d: 2.8 },
+    { x: 144, z: 758, w: 10.0, d: 2.8 },
+    { x: 216, z: 758, w: 10.0, d: 2.8 },
+  ];
+  const curbBoxes = medians.map((m) => ({ x: m.x, y: 0.1, z: m.z, w: m.w, h: 0.2, d: m.d }));
+  const turfBoxes = medians.map((m) => ({ x: m.x, y: 0.14, z: m.z, w: m.w - 0.8, h: 0.2, d: m.d - 0.8 }));
+  const curbInst = createBatchedBoxInstances(curbBoxes, ARCH_MATS.limestoneLight, { castShadow: false, receiveShadow: true });
+  const turfInst = createBatchedBoxInstances(turfBoxes, BUHR_PARK_TURF, { castShadow: false, receiveShadow: true });
+  if (curbInst) group.add(curbInst);
+  if (turfInst) group.add(turfInst);
+
+  // 7. Retro Neon Monument Pylon for Revel & Roll at State & Eisenhower Corner (23, 635)
+  const rrPylon = new THREE.Group();
+  rrPylon.position.set(23, 0.06, 635);
+  const rrBase = new THREE.Mesh(new THREE.BoxGeometry(3.6, 1.4, 1.2), GOLF_BRICK);
+  rrBase.position.y = 0.7;
+  const rrPost = new THREE.Mesh(new THREE.BoxGeometry(3.1, 6.2, 0.75), ARCH_MATS.charcoalMetal);
+  rrPost.position.y = 4.4;
+  rrPylon.add(rrBase, rrPost);
+  addSignRig(rrPylon, makeSign, 'REVEL & ROLL', {
+    x: 0, y: 5.5, z: -0.44, rotY: Math.PI, w: 3.0, h: 2.2,
+    bg: '#0f172a', fg: '#38bdf8', border: '#f43f5e', fontSize: 38,
+    subText: 'BOWLING & ARCADE',
+  });
+  addSignRig(rrPylon, makeSign, 'REVEL & ROLL', {
+    x: 0, y: 5.5, z: 0.44, rotY: 0, w: 3.0, h: 2.2,
+    bg: '#0f172a', fg: '#fde047', border: '#38bdf8', fontSize: 38,
+    subText: 'COLONIAL LANES',
+  });
+  group.add(rrPylon);
+
+  // 8. Gateway Monument Plaque on Kensington Boulevard Median facing Briarwood Mall (22, 710)
+  const gwSign = new THREE.Group();
+  gwSign.position.set(21.5, 0.16, 710);
+  const gwPlinth = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.0, 4.2), MALL_TRAVERTINE);
+  gwPlinth.position.y = 0.5;
+  gwSign.add(gwPlinth);
+  addSignRig(gwSign, makeSign, 'EISENHOWER & BOARDWALK', {
+    x: -0.58, y: 1.55, z: 0, rotY: -Math.PI / 2, w: 4.0, h: 1.15,
+    bg: '#00274c', fg: '#ffcb05', fontSize: 28,
+    subText: 'THE KENSINGTON • TECH PLAZA',
+  });
+  group.add(gwSign);
+
+  // 9. Destructible Commercial Parking Lot Light Poles (castShadow = false, shared materials!)
+  const poleSpots = [
+    [26, 668], [92, 668],
+    [32, 683], [88, 683],
+    [96, 718], [26, 722],
+    [146, 654], [214, 654],
+    [146, 704], [214, 704],
+    [24, 772], [96, 772],
+    [144, 772], [216, 772],
+  ];
+  for (const [lx, lz] of poleSpots) {
+    const lg = new THREE.Group();
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.3, 0.65, 6), ARCH_MATS.precastWhite);
+    base.position.y = 0.33;
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.16, 7.6, 6), SHARED_POLE_MAT);
+    shaft.position.y = 4.2;
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.12, 0.14), SHARED_POLE_MAT);
+    arm.position.y = 8.05;
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.14, 0.36), SHARED_LED_MAT);
+    lamp.position.y = 7.95;
+    lg.add(base, shaft, arm, lamp);
+    lg.position.set(lx, 0.06, lz);
+    group.add(lg);
+    props.push({
+      mesh: lg,
+      x: lx, z: lz, baseY: 0.06,
+      vx: 0, vy: 0, vz: 0,
+      knocked: false, timer: 0,
+      origX: lx, origZ: lz,
+    });
+  }
+
+  // 10. Batched Shade Trees along Medians & Campus Edges (4 draw calls total!)
+  addBatchedShadeTrees(group, [
+    [27, 710, 0.85, 0.2],
+    [42, 683, 0.82, 0.2], [78, 683, 0.82, 0.2],
+    [95, 635, 0.9, 0.2], [150, 635, 0.95, 0.2], [210, 635, 0.95, 0.2],
+    [154, 704, 0.88, 0.2], [206, 704, 0.88, 0.2],
+    [24, 758, 0.85, 0.2], [96, 758, 0.85, 0.2],
+    [144, 758, 0.85, 0.2], [216, 758, 0.85, 0.2],
+  ]);
+
+  if (animated) {
+    animated.push({
+      update(_t, _dt, nightFactor = 0.25) {
+        SHARED_LED_MAT.emissiveIntensity = 0.35 + nightFactor * 1.65;
+      },
+    });
+  }
+
+  worldGroup.add(group);
+}
+
+// ============================================================================
+// 2E. BUHR PARK (NORTHEAST, BRIDGING TOWARD BURNS PARK ALONG PACKARD / STONE SCHOOL)
+//     Open green park, walking paths, tennis & basketball courts, outdoor pool deck,
+//     Ice Arena & Pool Pavilion, mature shade trees & gentle Sled Hill mound!
+// ============================================================================
+function createBuhrTennisCourtTexture() {
+  const W = 256;
+  const H = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+
+  // Ann Arbor emerald-green acrylic outer apron + US-Open blue playing court
+  ctx.fillStyle = '#1f5c3a';
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#25638f';
+  ctx.fillRect(28, 34, W - 56, H - 68);
+
+  // Crisp white regulation doubles & singles tennis court lines
+  ctx.strokeStyle = '#f8fafc';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(28, 34, W - 56, H - 68);
+  ctx.beginPath();
+  // Singles sidelines
+  ctx.moveTo(52, 34); ctx.lineTo(52, H - 34);
+  ctx.moveTo(W - 52, 34); ctx.lineTo(W - 52, H - 34);
+  // Service lines
+  ctx.moveTo(52, 146); ctx.lineTo(W - 52, 146);
+  ctx.moveTo(52, H - 146); ctx.lineTo(W - 52, H - 146);
+  // Center service line & net line
+  ctx.moveTo(W / 2, 146); ctx.lineTo(W / 2, H - 146);
+  ctx.moveTo(20, H / 2); ctx.lineTo(W - 20, H / 2);
+  ctx.stroke();
+
+  return applyPbrTextureSettings(new THREE.CanvasTexture(canvas), {
+    repeatX: 1, repeatY: 1, srgb: true, wrap: false,
+  });
+}
+
+function createBuhrBasketballCourtTexture() {
+  const W = 256;
+  const H = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#475569';
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#334155';
+  ctx.fillRect(18, 22, W - 36, H - 44);
+
+  // Painted Maize & Blue keys
+  ctx.fillStyle = '#1e3a8a';
+  ctx.fillRect(W / 2 - 34, 22, 68, 98);
+  ctx.fillRect(W / 2 - 34, H - 120, 68, 98);
+
+  ctx.strokeStyle = '#f8fafc';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(18, 22, W - 36, H - 44);
+  ctx.beginPath();
+  ctx.moveTo(18, H / 2); ctx.lineTo(W - 18, H / 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(W / 2, H / 2, 32, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(W / 2, 54, 72, 0.15 * Math.PI, 0.85 * Math.PI);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(W / 2, H - 54, 72, 1.15 * Math.PI, 1.85 * Math.PI);
+  ctx.stroke();
+
+  return applyPbrTextureSettings(new THREE.CanvasTexture(canvas), {
+    repeatX: 1, repeatY: 1, srgb: true, wrap: false,
+  });
+}
+
+function createBuhrPoolWaterTexture() {
+  const W = 256;
+  const H = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#0ea5e9';
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = 'rgba(186, 230, 253, 0.25)';
+  ctx.fillRect(0, 0, W, H);
+
+  // 5 Crisp swimming lap lane stripes
+  ctx.fillStyle = '#0369a1';
+  for (let i = 1; i <= 5; i++) {
+    const y = Math.round((i / 6) * H);
+    ctx.fillRect(18, y - 2, W - 36, 4);
+    ctx.fillRect(18, y - 7, 4, 14);
+    ctx.fillRect(W - 22, y - 7, 4, 14);
+  }
+
+  return applyPbrTextureSettings(new THREE.CanvasTexture(canvas), {
+    repeatX: 1, repeatY: 1, srgb: true, wrap: false,
+  });
+}
+
+export function buildBuhrParkPavilion3D(makeSign, animated = []) {
+  const g = new THREE.Group();
+  const W = 34;
+  const D = 22;
+  const H = 8.4;
+
+  // Classic Ann Arbor Buhr Park Ice Arena & Outdoor Pool Pavilion (warm brick base + open-span pitched rink roof!)
+  const brickBase = new THREE.Mesh(new THREE.BoxGeometry(W, 4.6, D), GOLF_BRICK);
+  brickBase.position.y = 2.3;
+  brickBase.castShadow = true;
+  brickBase.receiveShadow = true;
+  g.add(brickBase);
+
+  // Upper timber/steel clerestory hall with glowing rink windows
+  const rinkGlowMat = new THREE.MeshStandardMaterial({
+    color: 0xe0f2fe,
+    emissive: 0x38bdf8,
+    emissiveIntensity: 0.32,
+    roughness: 0.16,
+    metalness: 0.45,
+  });
+  const clerestory = new THREE.Mesh(new THREE.BoxGeometry(W - 1.2, 2.4, D - 1.2), rinkGlowMat);
+  clerestory.position.y = 5.8;
+  g.add(clerestory);
+
+  // Rhythmic exterior timber/steel structural ribs flanking the pavilion walls
+  const ribBoxes = [];
+  for (let rx = -14; rx <= 14; rx += 5.6) {
+    ribBoxes.push({ x: rx, y: 3.6, z: -D / 2 - 0.18, w: 0.65, h: 7.1, d: 0.5 });
+    ribBoxes.push({ x: rx, y: 3.6, z: D / 2 + 0.18, w: 0.65, h: 7.1, d: 0.5 });
+  }
+  const ribInst = createBatchedBoxInstances(ribBoxes, ARCH_MATS.mahoganyWood, { castShadow: false, receiveShadow: true });
+  if (ribInst) g.add(ribInst);
+
+  // Broad pitched corrugated metal & slate-gray ice-rink pavilion roof with generous eaves
+  const roof = createPitchedRoofMesh(W + 2.4, D + 2.6, 3.6, ARCH_MATS.slateRoof, true);
+  roof.position.y = 7.0;
+  g.add(roof);
+
+  // Covered West entry porch (facing Stone School / Packard Rd) & East pool-house check-in awning
+  const westPorch = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.35, 10.5), ARCH_MATS.mahoganyWood);
+  westPorch.position.set(-W / 2 - 1.7, 3.9, 0);
+  const eastAwning = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.3, 12.0), ARCH_MATS.precastWhite);
+  eastAwning.position.set(W / 2 + 1.5, 3.8, 0);
+  g.add(westPorch, eastAwning);
+
+  addSignRig(g, makeSign, 'BUHR PARK ICE ARENA & POOL', {
+    x: 0, y: 5.5, z: -D / 2 - 0.55, rotY: Math.PI, w: 18.5, h: 1.85,
+    bg: '#00274c', fg: '#ffcb05', fontSize: 38,
+    subText: 'ANN ARBOR PARKS & REC • PACKARD & EISENHOWER',
+  });
+  addSignRig(g, makeSign, 'BUHR PARK PAVILION', {
+    x: -W / 2 - 0.55, y: 5.5, z: 0, rotY: -Math.PI / 2, w: 13.5, h: 1.65,
+    bg: '#14532d', fg: '#fef08a', fontSize: 36,
+    subText: 'ICE ARENA • OUTDOOR POOL',
+  });
+
+  if (animated) {
+    animated.push({
+      update(_t, _dt, nightFactor = 0.25) {
+        rinkGlowMat.emissiveIntensity = 0.22 + nightFactor * 0.92;
+      },
+    });
+  }
+
+  return g;
+}
+
+export function buildBuhrParkGrounds3D(worldGroup, makeSign) {
+  const park = new THREE.Group();
+
+  // 1. Main Buhr Park Open Green Turf (Block C: X=254..351, Z=629..791) + East Meadow (Block D: X=379..429, Z=631..789)
+  const mainLawn = new THREE.Mesh(new THREE.PlaneGeometry(97, 162), BUHR_PARK_TURF);
+  mainLawn.rotation.x = -Math.PI / 2;
+  mainLawn.position.set(302.5, 0.042, 710);
+  mainLawn.receiveShadow = true;
+  park.add(mainLawn);
+
+  const eastMeadow = new THREE.Mesh(new THREE.PlaneGeometry(50, 158), BUHR_PARK_TURF);
+  eastMeadow.rotation.x = -Math.PI / 2;
+  eastMeadow.position.set(404, 0.042, 710);
+  eastMeadow.receiveShadow = true;
+  park.add(eastMeadow);
+
+  // 2. Concrete Walking Path Loop & Cross-Park Promenades (y = 0.088 — cleanly >= 0.04m above turf!)
+  const pathSpans = [
+    // Main park perimeter loop
+    { x: 260,   z: 710,   w: 3.4,  d: 148 }, // West Promenade along Stone School / Packard Rd
+    { x: 345,   z: 710,   w: 3.4,  d: 148 }, // East Promenade along Platt Rd
+    { x: 302.5, z: 636,   w: 88,   d: 3.4 }, // North Promenade along E Eisenhower Pkwy
+    { x: 302.5, z: 784,   w: 88,   d: 3.4 }, // South Promenade north of Hilton Blvd
+    // Central park E-W walkway between Ice Arena/Pool & Sports Courts
+    { x: 302.5, z: 688,   w: 96,   d: 3.6 },
+    // Spur connecting Boardwalk Loop T-intersection (X=240, Z=738) straight into Buhr Park West Gate & Sled Hill
+    { x: 274,   z: 738,   w: 40,   d: 3.6 },
+    // East Meadow scenic orchard trail loop (east of Platt Rd)
+    { x: 402,   z: 710,   w: 3.0,  d: 126 },
+    { x: 390,   z: 688,   w: 24,   d: 3.0 },
+  ];
+  for (const ps of pathSpans) {
+    const p = new THREE.Mesh(new THREE.PlaneGeometry(ps.w, ps.d), EAST_WALK_CONCRETE);
+    p.rotation.x = -Math.PI / 2;
+    p.position.set(ps.x, 0.088, ps.z);
+    p.receiveShadow = true;
+    park.add(p);
+  }
+
+  // Compact Asphalt Park Drop-Off & Access Apron from Stone School / Packard Rd to Ice Arena Pavilion
+  const pavApron = new THREE.Mesh(new THREE.PlaneGeometry(18, 18), EAST_DRIVE_ASPHALT);
+  pavApron.rotation.x = -Math.PI / 2;
+  pavApron.position.set(257, 0.112, 662);
+  park.add(pavApron);
+
+  // 3. Outdoor Community Pool Deck & Lap Swimming Pool (East of Ice Arena Pavilion: X=305..341, Z=648..676)
+  const poolDeck = new THREE.Mesh(new THREE.PlaneGeometry(36, 28), EAST_WALK_CONCRETE);
+  poolDeck.rotation.x = -Math.PI / 2;
+  poolDeck.position.set(323, 0.09, 662);
+  poolDeck.receiveShadow = true;
+  park.add(poolDeck);
+
+  const poolCoping = new THREE.Mesh(new THREE.BoxGeometry(25.4, 0.1, 15.4), ARCH_MATS.limestoneLight);
+  poolCoping.position.set(323, 0.08, 662);
+  const poolMat = new THREE.MeshStandardMaterial({
+    map: createBuhrPoolWaterTexture(),
+    roughness: 0.1,
+    metalness: 0.45,
+  });
+  const poolWater = new THREE.Mesh(new THREE.PlaneGeometry(23.4, 13.4), poolMat);
+  poolWater.rotation.x = -Math.PI / 2;
+  poolWater.position.set(323, 0.172, 662);
+  park.add(poolCoping, poolWater);
+
+  // Colorful poolside sun umbrellas (castShadow = false)
+  const umbBlueMat = new THREE.MeshStandardMaterial({ color: 0x00274c, roughness: 0.65 });
+  const umbMaizeMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.65 });
+  const umbrellaSpots = [[314, 652], [332, 652], [314, 672], [332, 672]];
+  for (let i = 0; i < umbrellaSpots.length; i++) {
+    const [ux, uz] = umbrellaSpots[i];
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.5, 6), ARCH_MATS.steelMullion);
+    pole.position.set(ux, 1.3, uz);
+    const top = new THREE.Mesh(new THREE.ConeGeometry(1.55, 0.58, 8), i % 2 === 0 ? umbBlueMat : umbMaizeMat);
+    top.position.set(ux, 2.55, uz);
+    top.castShadow = false;
+    park.add(pole, top);
+  }
+
+  // 4. Two Acrylic Tennis Courts & Multi-Sport Basketball Court (Z=698..732)
+  const tennisMat = new THREE.MeshStandardMaterial({
+    map: createBuhrTennisCourtTexture(),
+    roughness: 0.88,
+    metalness: 0.02,
+  });
+  const netMat = new THREE.MeshBasicMaterial({ color: 0xf1f5f9, transparent: true, opacity: 0.65, side: THREE.DoubleSide });
+  for (const cx of [314, 333]) {
+    const court = new THREE.Mesh(new THREE.PlaneGeometry(15.5, 28.5), tennisMat);
+    court.rotation.x = -Math.PI / 2;
+    court.position.set(cx, 0.092, 714);
+    court.receiveShadow = true;
+    const net = new THREE.Mesh(new THREE.PlaneGeometry(12.2, 0.98), netMat);
+    net.position.set(cx, 0.6, 714);
+    park.add(court, net);
+  }
+
+  const bballMat = new THREE.MeshStandardMaterial({
+    map: createBuhrBasketballCourtTexture(),
+    roughness: 0.88,
+    metalness: 0.03,
+  });
+  const bballCourt = new THREE.Mesh(new THREE.PlaneGeometry(16, 27), bballMat);
+  bballCourt.rotation.x = -Math.PI / 2;
+  bballCourt.position.set(279, 0.092, 714);
+  bballCourt.receiveShadow = true;
+  park.add(bballCourt);
+
+  // Batched court posts, basketball stanchions & park benches (2 lightweight InstancedMeshes!)
+  const courtIronBoxes = [
+    // Tennis net posts
+    { x: 307.8, y: 0.62, z: 714, w: 0.14, h: 1.15, d: 0.14 },
+    { x: 320.2, y: 0.62, z: 714, w: 0.14, h: 1.15, d: 0.14 },
+    { x: 326.8, y: 0.62, z: 714, w: 0.14, h: 1.15, d: 0.14 },
+    { x: 339.2, y: 0.62, z: 714, w: 0.14, h: 1.15, d: 0.14 },
+    // Tennis perimeter corner fence posts
+    { x: 306, y: 1.6, z: 699.5, w: 0.16, h: 3.1, d: 0.16 },
+    { x: 341, y: 1.6, z: 699.5, w: 0.16, h: 3.1, d: 0.16 },
+    { x: 306, y: 1.6, z: 728.5, w: 0.16, h: 3.1, d: 0.16 },
+    { x: 341, y: 1.6, z: 728.5, w: 0.16, h: 3.1, d: 0.16 },
+    // Basketball hoop stanchions (north & south ends)
+    { x: 279, y: 1.85, z: 701.2, w: 0.22, h: 3.6, d: 0.22 },
+    { x: 279, y: 1.85, z: 726.8, w: 0.22, h: 3.6, d: 0.22 },
+  ];
+  const backboardBoxes = [
+    { x: 279, y: 3.35, z: 702.0, w: 1.9, h: 1.15, d: 0.12 },
+    { x: 279, y: 3.35, z: 726.0, w: 1.9, h: 1.15, d: 0.12 },
+  ];
+  const benchBoxes = [
+    { x: 266, y: 0.42, z: 685, w: 2.6, h: 0.52, d: 0.75 },
+    { x: 302, y: 0.42, z: 685, w: 2.6, h: 0.52, d: 0.75 },
+    { x: 338, y: 0.42, z: 685, w: 2.6, h: 0.52, d: 0.75 },
+    { x: 271, y: 0.42, z: 741, w: 2.6, h: 0.52, d: 0.75 },
+    { x: 334, y: 0.42, z: 741, w: 2.6, h: 0.52, d: 0.75 },
+    { x: 398, y: 0.42, z: 685, w: 2.6, h: 0.52, d: 0.75 },
+  ];
+  const ironInst = createBatchedBoxInstances(courtIronBoxes, ARCH_MATS.darkIron, { castShadow: false, receiveShadow: false });
+  const boardInst = createBatchedBoxInstances(backboardBoxes, ARCH_MATS.precastWhite, { castShadow: false, receiveShadow: false });
+  const benchInst = createBatchedBoxInstances(benchBoxes, ARCH_MATS.mahoganyWood, { castShadow: false, receiveShadow: true });
+  if (ironInst) park.add(ironInst);
+  if (boardInst) park.add(boardInst);
+  if (benchInst) park.add(benchInst);
+
+  // 5. Gentle Buhr Park Sled Hill Mound (South-Central Buhr Park: X=302.5, Z=760, smooth rolling turf dome!)
+  const sledHill = new THREE.Mesh(
+    new THREE.SphereGeometry(1, 22, 10, 0, Math.PI * 2, 0, Math.PI * 0.5),
+    BUHR_HILL_TURF
+  );
+  sledHill.scale.set(32, 4.1, 18.5);
+  sledHill.position.set(302.5, -0.05, 760);
+  sledHill.receiveShadow = true;
+  park.add(sledHill);
+
+  // Subtle wooden crest rail & sled-hill trail marker sign at north slope foot
+  const sledSign = new THREE.Group();
+  sledSign.position.set(274, 0.04, 743);
+  const sPost = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 2.2, 6), ARCH_MATS.mahoganyWood);
+  sPost.position.y = 1.1;
+  sledSign.add(sPost);
+  addSignRig(sledSign, makeSign, 'BUHR PARK SLED HILL', {
+    x: 0, y: 2.0, z: 0, rotY: Math.PI, w: 4.4, h: 0.95,
+    bg: '#14532d', fg: '#fef08a', fontSize: 30,
+    subText: 'WINTER SLEDDING • SCENIC OVERLOOK',
+  });
+  park.add(sledSign);
+
+  // 6. Buhr Park Stone & Timber Entrance Monument Sign at NW Corner (Eisenhower & Stone School/Packard)
+  const parkMon = new THREE.Group();
+  parkMon.position.set(264, 0.04, 636);
+  const pPlinth = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.95, 1.3), ARCH_MATS.limestone);
+  pPlinth.position.y = 0.48;
+  parkMon.add(pPlinth);
+  addSignRig(parkMon, makeSign, 'BUHR PARK • ANN ARBOR', {
+    x: 0, y: 1.85, z: 0, rotY: Math.PI, w: 6.8, h: 1.55,
+    bg: '#14532d', fg: '#fef08a', fontSize: 36,
+    subText: 'ICE ARENA • POOL • COURTS • SLED HILL',
+  });
+  park.add(parkMon);
+
+  // 7. Mature Shade Trees framing Buhr Park & East Meadow (batched into 4 InstancedMesh draw calls, castShadow = false!)
+  addBatchedShadeTrees(park, [
+    // North & West Park Border along Eisenhower & Stone School / Packard Rd
+    [257, 646, 1.15], [257, 680, 1.1], [257, 704, 1.18], [257, 728, 1.12], [257, 756, 1.2], [257, 778, 1.15],
+    [282, 633, 1.05], [312, 633, 1.12], [336, 633, 1.1],
+    // East Park Border along Platt Rd
+    [348, 646, 1.18], [348, 676, 1.12], [348, 706, 1.16], [348, 736, 1.15], [348, 764, 1.22], [348, 782, 1.1],
+    // South Border & Sled Hill Flanking Groves (keeping north-to-south sled run wide open!)
+    [268, 780, 1.12], [286, 786, 1.05], [318, 786, 1.08], [336, 780, 1.15],
+    [296, 694, 0.95], [265, 748, 1.08], [339, 752, 1.1],
+    // Buhr Park East Meadow / Orchard Grove (east of Platt Rd: X=382..424, Z=642..778)
+    [386, 648, 1.2], [416, 646, 1.25], [392, 674, 1.12], [420, 682, 1.22],
+    [386, 708, 1.18], [416, 714, 1.24], [390, 742, 1.15], [418, 748, 1.2],
+    [388, 774, 1.16], [416, 776, 1.22],
+  ]);
+
+  worldGroup.add(park);
 }
 
 // ============================================================================

@@ -97,6 +97,11 @@ import {
   buildBriarwoodParkingAndRingRoad3D,
   buildBriarwoodMall3D,
   buildEastEisenhowerHotel3D,
+  buildRevelAndRoll3D,
+  buildEisenhowerOfficeBuilding3D,
+  buildEastEisenhowerGrounds3D,
+  buildBuhrParkPavilion3D,
+  buildBuhrParkGrounds3D,
   buildHighwayCorridorRightOfWay3D,
   buildArbAirfieldRunwayAndTarmac3D,
   buildArbAirportTerminal3D,
@@ -1285,27 +1290,82 @@ export function buildAnnArborWorld(scene) {
     label: 'UM Golf Course Clubhouse', minimapColor: '#15803d', brickPlaza: true,
   });
 
-  // (2) Eisenhower Pkwy, Briarwood Mall Ring Road & Parking Lots, plus East Eisenhower Commercial Corridor
+  // (2) Eisenhower Pkwy, Briarwood Mall Ring Road & Parking Lots, plus East Eisenhower / Boardwalk & Buhr Park!
   buildBriarwoodParkingAndRingRoad3D(worldGroup, makeLabelTexture, props);
   placeLandmark3D(buildBriarwoodMall3D(makeLabelTexture), {
     x: -150, z: 710, w: 148, d: 54, h: 15,
     label: 'Briarwood Mall', minimapColor: '#0284c7', plazaPad: 3.5,
   });
 
-  placeLandmark3D(buildEastEisenhowerHotel3D(makeLabelTexture), {
+  // East-of-Briarwood Paved Lots, Looped Access Drives, Medians & Light Poles
+  buildEastEisenhowerGrounds3D(worldGroup, makeLabelTexture, props, animated);
+
+  // Revel & Roll (Colonial Lanes) — Bowling Alley & Arcade just east of Briarwood Mall
+  placeLandmark3D(buildRevelAndRoll3D(makeLabelTexture, animated), {
+    x: 56, z: 651, w: 46, d: 22, h: 11,
+    label: 'Revel & Roll (Colonial Lanes)', minimapColor: '#ec4899', plazaPad: 2.2,
+  });
+
+  // Upgraded Kensington / Sheraton-style Hotel (exact preserved 44x22 footprint!)
+  placeLandmark3D(buildEastEisenhowerHotel3D(makeLabelTexture, animated), {
     x: 60, z: 708, w: 44, d: 22, h: 21,
     label: 'The Kensington Hotel', minimapColor: '#64748b',
   });
 
-  add3DBuilding({
-    x: 180, z: 685, w: 46, d: 24, h: 17.5,
+  // Eisenhower / Boardwalk Mid-Rise Glass & Brick Office Cluster (3 buildings, preserving Boardwalk Tech Plaza footprint)
+  placeLandmark3D(buildEisenhowerOfficeBuilding3D(makeLabelTexture, {
+    w: 46, d: 24, h: 18.0, stories: 4,
     wallMat: ARCH_MATS.precastWhite,
+    trimMat: ARCH_MATS.steelMullion,
     glassMat: ARCH_MATS.blueCurtainGlass,
-    label: 'Boardwalk Tech Plaza',
-    signText: 'BOARDWALK TECH PLAZA',
+    title: 'BOARDWALK TECH PLAZA',
+    subText: 'EISENHOWER & BOARDWALK COMMERCE PARK',
     signFace: 'north',
-    hasStorefront: true,
-    minimapColor: '#475569',
+    signBg: '#0f172a',
+    signFg: '#38bdf8',
+    accentColor: 0x0f172a,
+  }), {
+    x: 180, z: 685, w: 46, d: 24, h: 18,
+    label: 'Boardwalk Tech Plaza', minimapColor: '#475569', plazaPad: 2.6,
+  });
+
+  placeLandmark3D(buildEisenhowerOfficeBuilding3D(makeLabelTexture, {
+    w: 48, d: 20, h: 16.5, stories: 4,
+    wallMat: collegiateBrickMat,
+    trimMat: ARCH_MATS.limestoneLight,
+    glassMat: ARCH_MATS.darkGlass,
+    title: 'VICTORS WAY CORPORATE CTR',
+    subText: 'STATE ST & EISENHOWER EXECUTIVE OFFICES',
+    signFace: 'north',
+    signBg: '#00274c',
+    signFg: '#ffcb05',
+    accentColor: 0x1e293b,
+  }), {
+    x: 60, z: 771, w: 48, d: 20, h: 17,
+    label: 'Victors Way Corporate Ctr', minimapColor: '#7c2d12', plazaPad: 2.2,
+  });
+
+  placeLandmark3D(buildEisenhowerOfficeBuilding3D(makeLabelTexture, {
+    w: 50, d: 20, h: 20.5, stories: 5,
+    wallMat: ARCH_MATS.charcoalMetal,
+    trimMat: ARCH_MATS.steelMullion,
+    glassMat: ARCH_MATS.blueCurtainGlass,
+    title: 'BOARDWALK COMMONS',
+    subText: 'MID-RISE GLASS & BRICK OFFICE SUITES',
+    signFace: 'north',
+    signBg: '#0f172a',
+    signFg: '#fde047',
+    accentColor: 0x334155,
+  }), {
+    x: 180, z: 771, w: 50, d: 20, h: 21,
+    label: 'Boardwalk Commons', minimapColor: '#334155', plazaPad: 2.2,
+  });
+
+  // Buhr Park (Northeast of Eisenhower/Boardwalk, bridging toward Burns Park via Packard / Stone School Rd)
+  buildBuhrParkGrounds3D(worldGroup, makeLabelTexture);
+  placeLandmark3D(buildBuhrParkPavilion3D(makeLabelTexture, animated), {
+    x: 284, z: 662, w: 34, d: 22, h: 11,
+    label: 'Buhr Park Ice Arena & Pool', minimapColor: '#16a34a', plazaPad: 2.0,
   });
 
   // (3) Reserved Future Highway Corridor (I-94 / Ring Highway, Z = 822..928 — zero buildings or tall landmarks!)
