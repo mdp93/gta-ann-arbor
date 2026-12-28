@@ -169,6 +169,13 @@ export class PlayerController {
     this.walkCycle = 0;
     this.idleClock = 0;
 
+    // On-foot vehicle impact physics & safety grace timers
+    this.knockbackVx = 0;
+    this.knockbackVz = 0;
+    this.hitInvulnTimer = 0;
+    this.vehicleGraceTimer = 0;
+    this.lastExitedVehicle = null;
+
     this.projectiles = [];
     this.projGroup = new THREE.Group();
     scene.add(this.projGroup);
@@ -280,6 +287,55 @@ export class PlayerController {
     this.health = Math.max(0, this.health - amount);
   }
 
+  setVehicleGrace(seconds = 1.6, exitedVehicle = null) {
+    this.vehicleGraceTimer = Math.max(this.vehicleGraceTimer, seconds);
+    this.lastExitedVehicle = exitedVehicle;
+    if (!exitedVehicle) {
+      this.hitInvulnTimer = Math.max(this.hitInvulnTimer, seconds);
+    }
+  }
+
+  applyVehicleImpact({ pushX = 0, pushZ = 0, knockVx = 0, knockVz = 0, damage = 0, hitInvuln = 0.8 } = {}) {
+    if (this.inVehicle || this.inAircraft) return false;
+    this.x += pushX;
+    this.z += pushZ;
+
+    if (isInHuronRiver(this.x, this.z)) {
+      this.z = this.z < RIVER_Z ? RIVER_Z - RIVER_HALF_WIDTH - 2.5 : RIVER_Z + RIVER_HALF_WIDTH + 2.5;
+    }
+
+    const pr = 0.75;
+    for (const c of this.world.colliders) {
+      if (this.y > c.height) continue;
+      const cx = Math.max(c.minX, Math.min(this.x, c.maxX));
+      const cz = Math.max(c.minZ, Math.min(this.z, c.maxZ));
+      const dx = this.x - cx;
+      const dz = this.z - cz;
+      const dSq = dx * dx + dz * dz;
+      if (dSq < pr * pr) {
+        const d = Math.sqrt(dSq) || 0.001;
+        this.x = cx + (dx / d) * pr;
+        this.z = cz + (dz / d) * pr;
+      }
+    }
+
+    if (knockVx !== 0 || knockVz !== 0) {
+      this.knockbackVx = knockVx;
+      this.knockbackVz = knockVz;
+    }
+
+    let dealtDamage = false;
+    if (damage > 0 && this.hitInvulnTimer <= 0) {
+      this.takeDamage(damage);
+      this.hitInvulnTimer = hitInvuln;
+      this.vy = Math.max(this.vy, 3.8);
+      dealtDamage = true;
+    }
+
+    this.mesh.position.set(this.x, this.y, this.z);
+    return dealtDamage;
+  }
+
   startParachute(heading = this.heading, forwardSpeed = 10) {
     this.isParachuting = true;
     this.heading = heading;
@@ -319,6 +375,9 @@ export class PlayerController {
       this.y = Math.max(getSurfaceElevation(this.x, this.z), v.y);
       this.heading = v.heading;
       this.inVehicle = null;
+      this.knockbackVx = 0;
+      this.knockbackVz = 0;
+      this.setVehicleGrace(1.35, v);
       this.mesh.visible = true;
       this.mesh.position.set(this.x, this.y, this.z);
       this.audio.playDoor();
@@ -342,6 +401,10 @@ export class PlayerController {
     if (target.hasDriver) {
       const ejectX = target.x - Math.cos(target.heading) * (target.spec.width * 0.5 + 1.4);
       const ejectZ = target.z + Math.sin(target.heading) * (target.spec.width * 0.5 + 1.4);
+
+      if (target.typeId === 'bicycle' && this.vehicleMgr.detachBicycleRider) {
+        this.vehicleMgr.detachBicycleRider(target);
+      }
 
       if (pedMgr) {
         const wasCop = target.isPolice;
@@ -367,6 +430,8 @@ export class PlayerController {
     target.aiFlee = false;
 
     this.inVehicle = target;
+    this.knockbackVx = 0;
+    this.knockbackVz = 0;
     this.mesh.visible = false;
     this.audio.playDoor();
   }
@@ -459,6 +524,13 @@ export class PlayerController {
 
   update(dt, input, cameraYaw, pedMgr, onCrime) {
     this.attackTimer = Math.max(0, this.attackTimer - dt);
+    this.hitInvulnTimer = Math.max(0, this.hitInvulnTimer - dt);
+    if (this.vehicleGraceTimer > 0) {
+      this.vehicleGraceTimer = Math.max(0, this.vehicleGraceTimer - dt);
+      if (this.vehicleGraceTimer <= 0) {
+        this.lastExitedVehicle = null;
+      }
+    }
     this.idleClock += dt;
 
     // Update projectiles
@@ -595,6 +667,17 @@ export class PlayerController {
       this.x += Math.sin(this.heading) * currentSpeed * dt;
       this.z += Math.cos(this.heading) * currentSpeed * dt;
       this.walkCycle += dt * (input.sprint ? 15.5 : 9.8);
+    }
+
+    if (Math.abs(this.knockbackVx) > 0.05 || Math.abs(this.knockbackVz) > 0.05) {
+      this.x += this.knockbackVx * dt;
+      this.z += this.knockbackVz * dt;
+      const kbDamp = Math.max(0, 1 - 6.5 * dt);
+      this.knockbackVx *= kbDamp;
+      this.knockbackVz *= kbDamp;
+    } else {
+      this.knockbackVx = 0;
+      this.knockbackVz = 0;
     }
 
     const groundY = getSurfaceElevation(this.x, this.z);

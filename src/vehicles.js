@@ -12,6 +12,47 @@ import {
   findNearestNode,
 } from './worldData.js';
 import { makeLabelTexture } from './worldBuilder.js';
+import { buildRealisticCharacter } from './characterModel.js';
+
+const CYCLIST_PRESETS = [
+  { archetype: 'um_student', shirtColor: 0x00274c, sleeveColor: 0x00274c, trimColor: 0xffcb05, pantsColor: 0x1e293b, shoeColor: 0xf8fafc, hairStyle: 'cap', hasBackpack: true, backpackColor: 0x0f172a },
+  { archetype: 'um_student', shirtColor: 0xffcb05, sleeveColor: 0xffcb05, trimColor: 0x00274c, pantsColor: 0x1f2937, shoeColor: 0x111827, hairStyle: 'beanie', hasBackpack: true, backpackColor: 0x00274c },
+  { archetype: 'jogger', shirtColor: 0x0ea5e9, sleeveColor: 0x0ea5e9, trimColor: 0xf8fafc, pantsColor: 0x0f172a, shoeColor: 0x22c55e, hairStyle: 'ponytail', hasSunglasses: true, hasBackpack: false },
+  { archetype: 'townie', shirtColor: 0x15803d, sleeveColor: 0x15803d, trimColor: 0xfef08a, pantsColor: 0x334155, shoeColor: 0x451a03, hairStyle: 'short', hasBackpack: true, backpackColor: 0x78350f },
+  { archetype: 'um_student', shirtColor: 0x9ca3af, sleeveColor: 0x9ca3af, trimColor: 0x00274c, pantsColor: 0x1e3a5f, shoeColor: 0xf8fafc, hairStyle: 'long', hasHeadphones: true, hasBackpack: true, backpackColor: 0x1e293b },
+  { archetype: 'varsity', shirtColor: 0x00274c, sleeveColor: 0xfef08a, trimColor: 0xffcb05, pantsColor: 0x111827, shoeColor: 0xf8fafc, hairStyle: 'cap', hasBackpack: false },
+];
+
+function applyBicycleRiderPose(rig, pedalPhase = 0, steerSmooth = 0) {
+  if (!rig) return;
+  const pL = Math.sin(pedalPhase);
+  const cL = Math.cos(pedalPhase);
+  const pR = -pL;
+  const cR = -cL;
+
+  // Seated forward-leaning cyclist posture
+  rig.bodyRoot.position.set(0, 0, 0);
+  if (rig.pelvisGroup) {
+    rig.pelvisGroup.rotation.set(0.12, 0, pL * 0.04);
+  }
+  rig.spineGroup.rotation.set(0.50, -steerSmooth * 0.08, -steerSmooth * 0.06 - pL * 0.025);
+  rig.headGroup.rotation.set(-0.38, steerSmooth * 0.26, 0);
+
+  // Hands gripping the swept handlebars, following steering subtly
+  rig.armL.rotation.set(-0.84 + steerSmooth * 0.14, 0, -0.06);
+  rig.elbowL.rotation.set(-0.24, 0, 0);
+  rig.armR.rotation.set(-0.84 - steerSmooth * 0.14, 0, 0.06);
+  rig.elbowR.rotation.set(-0.24, 0, 0);
+
+  // Articulated pedaling leg stroke (180 deg out of phase)
+  rig.legL.rotation.x = -0.78 - pL * 0.36;
+  rig.kneeL.rotation.x = 0.95 + (0.5 + 0.5 * pL) * 0.48;
+  if (rig.ankleL) rig.ankleL.rotation.x = -0.15 - cL * 0.14;
+
+  rig.legR.rotation.x = -0.78 - pR * 0.36;
+  rig.kneeR.rotation.x = 0.95 + (0.5 + 0.5 * pR) * 0.48;
+  if (rig.ankleR) rig.ankleR.rotation.x = -0.15 - cR * 0.14;
+}
 
 export const VEHICLE_TYPES = {
   wolverine_gt: {
@@ -1985,12 +2026,41 @@ export class VehicleManager {
       aiFromNode: opts.aiFromNode || null,
       aiToNode: opts.aiToNode || null,
       sirenPhase: Math.random() * 6.28,
+      riderRig: null,
+      pedalPhase: Math.random() * Math.PI * 2,
       destroyed: false,
       explodeTimer: 0,
     };
 
+    if (typeId === 'bicycle' && v.hasDriver && !v.isParked && !v.isPlayerControlled) {
+      this.attachBicycleRider(v);
+    }
+
     this.vehicles.push(v);
     return v;
+  }
+
+  attachBicycleRider(v) {
+    if (!v || v.typeId !== 'bicycle' || v.riderRig || !v.bodyGroup) return;
+    const preset = CYCLIST_PRESETS[Math.floor(Math.random() * CYCLIST_PRESETS.length)];
+    const rig = buildRealisticCharacter({
+      ...preset,
+      heightScale: 0.96 + Math.random() * 0.06,
+      buildScale: 0.95 + Math.random() * 0.08,
+    });
+    rig.group.scale.set(0.92, 0.92, 0.92);
+    rig.group.position.set(0, 0.08, -0.30);
+    applyBicycleRiderPose(rig, v.pedalPhase || 0, v.steerSmooth || 0);
+    v.bodyGroup.add(rig.group);
+    v.riderRig = rig;
+  }
+
+  detachBicycleRider(v) {
+    if (!v || !v.riderRig) return;
+    if (v.riderRig.group.parent) {
+      v.riderRig.group.parent.remove(v.riderRig.group);
+    }
+    v.riderRig = null;
   }
 
   // Maize 'n' Spray Custom Tuning Helpers (Persisted in Safehouse Garages!)
@@ -2306,6 +2376,7 @@ export class VehicleManager {
       v.hp = 0;
       v.destroyed = true;
       v.speed = 0;
+      if (v.riderRig) this.detachBicycleRider(v);
       if (v.policePointLight) v.policePointLight.intensity = 0;
       v.mesh.traverse((child) => {
         if (child.isMesh && child.material && child.material.color) {
@@ -2424,6 +2495,18 @@ export class VehicleManager {
         v.steerSmooth *= Math.max(0, 1 - 8 * dt);
         if (Math.abs(v.speed) > 0.05 || Math.abs(v.bodyRoll) > 0.002 || Math.abs(v.bodyPitch) > 0.002) {
           this.integrateVehicleMotion(v, dt, false, null);
+        }
+      }
+
+      // Guarantee every active moving ambient bicycle has an articulated NPC rider seated & pedaling
+      if (v.typeId === 'bicycle') {
+        const shouldHaveNpcRider = Boolean(v.hasDriver && !v.isParked && !v.isPlayerControlled && !v.destroyed);
+        if (shouldHaveNpcRider) {
+          if (!v.riderRig) this.attachBicycleRider(v);
+          v.pedalPhase = (v.pedalPhase || 0) + Math.max(0.4, Math.abs(v.speed)) * dt * 2.4;
+          applyBicycleRiderPose(v.riderRig, v.pedalPhase, v.steerSmooth || 0);
+        } else if (v.riderRig) {
+          this.detachBicycleRider(v);
         }
       }
 
@@ -2588,6 +2671,128 @@ export class VehicleManager {
           b.mesh.position.set(b.x, b.y, b.z);
         }
       }
+    }
+
+    // Vehicle-vs-on-foot-player collisions (OBB vs circle push-out, knockback, damage, shake & SFX)
+    this.resolvePlayerVehicleCollisions(dt, playerState);
+  }
+
+  resolvePlayerVehicleCollisions(dt, playerState) {
+    if (!playerState || playerState.inVehicle || playerState.inAircraft || playerState.isParachuting) return;
+    const player = playerState.player;
+    if (!player || player.inVehicle || player.inAircraft || player.isParachuting) return;
+
+    const pr = 0.65;
+    for (let i = 0; i < this.vehicles.length; i++) {
+      const v = this.vehicles[i];
+      if (v.isPlayerControlled) continue;
+      if (Math.abs((player.y || 0) - v.y) > 2.2) continue;
+
+      // Grace period after exiting own vehicle so the player isn't immediately bumped by it
+      if (player.vehicleGraceTimer > 0 && player.lastExitedVehicle === v) continue;
+
+      const halfW = v.spec.width * 0.5;
+      const halfL = v.spec.length * 0.5;
+      const broadR = Math.hypot(halfW, halfL) + pr;
+      const dx = player.x - v.x;
+      const dz = player.z - v.z;
+      if (dx * dx + dz * dz > broadR * broadR) continue;
+
+      const fx = Math.sin(v.heading);
+      const fz = Math.cos(v.heading);
+      const rx = -fz;
+      const rz = fx;
+
+      const localF = dx * fx + dz * fz;
+      const localR = dx * rx + dz * rz;
+      const clampedF = Math.max(-halfL, Math.min(halfL, localF));
+      const clampedR = Math.max(-halfW, Math.min(halfW, localR));
+      const diffF = localF - clampedF;
+      const diffR = localR - clampedR;
+      const distSq = diffF * diffF + diffR * diffR;
+      if (distSq >= pr * pr) continue;
+
+      let nF = 0;
+      let nR = 0;
+      let pen = 0;
+      if (distSq > 1e-6) {
+        const dist = Math.sqrt(distSq);
+        pen = pr - dist;
+        nF = diffF / dist;
+        nR = diffR / dist;
+      } else {
+        const penR = halfW - Math.abs(localR) + pr;
+        const penF = halfL - Math.abs(localF) + pr;
+        if (penR <= penF) {
+          nR = localR >= 0 ? 1 : -1;
+          pen = penR;
+        } else {
+          nF = localF >= 0 ? 1 : -1;
+          pen = penF;
+        }
+      }
+
+      const nx = fx * nF + rx * nR;
+      const nz = fz * nF + rz * nR;
+      const vehSpeed = Math.abs(v.speed);
+
+      // Low-speed contact (or wrecked/parked vehicle): gently push player out to the side
+      if (vehSpeed < 6.0 || v.destroyed) {
+        const sideSign = localR >= 0 ? 1 : -1;
+        // Blend push toward vehicle lateral side when player is directly in front/behind at crawl speed
+        const pushNx = Math.abs(nF) > 0.7 && vehSpeed > 0.5 ? (nx * 0.55 + rx * sideSign * 0.45) : nx;
+        const pushNz = Math.abs(nF) > 0.7 && vehSpeed > 0.5 ? (nz * 0.55 + rz * sideSign * 0.45) : nz;
+        const pLen = Math.hypot(pushNx, pushNz) || 1;
+        player.applyVehicleImpact({
+          pushX: (pushNx / pLen) * (pen + 0.05),
+          pushZ: (pushNz / pLen) * (pen + 0.05),
+          damage: 0,
+        });
+        playerState.x = player.x;
+        playerState.z = player.z;
+        continue;
+      }
+
+      // Higher-speed impact: knockback along impact direction, scaled damage with i-frames, shake & SFX
+      const travelSign = v.speed >= 0 ? 1 : -1;
+      const sideSign = localR >= 0 ? 1 : -1;
+      let kbDirX = nx * 0.65 + fx * travelSign * 0.55 + rx * sideSign * 0.25;
+      let kbDirZ = nz * 0.65 + fz * travelSign * 0.55 + rz * sideSign * 0.25;
+      const kbLen = Math.hypot(kbDirX, kbDirZ) || 1;
+      kbDirX /= kbLen;
+      kbDirZ /= kbLen;
+
+      const knockMag = Math.min(25, 7.5 + vehSpeed * 0.52);
+      const isRespawnGrace = player.vehicleGraceTimer > 0 && !player.lastExitedVehicle;
+      let damage = 0;
+      if (!isRespawnGrace && player.hitInvulnTimer <= 0) {
+        if (v.spec.mass < 0.4) {
+          damage = Math.round(Math.min(22, 5 + (vehSpeed - 6) * 0.65));
+        } else {
+          const massScale = Math.min(1.45, Math.sqrt(v.spec.mass));
+          damage = Math.round(Math.min(56, (10 + (vehSpeed - 6) * 1.1) * massScale));
+        }
+      }
+
+      const dealtDamage = player.applyVehicleImpact({
+        pushX: nx * (pen + 0.14),
+        pushZ: nz * (pen + 0.14),
+        knockVx: kbDirX * knockMag,
+        knockVz: kbDirZ * knockMag,
+        damage,
+        hitInvuln: 0.8,
+      });
+
+      if (dealtDamage) {
+        this.audio.playCrash(Math.min(0.95, 0.26 + vehSpeed / 48));
+        if (playerState.onCameraShake) {
+          playerState.onCameraShake(Math.min(0.65, 0.22 + vehSpeed / 54), 0.28);
+        }
+        v.speed *= 0.85;
+      }
+
+      playerState.x = player.x;
+      playerState.z = player.z;
     }
   }
 

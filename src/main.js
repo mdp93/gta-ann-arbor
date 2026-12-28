@@ -1276,21 +1276,35 @@ function triggerRespawn(mode) {
   if (mode === 'busted') {
     showBanner('BUSTED!', `RELEASED FROM DOWNTOWN AAPD HQ (-$${fee})`, 'busted', 2.8);
     audio.playFail();
+    player.knockbackVx = 0;
+    player.knockbackVz = 0;
+    player.setVehicleGrace(2.6, null);
     runRespawnFade(() => {
       player.x = -99.5;
       player.z = -109.5;
       player.y = getSurfaceElevation(player.x, player.z);
+      player.vy = 0;
+      player.knockbackVx = 0;
+      player.knockbackVz = 0;
       player.health = 100;
+      player.setVehicleGrace(2.0, null);
       player.mesh.position.set(player.x, player.y, player.z);
     }, { delayMs: 850, fadeMs: 420, holdMs: 260 });
   } else {
     showBanner('WASTED!', `PATCHED UP AT MICHIGAN MEDICINE (-$${fee})`, 'danger', 2.8);
     audio.playFail();
+    player.knockbackVx = 0;
+    player.knockbackVz = 0;
+    player.setVehicleGrace(2.6, null);
     runRespawnFade(() => {
       player.x = 150;
       player.z = -130.8;
       player.y = getSurfaceElevation(player.x, player.z);
+      player.vy = 0;
+      player.knockbackVx = 0;
+      player.knockbackVz = 0;
       player.health = 100;
+      player.setVehicleGrace(2.0, null);
       player.mesh.position.set(player.x, player.y, player.z);
     }, { delayMs: 850, fadeMs: 420, holdMs: 260 });
   }
@@ -1300,6 +1314,15 @@ function triggerRespawn(mode) {
 const camCurrentPos = new THREE.Vector3(player.x - 12, 8, player.z - 12);
 const camCurrentLook = new THREE.Vector3(player.x, 2, player.z);
 let camCollisionPullT = 1.0;
+let camShakeTimer = 0;
+let camShakeDuration = 0.28;
+let camShakeIntensity = 0;
+
+function triggerCameraShake(intensity = 0.45, duration = 0.28) {
+  camShakeIntensity = Math.max(camShakeIntensity, intensity);
+  camShakeDuration = Math.max(0.08, duration);
+  camShakeTimer = Math.max(camShakeTimer, duration);
+}
 
 /**
  * Casts a 3D segment from the player/vehicle anchor to the desired chase camera position
@@ -1651,6 +1674,18 @@ function updateCamera(dt) {
   camCurrentLook.z += (lookZ - camCurrentLook.z) * lookRate;
 
   camera.position.copy(camCurrentPos);
+  if (camShakeTimer > 0) {
+    camShakeTimer = Math.max(0, camShakeTimer - dt);
+    const ratio = camShakeDuration > 0 ? camShakeTimer / camShakeDuration : 0;
+    const amp = camShakeIntensity * ratio;
+    const phase = camShakeTimer * 58;
+    camera.position.x += Math.sin(phase) * amp;
+    camera.position.y += Math.cos(phase * 1.37) * amp * 0.65;
+    camera.position.z += Math.sin(phase * 0.83 + 1.4) * amp;
+    if (camShakeTimer <= 0) {
+      camShakeIntensity = 0;
+    }
+  }
   camera.lookAt(camCurrentLook);
 
   atmosphere.update(player.x, player.z, dt, player.y);
@@ -1915,9 +1950,14 @@ function animate(now) {
   const playerState = {
     x: player.x,
     z: player.z,
+    y: player.y,
     wantedLevel: player.wantedLevel,
     inVehicle: Boolean(player.inVehicle),
+    inAircraft: Boolean(player.inAircraft),
+    isParachuting: Boolean(player.isParachuting),
+    player,
     cash: player.cash,
+    onCameraShake: (intensity, duration) => triggerCameraShake(intensity, duration),
     onRiverSplash: (v) => triggerRiverRespawn(v),
     onStuntLaunch: (v, ramp) => {
       const perpX = -ramp.dirZ;
