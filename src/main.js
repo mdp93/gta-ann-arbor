@@ -12,7 +12,7 @@ import { MinimapRenderer } from './minimap.js';
 import { VehicleManager } from './vehicles.js';
 import { ParkingLotManager } from './parkingLots.js';
 import { AircraftManager, getAircraftGroundElevation } from './aircraft.js';
-import { JetpackManager } from './jetpack.js';
+import { JetpackManager, JETPACK_SPAWNS } from './jetpack.js';
 import { PlayerController, PLAYER_OUTFITS } from './player.js';
 import { PedestrianManager } from './pedestrians.js';
 import { PoliceManager } from './police.js';
