@@ -361,7 +361,7 @@ export function buildRealisticStreetsAndSigns(worldGroup, colliders, props = [])
   const cornerConcreteMat = new THREE.MeshStandardMaterial({ color: 0xc5c8cf, roughness: 0.86 });
   const curbFaceMat = new THREE.MeshStandardMaterial({ color: 0x7e8591, roughness: 0.92 });
   const tactileAdaMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.72 });
-  const crosswalkWhiteMat = new THREE.MeshBasicMaterial({ color: 0xf1f5f9 });
+  const crosswalkWhiteMat = new THREE.MeshStandardMaterial({ color: 0xe5e7eb, roughness: 0.9, metalness: 0.0 });
   const postSteelMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.35, metalness: 0.78 });
   const flangeMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.7 });
   const bridgeSteelMat = new THREE.MeshStandardMaterial({ color: 0x335374, roughness: 0.38, metalness: 0.72 });
@@ -713,7 +713,7 @@ export function buildRealisticStreetsAndSigns(worldGroup, colliders, props = [])
         spSign.add(sPole);
         const plate = new THREE.Mesh(
           new THREE.BoxGeometry(0.95, 1.25, 0.06),
-          new THREE.MeshBasicMaterial({ map: sTex })
+          new THREE.MeshStandardMaterial({ map: sTex, roughness: 0.72, metalness: 0.05 })
         );
         plate.position.y = 2.55;
         spSign.add(plate);

@@ -608,6 +608,9 @@ export class PedestrianManager {
       ped.dead = true;
       ped.mesh.rotation.x = -Math.PI / 2;
       ped.mesh.position.y = getSurfaceElevation(ped.x, ped.z) + 0.22;
+      if (ped.rig?.contactShadow) {
+        ped.rig.contactShadow.visible = false;
+      }
       this.spawnPickup(ped.x + 0.5, ped.z + 0.4, 'cash', ped.role === 'rival' ? 180 : 65);
       if (Math.random() < 0.28) {
         this.spawnPickup(ped.x - 0.5, ped.z, 'health', 30);
@@ -882,6 +885,9 @@ export class PedestrianManager {
       p.y = getSurfaceElevation(p.x, p.z);
       p.mesh.position.set(p.x, p.y, p.z);
       p.mesh.rotation.y = p.heading;
+      if (p.rig?.contactShadow) {
+        p.rig.contactShadow.visible = distP < 95;
+      }
     }
   }
 }

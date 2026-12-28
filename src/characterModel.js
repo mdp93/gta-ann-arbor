@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createContactShadowMesh } from './environment.js';
 
 // Diverse realistic skin tones
 export const SKIN_TONES = [
@@ -433,9 +434,23 @@ export function buildRealisticCharacter({
   propType = 'none', // 'none' | 'coffee' | 'phone' | 'briefcase' | 'tote' | 'skateboard' | 'horn'
   heightScale = 1.0,
   buildScale = 1.0,
+  includeContactShadow = true,
 } = {}) {
   const group = new THREE.Group();
   group.scale.set(heightScale * buildScale, heightScale, heightScale * buildScale);
+
+  const contactShadow = includeContactShadow
+    ? createContactShadowMesh({
+        width: 1.06,
+        length: 0.94,
+        baseOpacity: 0.56,
+        shape: 'character',
+        yOffset: 0.032,
+      })
+    : null;
+  if (contactShadow) {
+    group.add(contactShadow);
+  }
 
   const chosenSkin = skinHex || SKIN_TONES[Math.floor(Math.random() * SKIN_TONES.length)];
   const chosenHairColor = hairColor ?? HAIR_COLORS[Math.floor(Math.random() * HAIR_COLORS.length)];
@@ -1264,6 +1279,7 @@ export function buildRealisticCharacter({
     weaponProp: weaponGroup,
     weaponVisuals: { smgBody, smgMag, pistolGroup, shotgunGroup, rifleGroup, hockeyGroup, launcherTube },
     carriedPropMode,
+    contactShadow,
     _anim: { moveBlend: 0, sprintBlend: 0, aimBlend: 0 },
   };
 }

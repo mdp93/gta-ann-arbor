@@ -6,6 +6,7 @@ import {
   getSurfaceElevation,
   isInHuronRiver,
 } from './worldData.js';
+import { createContactShadowMesh, updateContactShadow } from './environment.js';
 import { ARCH_MATS } from './architecture3D.js';
 
 // Primary home pad on Ann Arbor Municipal Airport (KARB) Runway 06 West Threshold,
@@ -450,6 +451,17 @@ export function buildFlyablePropPlane3D() {
   tieDownRing.position.set(0, 0.04, 0.4);
   root.add(tieDownRing);
 
+  // Soft aircraft-silhouette contact shadow grounded beneath fuselage & wings (fades out cleanly in flight)
+  const contactShadow = createContactShadowMesh({
+    width: 12.2,
+    length: 10.2,
+    baseOpacity: 0.54,
+    shape: 'aircraft',
+    yOffset: 0.048,
+  });
+  contactShadow.position.z = 0.2;
+  root.add(contactShadow);
+
   return {
     root,
     pitchGroup,
@@ -470,6 +482,7 @@ export function buildFlyablePropPlane3D() {
     landingBeamMat,
     cockpitGlowMat,
     tieDownRing,
+    contactShadow,
     navMeshes: [portNav, stbdNav, tailNav],
     finBeacon,
   };
@@ -1232,6 +1245,16 @@ export class AircraftManager {
     plane.rig.elevatorPivot.rotation.x = -elevInput * 0.38;
     plane.rig.rudderPivot.rotation.y = rudInput * 0.40;
     plane.rig.noseGearPivot.rotation.y = plane.isAirborne ? 0 : rudInput * 0.42;
+
+    if (plane.rig.contactShadow) {
+      const groundY = getAircraftGroundElevation(plane.x, plane.z);
+      const agl = Math.max(0, plane.y - groundY);
+      updateContactShadow(plane.rig.contactShadow, agl, {
+        maxHeight: 34.0,
+        spreadRate: 0.025,
+        forceHidden: Boolean(plane.destroyed),
+      });
+    }
   }
 
   getTelemetry(plane = this.primaryPlane) {

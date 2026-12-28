@@ -1529,7 +1529,12 @@ export function buildAnnArborWorld(scene) {
   const coneMat = new THREE.MeshStandardMaterial({ color: 0xff5a00, roughness: 0.55 });
   const hydrantMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.4, metalness: 0.35 });
   const poleMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.75, roughness: 0.32 });
-  const bulbMat = new THREE.MeshBasicMaterial({ color: 0xfff5cc });
+  const bulbMat = new THREE.MeshStandardMaterial({
+    color: 0xfff5cc,
+    emissive: 0xffe4a0,
+    emissiveIntensity: 0.45,
+    roughness: 0.35,
+  });
 
   function addProp(x, z, kind, baseY = SIDEWALK_HEIGHT) {
     const g = new THREE.Group();
@@ -1585,6 +1590,7 @@ export function buildAnnArborWorld(scene) {
     ramps,
     trees,
     update(t, dt, nightFactor = 0.25) {
+      bulbMat.emissiveIntensity = 0.32 + nightFactor * 1.95;
       for (const a of animated) a.update(t, dt, nightFactor);
       for (const p of props) {
         if (!p.knocked) continue;

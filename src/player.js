@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { RIVER_Z, RIVER_HALF_WIDTH, isInHuronRiver, getSurfaceElevation } from './worldData.js';
+import { updateContactShadow } from './environment.js';
 import { buildRealisticCharacter, animateCharacterRig } from './characterModel.js';
 
 // Classic GTA Arsenal: Player starts UNARMED (Fists only)!
@@ -652,6 +653,14 @@ export class PlayerController {
       });
       this.mesh.position.set(this.x, this.y, this.z);
       this.mesh.rotation.y = this.heading;
+      if (this.rig?.contactShadow) {
+        const aglPara = Math.max(0, this.y - paraGroundY);
+        updateContactShadow(this.rig.contactShadow, aglPara, {
+          maxHeight: 16.0,
+          spreadRate: 0.04,
+          scaleYInv: 1 / (this.mesh.scale.y || 1),
+        });
+      }
       return;
     }
 
@@ -735,5 +744,13 @@ export class PlayerController {
 
     this.mesh.position.set(this.x, this.y, this.z);
     this.mesh.rotation.y = this.heading;
+    if (this.rig?.contactShadow) {
+      const agl = Math.max(0, this.y - groundY);
+      updateContactShadow(this.rig.contactShadow, agl, {
+        maxHeight: 7.5,
+        spreadRate: 0.06,
+        scaleYInv: 1 / (this.mesh.scale.y || 1),
+      });
+    }
   }
 }

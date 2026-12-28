@@ -53,7 +53,7 @@ for p in sorted((ROOT / 'src').glob('*.js')):
     txt = p.read_text()
     for m in re.finditer(r"import\s*\{([^}]+)\}\s*from\s*['\"]([^'\"]+)['\"]", txt, re.S):
         names, target = m.groups()
-        if target == 'three':
+        if target == 'three' or target.startswith('three/addons/'):
             continue
         tname = Path(target).name
         assert tname in exports_by_file, f'Missing file import in {p.name}: {target}'
@@ -253,7 +253,8 @@ class LightMock extends Obj3D {
 
 globalThis.THREE = {
   DoubleSide: 2, BackSide: 1, FrontSide: 0, RepeatWrapping: 1000, SRGBColorSpace: 'srgb',
-  PCFSoftShadowMap: 2, ACESFilmicToneMapping: 4, AdditiveBlending: 2,
+  PCFSoftShadowMap: 2, ACESFilmicToneMapping: 4, AdditiveBlending: 2, HalfFloatType: 1016,
+  WebGLRenderTarget: class { constructor(w=1,h=1,o={}){ this.width=w; this.height=h; this.options=o; } dispose(){} },
   Vector2: class { constructor(x=0,y=0){this.x=x;this.y=y;} set(x,y){this.x=x;this.y=y;return this;} },
   Vector3: Vec3,
   Color: ColorMock,
@@ -756,9 +757,21 @@ globalThis.document.createElement = (tag) => tag === 'canvas' ? __origCreate('ca
 globalThis.document.pointerLockElement = null;
 globalThis.document.exitPointerLock = () => {};
 globalThis.THREE.WebGLRenderer = class {
-  constructor() { this.domElement = makeEl('webgl-canvas'); this.shadowMap = {}; }
-  setSize() {} setPixelRatio() {} render() {}
+  constructor() { this.domElement = makeEl('webgl-canvas'); this.shadowMap = {}; this.capabilities = { isWebGL2: true }; this._dpr = 2; }
+  setSize() {} setPixelRatio(r) { this._dpr = r; } getPixelRatio() { return this._dpr; } render() {}
 };
+globalThis.EffectComposer = class {
+  constructor(r, rt) { this.renderer = r; this.renderTarget = rt; this.passes = []; }
+  setPixelRatio() {} setSize() {} addPass(p) { this.passes.push(p); } render() {}
+};
+globalThis.RenderPass = class { constructor(s, c) { this.scene = s; this.camera = c; } };
+globalThis.UnrealBloomPass = class {
+  constructor(res, strength, radius, threshold) {
+    this.resolution = res; this.strength = strength; this.radius = radius; this.threshold = threshold;
+  }
+  setSize(w, h) { this.resolution.set(w, h); }
+};
+globalThis.OutputPass = class {};
 """
 
 main_clean = re.sub(r"import\s+\*\s+as\s+THREE\s+from\s+['\"][^'\"]+['\"];?", '', main_src)
@@ -801,9 +814,33 @@ player.inAircraft.speed = 0;
 globalThis.window.dispatchKey('keydown', 'KeyF');
 if (player.inAircraft) throw new Error('KeyF did not exit parked aircraft');
 __rafCb(1170);
+
+// Verify post-processing bloom, dynamic day/night bloom tuning, shadow config & KeyP quality toggle
+if (!window.__gtaGraphics || !window.__gtaGraphics.isBloomActive()) throw new Error('Expected post-processing bloom active in high quality');
+const middayBloom = atmosphere.getBloomParams();
+atmosphere.applyPreset(2); // TWILIGHT NEON
+__rafCb(1185);
+const nightBloom = window.__gtaGraphics.getBloomParams();
+if (!(nightBloom.strength > middayBloom.strength && nightBloom.threshold <= middayBloom.threshold)) {{
+  throw new Error('Expected higher bloom strength & lower threshold at twilight/night');
+}}
+globalThis.window.dispatchKey('keydown', 'KeyP');
+__rafCb(1200);
+if (window.__gtaGraphics.getQuality() !== 'performance' || window.__gtaGraphics.isBloomActive()) {{
+  throw new Error('KeyP did not toggle to performance quality fallback');
+}}
+globalThis.window.dispatchKey('keydown', 'KeyP');
+__rafCb(1215);
+if (window.__gtaGraphics.getQuality() !== 'high' || !window.__gtaGraphics.isBloomActive()) {{
+  throw new Error('KeyP did not restore high quality');
+}}
+// Verify contact shadows exist on player, vehicles, and aircraft & fade when airborne
+if (!player.rig?.contactShadow) throw new Error('Missing player contact shadow');
+if (!vehicleMgr.vehicles.every((v) => Boolean(v.contactShadow))) throw new Error('Missing contact shadow on one or more vehicles');
+if (!aircraftMgr.primaryPlane?.rig?.contactShadow) throw new Error('Missing contact shadow on ARB Skyhawk');
 }}
 
-print('CHECK 9 PASSED: main.js launch, HUD transition, M/Y/G controls, and ARB Aircraft E/F/HUD/Cam flow verified.');
+print('CHECK 9 PASSED: main.js launch, HUD transition, M/Y/G/P controls, Bloom/Shadow pipeline, Contact Shadows, and ARB Aircraft flow verified.');
 print('ALL JSC VERIFICATION CHECKS PASSED!');
 """
 

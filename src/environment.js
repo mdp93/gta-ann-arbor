@@ -158,6 +158,172 @@ export function buildPbrEnvironment(renderer) {
   return rt.texture;
 }
 
+// --- Shared Lightweight Contact Shadow Decal System ---
+// One shared unit plane geometry + 3 lazily cached 128x128 radial soft-alpha textures
+// ground every vehicle, aircraft, player, and NPC onto sidewalks, asphalt, and grass
+// with zero extra shadow passes.
+let _contactShadowGeo = null;
+const _contactShadowTexCache = {};
+
+function getContactShadowGeometry() {
+  if (!_contactShadowGeo) {
+    _contactShadowGeo = new THREE.PlaneGeometry(1, 1);
+    _contactShadowGeo.rotateX(-Math.PI / 2);
+  }
+  return _contactShadowGeo;
+}
+
+function getContactShadowTexture(shape = 'character') {
+  if (_contactShadowTexCache[shape]) return _contactShadowTexCache[shape];
+
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, size, size);
+
+  if (shape === 'vehicle') {
+    // Soft under-chassis rounded-footprint ambient occlusion (full coverage along wheelbase & fenders)
+    const drawSoftBlob = (cx, cy, rx, ry, alpha) => {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(rx, ry);
+      const grad = ctx.createRadialGradient(0, 0, 0.12, 0, 0, 1);
+      grad.addColorStop(0.0, `rgba(4, 7, 14, ${alpha})`);
+      grad.addColorStop(0.45, `rgba(4, 7, 14, ${alpha * 0.78})`);
+      grad.addColorStop(0.76, `rgba(6, 10, 18, ${alpha * 0.28})`);
+      grad.addColorStop(1.0, 'rgba(6, 10, 18, 0.0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(0, 0, 1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    };
+    drawSoftBlob(64, 64, 54, 58, 0.84);
+    drawSoftBlob(64, 40, 44, 32, 0.54);
+    drawSoftBlob(64, 88, 44, 32, 0.54);
+  } else if (shape === 'aircraft') {
+    // Soft cross-silhouette contact shadow (wings + fuselage + horizontal stabilizer)
+    const drawEllip = (cx, cy, rx, ry, alpha) => {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(rx, ry);
+      const grad = ctx.createRadialGradient(0, 0, 0.08, 0, 0, 1);
+      grad.addColorStop(0.0, `rgba(4, 7, 14, ${alpha})`);
+      grad.addColorStop(0.55, `rgba(4, 7, 14, ${alpha * 0.62})`);
+      grad.addColorStop(1.0, 'rgba(6, 10, 18, 0.0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(0, 0, 1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    };
+    drawEllip(64, 64, 17, 52, 0.68); // Fuselage
+    drawEllip(64, 56, 58, 17, 0.60); // High wing
+    drawEllip(64, 106, 26, 10, 0.44); // Tailplane
+  } else {
+    // Soft circular/oval radial gradient under character feet
+    const grad = ctx.createRadialGradient(64, 64, 6, 64, 64, 60);
+    grad.addColorStop(0.0, 'rgba(4, 7, 14, 0.88)');
+    grad.addColorStop(0.42, 'rgba(4, 7, 14, 0.64)');
+    grad.addColorStop(0.72, 'rgba(6, 10, 18, 0.24)');
+    grad.addColorStop(1.0, 'rgba(6, 10, 18, 0.0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, size, size);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  _contactShadowTexCache[shape] = tex;
+  return tex;
+}
+
+export function createContactShadowMesh({
+  width = 1.0,
+  length = 1.0,
+  baseOpacity = 0.52,
+  shape = 'character',
+  yOffset = 0.036,
+} = {}) {
+  const mat = new THREE.MeshBasicMaterial({
+    map: getContactShadowTexture(shape),
+    transparent: true,
+    opacity: baseOpacity,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
+  const mesh = new THREE.Mesh(getContactShadowGeometry(), mat);
+  mesh.scale.set(width, 1, length);
+  mesh.position.y = yOffset;
+  mesh.renderOrder = 2;
+  mesh.castShadow = false;
+  mesh.receiveShadow = false;
+  mesh.userData.contactShadow = {
+    baseWidth: width,
+    baseLength: length,
+    baseOpacity,
+    yOffset,
+  };
+  return mesh;
+}
+
+export function updateContactShadow(shadowMesh, agl = 0, {
+  maxHeight = 11.0,
+  spreadRate = 0.045,
+  scaleYInv = 1.0,
+  forceHidden = false,
+  opacityScale = 1.0,
+} = {}) {
+  if (!shadowMesh || !shadowMesh.userData?.contactShadow) return;
+  const cfg = shadowMesh.userData.contactShadow;
+  if (forceHidden) {
+    shadowMesh.visible = false;
+    return;
+  }
+  const clampedAgl = Math.max(0, agl);
+  const linearFade = Math.max(0, 1 - clampedAgl / Math.max(0.5, maxHeight));
+  const fade = linearFade * linearFade;
+  if (fade <= 0.015) {
+    shadowMesh.visible = false;
+    return;
+  }
+  shadowMesh.visible = true;
+  shadowMesh.position.y = (-clampedAgl * scaleYInv) + cfg.yOffset;
+  const spread = 1 + Math.min(0.65, clampedAgl * spreadRate);
+  shadowMesh.scale.set(cfg.baseWidth * spread, 1, cfg.baseLength * spread);
+  shadowMesh.material.opacity = cfg.baseOpacity * fade * opacityScale;
+}
+
+// Configure directional sun shadow frustum, texel resolution & anti-acne biases
+export function configureSunShadows(sunLight, { highQuality = true } = {}) {
+  if (!sunLight || !sunLight.shadow) return;
+  const mapRes = highQuality ? 2048 : 1024;
+  const halfExtent = highQuality ? 124 : 98;
+  sunLight.shadow.mapSize.width = mapRes;
+  sunLight.shadow.mapSize.height = mapRes;
+  sunLight.shadow.bias = -0.00035;
+  sunLight.shadow.normalBias = 0.045;
+  sunLight.shadow.radius = highQuality ? 2.5 : 1.5;
+
+  const cam = sunLight.shadow.camera;
+  cam.near = 25;
+  cam.far = 480;
+  cam.left = -halfExtent;
+  cam.right = halfExtent;
+  cam.top = halfExtent;
+  cam.bottom = -halfExtent;
+  if (typeof cam.updateProjectionMatrix === 'function') {
+    cam.updateProjectionMatrix();
+  }
+  if (sunLight.shadow.map && typeof sunLight.shadow.map.dispose === 'function') {
+    sunLight.shadow.map.dispose();
+    sunLight.shadow.map = null;
+  }
+}
+
 export class AtmosphereController {
   constructor(scene, renderer, hemiLight, sunLight) {
     this.scene = scene;
@@ -188,7 +354,21 @@ export class AtmosphereController {
 
     this._baseFogDensity = LIGHTING_PRESETS[0].fogDensity;
     this._baseHemiIntensity = LIGHTING_PRESETS[0].hemiIntensity;
+    this._sunDir = new THREE.Vector3();
+    this._sunRight = new THREE.Vector3();
+    this._sunUp = new THREE.Vector3();
+    this._worldUp = new THREE.Vector3(0, 1, 0);
     this.applyPreset(0);
+  }
+
+  // Subtle bloom parameters automatically tuned by time-of-day (lower at midday, richer at twilight/night)
+  getBloomParams() {
+    const nf = Math.max(0, Math.min(1, this.nightFactor || 0));
+    return {
+      strength: lerp(0.25, 0.36, nf),
+      threshold: lerp(0.95, 0.91, nf),
+      radius: lerp(0.32, 0.45, nf),
+    };
   }
 
   get currentPreset() {
@@ -298,7 +478,7 @@ export class AtmosphereController {
     this._applySampledState({ ...p, presetIdx: idx, nightFactor: this.nightFactor }, true);
   }
 
-  update(px, pz, dt = 0, py = 0) {
+  update(px, pz, dt = 0, py = 0, focusX = px, focusZ = pz) {
     if (this.autoCycle && dt > 0) {
       this.dayPhase = (this.dayPhase + dt / this.cycleDuration) % 1;
       const sampled = this._sampleCycle(this.dayPhase);
@@ -321,9 +501,49 @@ export class AtmosphereController {
     }
 
     this.skyDome.position.set(px, py * 0.35, pz);
+
+    // Center shadow frustum around player + forward camera target, snapped to shadow-map texels
+    // to eliminate shadow-edge shimmer/crawling while moving across Ann Arbor.
     const [ox, oy, oz] = this.sunPosOffset;
-    this.sunLight.position.set(px + ox, oy, pz + oz);
-    this.sunLight.target.position.set(px, 0, pz);
+    const rawTargetX = px * 0.72 + focusX * 0.28;
+    const rawTargetZ = pz * 0.72 + focusZ * 0.28;
+    const targetY = Math.min(Math.max(0, py * 0.35), 36);
+
+    let snappedX = rawTargetX;
+    let snappedZ = rawTargetZ;
+    const shadowCam = this.sunLight.shadow?.camera;
+    const mapW = this.sunLight.shadow?.mapSize?.width || 2048;
+    if (shadowCam && typeof shadowCam.right === 'number' && typeof shadowCam.left === 'number' && mapW > 0) {
+      const texelSize = (shadowCam.right - shadowCam.left) / mapW;
+      if (texelSize > 0.0001) {
+        const sunLen = Math.hypot(ox, oy, oz) || 1;
+        this._sunDir.set(ox / sunLen, oy / sunLen, oz / sunLen);
+        // Build light-space right/up basis without allocating per frame
+        const rx = this._worldUp.y * this._sunDir.z - this._worldUp.z * this._sunDir.y;
+        const ry = this._worldUp.z * this._sunDir.x - this._worldUp.x * this._sunDir.z;
+        const rz = this._worldUp.x * this._sunDir.y - this._worldUp.y * this._sunDir.x;
+        const rLen = Math.hypot(rx, ry, rz) || 1;
+        this._sunRight.set(rx / rLen, ry / rLen, rz / rLen);
+        this._sunUp.set(
+          this._sunDir.y * this._sunRight.z - this._sunDir.z * this._sunRight.y,
+          this._sunDir.z * this._sunRight.x - this._sunDir.x * this._sunRight.z,
+          this._sunDir.x * this._sunRight.y - this._sunDir.y * this._sunRight.x
+        );
+
+        const projR = rawTargetX * this._sunRight.x + targetY * this._sunRight.y + rawTargetZ * this._sunRight.z;
+        const projU = rawTargetX * this._sunUp.x + targetY * this._sunUp.y + rawTargetZ * this._sunUp.z;
+        const projD = rawTargetX * this._sunDir.x + targetY * this._sunDir.y + rawTargetZ * this._sunDir.z;
+
+        const snapR = Math.round(projR / texelSize) * texelSize;
+        const snapU = Math.round(projU / texelSize) * texelSize;
+
+        snappedX = this._sunRight.x * snapR + this._sunUp.x * snapU + this._sunDir.x * projD;
+        snappedZ = this._sunRight.z * snapR + this._sunUp.z * snapU + this._sunDir.z * projD;
+      }
+    }
+
+    this.sunLight.position.set(snappedX + ox, Math.max(oy, targetY + oy * 0.92), snappedZ + oz);
+    this.sunLight.target.position.set(snappedX, targetY, snappedZ);
     this.sunLight.target.updateMatrixWorld();
   }
 }

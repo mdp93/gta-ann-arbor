@@ -12,6 +12,7 @@ import {
   findNearestNode,
 } from './worldData.js';
 import { makeLabelTexture } from './worldBuilder.js';
+import { createContactShadowMesh, updateContactShadow } from './environment.js';
 import { buildRealisticCharacter } from './characterModel.js';
 
 const CYCLIST_PRESETS = [
@@ -797,12 +798,60 @@ export function buildVehicleMesh(spec, customColor = null, variantOverride = nul
   const bodyColor = customColor ?? spec.color;
   const isMatte = spec.id === 'swat';
   const paintMat = createCarPaintMaterial(bodyColor, isMatte);
-  const headlightMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
-  const tailRunMat = new THREE.MeshBasicMaterial({ color: 0xb91c1c });
-  const brakeMat = new THREE.MeshBasicMaterial({ color: 0x991b1b });
-  const reverseMat = new THREE.MeshBasicMaterial({ color: 0x334155 });
-  const turnLeftMat = new THREE.MeshBasicMaterial({ color: 0xb45309 });
-  const turnRightMat = new THREE.MeshBasicMaterial({ color: 0xb45309 });
+  const headlightMat = new THREE.MeshStandardMaterial({
+    color: 0xf8fafc,
+    emissive: 0xfffbeb,
+    emissiveIntensity: 0.35,
+    roughness: 0.2,
+    metalness: 0.1,
+  });
+  const tailRunMat = new THREE.MeshStandardMaterial({
+    color: 0xb91c1c,
+    emissive: 0x7f1d1d,
+    emissiveIntensity: 0.25,
+    roughness: 0.25,
+    metalness: 0.1,
+  });
+  const brakeMat = new THREE.MeshStandardMaterial({
+    color: 0x991b1b,
+    emissive: 0x7f1d1d,
+    emissiveIntensity: 0.25,
+    roughness: 0.25,
+    metalness: 0.1,
+  });
+  const reverseMat = new THREE.MeshStandardMaterial({
+    color: 0x334155,
+    emissive: 0x000000,
+    emissiveIntensity: 0.0,
+    roughness: 0.3,
+    metalness: 0.1,
+  });
+  const turnLeftMat = new THREE.MeshStandardMaterial({
+    color: 0xb45309,
+    emissive: 0x451a03,
+    emissiveIntensity: 0.1,
+    roughness: 0.3,
+    metalness: 0.1,
+  });
+  const turnRightMat = new THREE.MeshStandardMaterial({
+    color: 0xb45309,
+    emissive: 0x451a03,
+    emissiveIntensity: 0.1,
+    roughness: 0.3,
+    metalness: 0.1,
+  });
+
+  // Soft under-chassis contact shadow quad scaled to vehicle footprint (fades smoothly when airborne)
+  const isBike = spec.id === 'bicycle';
+  const isScooter = spec.bodyStyle === 'scooter';
+  const contactShadow = createContactShadowMesh({
+    width: isBike ? 0.82 : isScooter ? spec.width * 1.18 : spec.width * 1.24,
+    length: isBike ? 2.18 : isScooter ? spec.length * 1.12 : spec.length * 1.14,
+    baseOpacity: isBike ? 0.48 : isScooter ? 0.54 : 0.66,
+    shape: 'vehicle',
+    yOffset: 0.038,
+  });
+  root.add(contactShadow);
 
   const wheels = { flSteer: null, frSteer: null, handlebarSteer: null, spinners: [] };
 
@@ -887,7 +936,7 @@ export function buildVehicleMesh(spec, customColor = null, variantOverride = nul
     wheels.spinners.push(fw.spinGroup, rw.spinGroup);
 
     return {
-      group: root, bodyGroup, paintMat, wheels,
+      group: root, bodyGroup, paintMat, wheels, contactShadow,
       headlightMat, tailRunMat, brakeMat, reverseMat, turnLeftMat, turnRightMat,
       lightRed: null, lightBlue: null, policePointLight: null,
     };
@@ -979,7 +1028,7 @@ export function buildVehicleMesh(spec, customColor = null, variantOverride = nul
     wheels.spinners.push(fw.spinGroup, rw.spinGroup);
 
     return {
-      group: root, bodyGroup, paintMat, wheels,
+      group: root, bodyGroup, paintMat, wheels, contactShadow,
       headlightMat, tailRunMat, brakeMat, reverseMat, turnLeftMat, turnRightMat,
       lightRed: null, lightBlue: null, policePointLight: null,
     };
@@ -1868,8 +1917,18 @@ export function buildVehicleMesh(spec, customColor = null, variantOverride = nul
     takedown.position.set(0, barY + 0.035, 0.30);
     bodyGroup.add(baseMount, outerDome, takedown);
 
-    const redMat = new THREE.MeshBasicMaterial({ color: 0xff1744 });
-    const blueMat = new THREE.MeshBasicMaterial({ color: 0x2563eb });
+    const redMat = new THREE.MeshStandardMaterial({
+      color: 0xff1744,
+      emissive: 0xff1744,
+      emissiveIntensity: 0.4,
+      roughness: 0.2,
+    });
+    const blueMat = new THREE.MeshStandardMaterial({
+      color: 0x2563eb,
+      emissive: 0x38bdf8,
+      emissiveIntensity: 0.4,
+      roughness: 0.2,
+    });
 
     lightRed = new THREE.Group();
     const rPod1 = new THREE.Mesh(new THREE.BoxGeometry(W * 0.14, 0.085, 0.24), redMat);
@@ -1913,6 +1972,7 @@ export function buildVehicleMesh(spec, customColor = null, variantOverride = nul
     bodyGroup,
     paintMat,
     wheels,
+    contactShadow,
     headlightMat,
     tailRunMat,
     brakeMat,
@@ -1984,6 +2044,7 @@ export class VehicleManager {
       armorLevel: 0,
       activeStuntRamp: null,
       wheels: built.wheels,
+      contactShadow: built.contactShadow,
       headlightMat: built.headlightMat,
       tailRunMat: built.tailRunMat,
       brakeMat: built.brakeMat,
@@ -2047,6 +2108,7 @@ export class VehicleManager {
       ...preset,
       heightScale: 0.96 + Math.random() * 0.06,
       buildScale: 0.95 + Math.random() * 0.08,
+      includeContactShadow: false,
     });
     rig.group.scale.set(0.92, 0.92, 0.92);
     rig.group.position.set(0, 0.08, -0.30);
@@ -2468,8 +2530,18 @@ export class VehicleManager {
         const active = v.isPlayerControlled || playerState.wantedLevel > 0 || v.aiChase;
         const rOn = active && Math.sin(v.sirenPhase) > 0;
         const bOn = active && !rOn;
-        v.lightRed.userData.mat.color.setHex(rOn ? 0xff1744 : 0x3f0b14);
-        v.lightBlue.userData.mat.color.setHex(bOn ? 0x38bdf8 : 0x111f42);
+        const rMat = v.lightRed.userData.mat;
+        const bMat = v.lightBlue.userData.mat;
+        rMat.color.setHex(rOn ? 0xff1744 : 0x3f0b14);
+        if (rMat.emissive) {
+          rMat.emissive.setHex(rOn ? 0xff1744 : 0x000000);
+          rMat.emissiveIntensity = rOn ? 2.6 : 0;
+        }
+        bMat.color.setHex(bOn ? 0x38bdf8 : 0x111f42);
+        if (bMat.emissive) {
+          bMat.emissive.setHex(bOn ? 0x38bdf8 : 0x000000);
+          bMat.emissiveIntensity = bOn ? 2.6 : 0;
+        }
         if (v.policePointLight) {
           v.policePointLight.intensity = active ? 2.6 : 0;
           v.policePointLight.color.setHex(rOn ? 0xff1744 : 0x2563eb);
@@ -2518,28 +2590,61 @@ export class VehicleManager {
       const beamsOn = Boolean(this.headlightsForced || v.isPlayerControlled);
       const reversing = Boolean(v.isReversing || v.speed < -0.6);
       if (v.headlightMat) {
-        v.headlightMat.color.setHex(beamsOn && (v.hasDriver || v.isPlayerControlled) ? 0xffffff : 0xcbd5e1);
+        const hlLit = beamsOn && (v.hasDriver || v.isPlayerControlled);
+        v.headlightMat.color.setHex(hlLit ? 0xffffff : 0xcbd5e1);
+        if (v.headlightMat.emissive) {
+          v.headlightMat.emissive.setHex(hlLit ? 0xfffbeb : 0x000000);
+          v.headlightMat.emissiveIntensity = hlLit ? (this.headlightsForced ? 2.05 : 1.15) : 0;
+        }
       }
       if (v.tailRunMat) {
         if (v.isBraking) {
           v.tailRunMat.color.setHex(brakePulse > 0.5 ? 0xff4d6d : 0xff1744);
+          if (v.tailRunMat.emissive) {
+            v.tailRunMat.emissive.setHex(0xff1744);
+            v.tailRunMat.emissiveIntensity = 1.95;
+          }
         } else if (reversing) {
           v.tailRunMat.color.setHex(0xef4444);
+          if (v.tailRunMat.emissive) {
+            v.tailRunMat.emissive.setHex(0xef4444);
+            v.tailRunMat.emissiveIntensity = 1.25;
+          }
         } else {
           v.tailRunMat.color.setHex(beamsOn ? 0xdc2626 : 0x7f1d1d);
+          if (v.tailRunMat.emissive) {
+            v.tailRunMat.emissive.setHex(beamsOn ? 0xdc2626 : 0x450a0a);
+            v.tailRunMat.emissiveIntensity = beamsOn ? 1.35 : 0.12;
+          }
         }
       }
       if (v.brakeMat) {
         if (v.isBraking) {
           v.brakeMat.color.setHex(brakePulse > 0.45 ? 0xff5a5f : 0xff0a36);
+          if (v.brakeMat.emissive) {
+            v.brakeMat.emissive.setHex(0xff1744);
+            v.brakeMat.emissiveIntensity = 2.1;
+          }
         } else if (reversing) {
           v.brakeMat.color.setHex(0xdc2626);
+          if (v.brakeMat.emissive) {
+            v.brakeMat.emissive.setHex(0xdc2626);
+            v.brakeMat.emissiveIntensity = 1.15;
+          }
         } else {
           v.brakeMat.color.setHex(beamsOn ? 0xb91c1c : 0x7f1d1d);
+          if (v.brakeMat.emissive) {
+            v.brakeMat.emissive.setHex(beamsOn ? 0xb91c1c : 0x450a0a);
+            v.brakeMat.emissiveIntensity = beamsOn ? 1.2 : 0.1;
+          }
         }
       }
       if (v.reverseMat) {
         v.reverseMat.color.setHex(reversing ? (brakePulse > 0.5 ? 0xffffff : 0xe0f2fe) : 0x27272a);
+        if (v.reverseMat.emissive) {
+          v.reverseMat.emissive.setHex(reversing ? 0xe0f2fe : 0x000000);
+          v.reverseMat.emissiveIntensity = reversing ? 1.55 : 0;
+        }
       }
       if (v.turnLeftMat && v.turnRightMat) {
         const hazards = v.hp < v.maxHp * 0.42
@@ -2548,8 +2653,28 @@ export class VehicleManager {
         const leftTurn = hazards || (v.hasDriver && Math.abs(v.speed) > 1.2 && v.steerSmooth > 0.28);
         const rightTurn = hazards || (v.hasDriver && Math.abs(v.speed) > 1.2 && v.steerSmooth < -0.28);
         const idleAmber = beamsOn ? 0x92400e : 0x451a03;
-        v.turnLeftMat.color.setHex(leftTurn && blinkOn ? 0xfbbf24 : idleAmber);
-        v.turnRightMat.color.setHex(rightTurn && blinkOn ? 0xfbbf24 : idleAmber);
+        const lActive = leftTurn && blinkOn;
+        const rActive = rightTurn && blinkOn;
+        v.turnLeftMat.color.setHex(lActive ? 0xfbbf24 : idleAmber);
+        if (v.turnLeftMat.emissive) {
+          v.turnLeftMat.emissive.setHex(lActive ? 0xf59e0b : 0x000000);
+          v.turnLeftMat.emissiveIntensity = lActive ? 1.7 : 0;
+        }
+        v.turnRightMat.color.setHex(rActive ? 0xfbbf24 : idleAmber);
+        if (v.turnRightMat.emissive) {
+          v.turnRightMat.emissive.setHex(rActive ? 0xf59e0b : 0x000000);
+          v.turnRightMat.emissiveIntensity = rActive ? 1.7 : 0;
+        }
+      }
+
+      // Ground contact shadow beneath every vehicle (stays planted & fades gracefully during airborne stunt jumps)
+      if (v.contactShadow) {
+        const agl = Math.max(0, v.y);
+        updateContactShadow(v.contactShadow, agl, {
+          maxHeight: 11.5,
+          spreadRate: 0.05,
+          forceHidden: Boolean(v.destroyed),
+        });
       }
     }
 

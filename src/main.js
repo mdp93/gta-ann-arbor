@@ -1,7 +1,11 @@
 import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { getDistrictAt, getSurfaceElevation } from './worldData.js';
 import { buildAnnArborWorld } from './worldBuilder.js';
-import { buildPbrEnvironment, AtmosphereController } from './environment.js';
+import { buildPbrEnvironment, AtmosphereController, configureSunShadows } from './environment.js';
 import { WeatherController } from './weather.js';
 import { MinimapRenderer } from './minimap.js';
 import { VehicleManager } from './vehicles.js';
@@ -195,10 +199,27 @@ function showRadioStationBadge(stationInfo) {
   }, 2180);
 }
 
-// --- Three.js Modern PBR Scene Setup ---
+// --- Three.js Modern PBR Scene & Post-Processing Pipeline ---
+const GFX_QUALITY_STORAGE_KEY = 'gta_a2_gfx_quality';
+function detectDefaultGraphicsQuality() {
+  try {
+    const saved = window.localStorage?.getItem(GFX_QUALITY_STORAGE_KEY);
+    if (saved === 'high' || saved === 'performance') return saved;
+  } catch {
+    // ignore storage access issues
+  }
+  const coarsePointer = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+  const smallViewport = Math.min(window.innerWidth || 1280, window.innerHeight || 800) < 640;
+  const lowCores = typeof navigator !== 'undefined' && navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 2;
+  return (coarsePointer && smallViewport) || lowCores ? 'performance' : 'high';
+}
+
+let graphicsQuality = detectDefaultGraphicsQuality();
+let postProcessingEnabled = graphicsQuality === 'high';
+
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, postProcessingEnabled ? 2 : 1.5));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -223,23 +244,113 @@ scene.add(hemiLight);
 const sunLight = new THREE.DirectionalLight(0xffe4b5, 2.1);
 sunLight.position.set(140, 115, 95);
 sunLight.castShadow = true;
-sunLight.shadow.mapSize.width = 2048;
-sunLight.shadow.mapSize.height = 2048;
-sunLight.shadow.camera.near = 20;
-sunLight.shadow.camera.far = 520;
-const dShadow = 170;
-sunLight.shadow.camera.left = -dShadow;
-sunLight.shadow.camera.right = dShadow;
-sunLight.shadow.camera.top = dShadow;
-sunLight.shadow.camera.bottom = -dShadow;
+configureSunShadows(sunLight, { highQuality: postProcessingEnabled });
 scene.add(sunLight);
+scene.add(sunLight.target);
 
 const atmosphere = new AtmosphereController(scene, renderer, hemiLight, sunLight);
 
-window.addEventListener('resize', () => {
-  camera.aspect = window.innerWidth / window.innerHeight;
-  camera.updateProjectionMatrix();
+// Subtle HDR Post-Processing (EffectComposer + RenderPass + UnrealBloomPass + OutputPass)
+// Respects ACESFilmicToneMapping via OutputPass and degrades cleanly to direct rendering when disabled.
+let composer = null;
+let bloomPass = null;
+try {
+  const initW = Math.max(1, window.innerWidth || 1280);
+  const initH = Math.max(1, window.innerHeight || 800);
+  let renderTarget = undefined;
+  if (THREE.WebGLRenderTarget) {
+    const rtOpts = {};
+    if (THREE.HalfFloatType !== undefined) rtOpts.type = THREE.HalfFloatType;
+    if (renderer.capabilities?.isWebGL2) rtOpts.samples = 4;
+    renderTarget = new THREE.WebGLRenderTarget(initW, initH, rtOpts);
+  }
+  composer = new EffectComposer(renderer, renderTarget);
+  if (typeof composer.setPixelRatio === 'function') {
+    composer.setPixelRatio(renderer.getPixelRatio ? renderer.getPixelRatio() : Math.min(window.devicePixelRatio || 1, 2));
+  }
+  composer.setSize(initW, initH);
+
+  const renderPass = new RenderPass(scene, camera);
+  const initBloom = atmosphere.getBloomParams();
+  bloomPass = new UnrealBloomPass(
+    new THREE.Vector2(initW, initH),
+    initBloom.strength,
+    initBloom.radius,
+    initBloom.threshold
+  );
+  const outputPass = new OutputPass();
+
+  composer.addPass(renderPass);
+  composer.addPass(bloomPass);
+  composer.addPass(outputPass);
+} catch (err) {
+  console.warn('Post-processing fallback to direct WebGLRenderer:', err);
+  composer = null;
+  bloomPass = null;
+  postProcessingEnabled = false;
+}
+
+function setGraphicsQuality(mode, persist = true) {
+  const isHigh = mode === 'high';
+  graphicsQuality = isHigh ? 'high' : 'performance';
+  postProcessingEnabled = isHigh && Boolean(composer && bloomPass);
+  const targetDpr = Math.min(window.devicePixelRatio || 1, isHigh ? 2 : 1.5);
+  renderer.setPixelRatio(targetDpr);
   renderer.setSize(window.innerWidth, window.innerHeight);
+  if (composer) {
+    if (typeof composer.setPixelRatio === 'function') composer.setPixelRatio(targetDpr);
+    composer.setSize(window.innerWidth, window.innerHeight);
+  }
+  if (bloomPass && typeof bloomPass.setSize === 'function') {
+    bloomPass.setSize(window.innerWidth, window.innerHeight);
+  }
+  configureSunShadows(sunLight, { highQuality: isHigh });
+  if (persist) {
+    try {
+      window.localStorage?.setItem(GFX_QUALITY_STORAGE_KEY, graphicsQuality);
+    } catch {
+      // ignore storage errors
+    }
+  }
+  return graphicsQuality;
+}
+
+function renderScene() {
+  if (postProcessingEnabled && composer && bloomPass) {
+    const bp = atmosphere.getBloomParams();
+    bloomPass.strength = bp.strength;
+    bloomPass.threshold = bp.threshold;
+    bloomPass.radius = bp.radius;
+    composer.render();
+  } else {
+    renderer.render(scene, camera);
+  }
+}
+
+window.__gtaGraphics = {
+  getQuality: () => graphicsQuality,
+  setQuality: (mode) => setGraphicsQuality(mode, true),
+  isBloomActive: () => Boolean(postProcessingEnabled && composer && bloomPass),
+  getBloomParams: () => (bloomPass ? { strength: bloomPass.strength, threshold: bloomPass.threshold, radius: bloomPass.radius } : null),
+  atmosphere,
+};
+
+window.addEventListener('resize', () => {
+  const w = Math.max(1, window.innerWidth);
+  const h = Math.max(1, window.innerHeight);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h);
+  if (composer) {
+    composer.setSize(w, h);
+  }
+  if (bloomPass) {
+    if (typeof bloomPass.setSize === 'function') {
+      bloomPass.setSize(w, h);
+    } else if (bloomPass.resolution) {
+      bloomPass.resolution.set(w, h);
+    }
+  }
 });
 
 // --- Build Ann Arbor World & Game Systems ---
@@ -813,7 +924,7 @@ window.addEventListener('keydown', (e) => {
     if (e.code === 'Escape' || e.code === 'KeyG') closeShopModal();
     return;
   }
-  if (e.repeat && ['KeyF', 'Enter', 'KeyR', 'KeyQ', 'KeyE', 'KeyM', 'KeyH', 'KeyC', 'KeyT', 'KeyY', 'KeyG'].includes(e.code)) return;
+  if (e.repeat && ['KeyF', 'Enter', 'KeyR', 'KeyQ', 'KeyE', 'KeyM', 'KeyH', 'KeyC', 'KeyT', 'KeyY', 'KeyG', 'KeyP'].includes(e.code)) return;
 
   switch (e.code) {
     case 'KeyW':
@@ -937,6 +1048,18 @@ window.addEventListener('keydown', (e) => {
         weather.applyWeather();
         audio.playClick();
         flashTopPill(`☀️ LIGHTING: ${modeName}`);
+      }
+      break;
+    case 'KeyP':
+      if (gameStarted && !mapOpen) {
+        const nextMode = graphicsQuality === 'high' ? 'performance' : 'high';
+        setGraphicsQuality(nextMode, true);
+        audio.playClick();
+        flashTopPill(
+          nextMode === 'high'
+            ? '✨ GRAPHICS: HIGH (BLOOM + HD SHADOWS)'
+            : '⚡ GRAPHICS: PERFORMANCE (LOW GPU)'
+        );
       }
       break;
     case 'KeyY':
@@ -1445,7 +1568,7 @@ function updateCamera(dt) {
       camera.updateProjectionMatrix();
       camera.position.copy(camCurrentPos);
       camera.lookAt(camCurrentLook);
-      atmosphere.update(player.x, player.z, dt, player.y);
+      atmosphere.update(player.x, player.z, dt, player.y, camCurrentLook.x, camCurrentLook.z);
       vehicleMgr.headlightsForced = atmosphere.nightFactor >= 0.45 || weather.mode === 'rain';
       return;
     }
@@ -1503,7 +1626,7 @@ function updateCamera(dt) {
 
     camera.position.copy(camCurrentPos);
     camera.lookAt(camCurrentLook);
-    atmosphere.update(player.x, player.z, dt, player.y);
+    atmosphere.update(player.x, player.z, dt, player.y, camCurrentLook.x, camCurrentLook.z);
     vehicleMgr.headlightsForced = atmosphere.nightFactor >= 0.45 || weather.mode === 'rain';
     return;
   }
@@ -1517,7 +1640,7 @@ function updateCamera(dt) {
     camera.updateProjectionMatrix();
     camera.position.copy(camCurrentPos);
     camera.lookAt(camCurrentLook);
-    atmosphere.update(player.x, player.z);
+    atmosphere.update(player.x, player.z, dt, player.y, v.x, v.z);
     return;
   } else if (activeStuntCam && (!player.inVehicle || player.inVehicle.y <= 0.05)) {
     activeStuntCam = null;
@@ -1573,7 +1696,8 @@ function updateCamera(dt) {
     camera.updateProjectionMatrix();
     camera.position.copy(camCurrentPos);
     camera.lookAt(camCurrentLook);
-    atmosphere.update(player.x, player.z);
+    atmosphere.update(player.x, player.z, dt, player.y, camCurrentLook.x, camCurrentLook.z);
+    vehicleMgr.headlightsForced = atmosphere.nightFactor >= 0.45 || weather.mode === 'rain';
     return;
   }
 
@@ -1688,7 +1812,7 @@ function updateCamera(dt) {
   }
   camera.lookAt(camCurrentLook);
 
-  atmosphere.update(player.x, player.z, dt, player.y);
+  atmosphere.update(player.x, player.z, dt, player.y, camCurrentLook.x, camCurrentLook.z);
   vehicleMgr.headlightsForced = atmosphere.nightFactor >= 0.45 || weather.mode === 'rain';
 }
 
@@ -1926,8 +2050,8 @@ function animate(now) {
     const cz = 25 + Math.sin(orbit) * 92;
     camera.position.set(cx, 52, cz);
     camera.lookAt(35, 16, 25);
-    atmosphere.update(35, 25);
-    renderer.render(scene, camera);
+    atmosphere.update(35, 25, 0, 0, 35, 25);
+    renderScene();
     return;
   }
 
@@ -1935,7 +2059,7 @@ function animate(now) {
     if (mapOpen) {
       minimap.renderFullMap(minimap.lastFullState || collectMapState(), dt);
     }
-    renderer.render(scene, camera);
+    renderScene();
     return;
   }
 
@@ -2027,7 +2151,7 @@ function animate(now) {
     audio.update(dt, false, 0, 1);
   }
 
-  renderer.render(scene, camera);
+  renderScene();
 }
 
 requestAnimationFrame(animate);
