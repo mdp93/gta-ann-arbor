@@ -10,6 +10,7 @@ import {
   getIntersectionInfo,
 } from './worldData.js';
 import { makeLabelTexture } from './worldBuilder.js';
+import { createBatchedBoxInstances } from './architecture3D.js';
 import {
   applyPbrTextureSettings,
   buildNormalCanvasFromBumpCanvas,
@@ -25,7 +26,18 @@ import {
 // - Ann Arbor emerald-green protected bike lanes with white bicycle & arrow stencils ('bike_ave')
 // - Left-turn / through / right-turn white lane arrows approaching intersections
 // - Solid white stop bars, bus transit boxes, manhole covers & storm drain grates
+const roadLaneTexCache = new Map();
+
 function createRoadLaneTexture(road, segLen) {
+  const style = road.laneStyle || '2lane';
+  const speedLimit = road.speedLimit || 25;
+  const hasBusBox = Boolean(road.hasBusBox);
+  const vTiles = Math.max(2, Math.min(8, Math.round(segLen / 16)));
+  const cacheKey = `${style}_${speedLimit}_${hasBusBox ? 1 : 0}_${vTiles}`;
+  if (roadLaneTexCache.has(cacheKey)) {
+    return roadLaneTexCache.get(cacheKey);
+  }
+
   const W = 512;
   const H = 1024;
   const canvas = document.createElement('canvas');
@@ -35,7 +47,6 @@ function createRoadLaneTexture(road, segLen) {
 
   // 1. Rich Tiled PBR Asphalt Base + Aggregate Grain + Dual Tire-Wear Polish Tracks
   const { albedo: asphaltBase } = getSurfaceBaseCanvases('asphalt');
-  const vTiles = Math.max(2, Math.min(8, Math.round(segLen / 16)));
   if (!tileCanvasOnto(ctx, asphaltBase, W, H, 1, vTiles)) {
     ctx.fillStyle = '#252932';
     ctx.fillRect(0, 0, W, H);
@@ -76,8 +87,6 @@ function createRoadLaneTexture(road, segLen) {
     ctx.lineWidth = 2;
     ctx.stroke();
   }
-
-  const style = road.laneStyle || '2lane';
 
   // 2. Ann Arbor Protected Emerald-Green Bike Lanes ('bike_ave')
   if (style === 'bike_ave') {
@@ -259,7 +268,9 @@ function createRoadLaneTexture(road, segLen) {
     srgb: true,
     wrap: false,
   });
-  return { tex, vTiles };
+  const res = { tex, vTiles };
+  roadLaneTexCache.set(cacheKey, res);
+  return res;
 }
 
 // Crisp 512x512 PBR concrete sidewalk + brick tree-lawn paver ribbon texture set (albedo + normal + roughness)
@@ -443,7 +454,9 @@ export function buildRealisticStreetsAndSigns(worldGroup, colliders, props = [])
   const swPbrCanvases = createSidewalkPbrCanvases();
   const swMatCache = new Map();
   const getSidewalkTopMat = (repY) => {
-    const qy = Math.max(1, Math.round(repY));
+    // Quantize sidewalk repeat into compact power-friendly buckets to minimize duplicate CanvasTextures
+    const raw = Math.max(1, Math.round(repY));
+    const qy = raw <= 2 ? raw : raw <= 4 ? 4 : raw <= 7 ? 6 : raw <= 10 ? 9 : raw <= 14 ? 12 : 16;
     if (swMatCache.has(qy)) return swMatCache.get(qy);
     const map = applyPbrTextureSettings(new THREE.CanvasTexture(swPbrCanvases.albedo), { repeatX: 1, repeatY: qy, srgb: true });
     const normalMap = applyPbrTextureSettings(new THREE.CanvasTexture(swPbrCanvases.normal), { repeatX: 1, repeatY: qy, srgb: false });
@@ -532,6 +545,10 @@ export function buildRealisticStreetsAndSigns(worldGroup, colliders, props = [])
     return bladeTexCache.get(name);
   };
 
+  // Batched citywide InstancedMesh collectors for crosswalk stripes & ADA yellow curb pads
+  const crosswalkBoxes = [];
+  const adaBoxes = [];
+
   // 1. INTERSECTIONS: Asphalt Box, Raised Corner Sidewalks, ADA Tactile Ramps, Branch-Accurate Crosswalks & Street Name Signs!
   for (const [nodeId, node] of Object.entries(NODES)) {
     const { ewName, nsName, branches } = getIntersectionInfo(nodeId);
@@ -553,16 +570,26 @@ export function buildRealisticStreetsAndSigns(worldGroup, colliders, props = [])
         corner.receiveShadow = true;
         worldGroup.add(corner);
 
-        // Bright Yellow ADA Tactile Curb-Cut Ramps facing active crosswalks!
+        // Bright Yellow ADA Tactile Curb-Cut Ramps facing active crosswalks (batched!)
         if ((sz < 0 && branches.north) || (sz > 0 && branches.south)) {
-          const adaEW = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.03, 1.5), tactileAdaMat);
-          adaEW.position.set(node.x + sx * (halfRoad + 0.65), swH + 0.01, node.z + sz * (halfRoad + 1.1));
-          worldGroup.add(adaEW);
+          adaBoxes.push({
+            x: node.x + sx * (halfRoad + 0.65),
+            y: swH + 0.01,
+            z: node.z + sz * (halfRoad + 1.1),
+            w: 1.1,
+            h: 0.03,
+            d: 1.5,
+          });
         }
         if ((sx < 0 && branches.west) || (sx > 0 && branches.east)) {
-          const adaNS = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.03, 1.1), tactileAdaMat);
-          adaNS.position.set(node.x + sx * (halfRoad + 1.1), swH + 0.01, node.z + sz * (halfRoad + 0.65));
-          worldGroup.add(adaNS);
+          adaBoxes.push({
+            x: node.x + sx * (halfRoad + 1.1),
+            y: swH + 0.01,
+            z: node.z + sz * (halfRoad + 0.65),
+            w: 1.5,
+            h: 0.03,
+            d: 1.1,
+          });
         }
       }
     }
@@ -593,23 +620,20 @@ export function buildRealisticStreetsAndSigns(worldGroup, colliders, props = [])
       worldGroup.add(fillS);
     }
 
-    // Continental Ladder Crosswalks ONLY across active incoming road branches!
+    // Continental Ladder Crosswalks ONLY across active incoming road branches (batched into 1 InstancedMesh!)
     const drawCrosswalk = (dirX, dirZ) => {
       const horizCross = dirZ !== 0; // Crosses a North/South branch horizontally
       const baseX = node.x + dirX * (halfRoad + 1.35);
       const baseZ = node.z + dirZ * (halfRoad + 1.35);
       for (let s = -6.0; s <= 6.0; s += 2.0) {
-        const bar = new THREE.Mesh(
-          new THREE.PlaneGeometry(horizCross ? 0.95 : 2.5, horizCross ? 2.5 : 0.95),
-          crosswalkWhiteMat
-        );
-        bar.rotation.x = -Math.PI / 2;
-        bar.position.set(
-          baseX + (horizCross ? s : 0),
-          0.118,
-          baseZ + (horizCross ? 0 : s)
-        );
-        worldGroup.add(bar);
+        crosswalkBoxes.push({
+          x: baseX + (horizCross ? s : 0),
+          y: 0.118,
+          z: baseZ + (horizCross ? 0 : s),
+          w: horizCross ? 0.95 : 2.5,
+          h: 0.014,
+          d: horizCross ? 2.5 : 0.95,
+        });
       }
     };
     if (branches.north) drawCrosswalk(0, -1);
@@ -750,6 +774,12 @@ export function buildRealisticStreetsAndSigns(worldGroup, colliders, props = [])
     });
   }
 
+  // Emit batched crosswalk stripes & ADA tactile pads (turns ~2,200 draw calls into 2!)
+  const crosswalkInst = createBatchedBoxInstances(crosswalkBoxes, crosswalkWhiteMat, { castShadow: false, receiveShadow: false });
+  if (crosswalkInst) worldGroup.add(crosswalkInst);
+  const adaInst = createBatchedBoxInstances(adaBoxes, tactileAdaMat, { castShadow: false, receiveShadow: false });
+  if (adaInst) worldGroup.add(adaInst);
+
   // 3. ROAD SEGMENTS WITH FULL LANE TEXTURES + WIDE RAISED 3D SIDEWALKS + SPEED LIMIT SIGNS!
   const speed25Tex = makeLabelTexture('25', {
     bg: '#f8fafc', fg: '#0f172a', border: '#0f172a', width: 192, height: 256, fontSize: 92, subText: 'MPH',
@@ -757,6 +787,9 @@ export function buildRealisticStreetsAndSigns(worldGroup, colliders, props = [])
   const speed35Tex = makeLabelTexture('35', {
     bg: '#f8fafc', fg: '#0f172a', border: '#0f172a', width: 192, height: 256, fontSize: 92, subText: 'MPH',
   });
+  const speed25Mat = new THREE.MeshStandardMaterial({ map: speed25Tex, roughness: 0.72, metalness: 0.05 });
+  const speed35Mat = new THREE.MeshStandardMaterial({ map: speed35Tex, roughness: 0.72, metalness: 0.05 });
+  const roadSegMatCache = new Map();
 
   for (const r of ROADS) {
     const na = NODES[r.a];
@@ -770,23 +803,28 @@ export function buildRealisticStreetsAndSigns(worldGroup, colliders, props = [])
     // Stop cleanly right behind intersection crosswalks!
     const segLen = Math.max(2, len - ROAD_WIDTH - 4.8);
 
-    // High-res custom lane-marked PBR road surface (albedo + matched tiled normal/roughness maps)!
+    // Cached high-res lane-marked PBR road surface material (reused across identical road styles/lengths!)
     const { tex: laneTex, vTiles } = createRoadLaneTexture(r, segLen);
-    const { normalMap: roadNormalMap, roughnessMap: roadRoughMap } = getOverlayPbrDetailMaps('asphalt', {
-      width: 512,
-      height: 1024,
-      tilesX: 1,
-      tilesY: vTiles,
-    });
-    const segMat = new THREE.MeshStandardMaterial({
-      map: laneTex,
-      normalMap: roadNormalMap,
-      normalScale: new THREE.Vector2(0.65, 0.65),
-      roughnessMap: roadRoughMap,
-      roughness: 0.82,
-      metalness: 0.08,
-    });
-    segMat.userData = { pbrSurface: 'asphalt' };
+    const segMatKey = `${r.laneStyle || '2lane'}_${r.speedLimit || 25}_${r.hasBusBox ? 1 : 0}_${vTiles}`;
+    let segMat = roadSegMatCache.get(segMatKey);
+    if (!segMat) {
+      const { normalMap: roadNormalMap, roughnessMap: roadRoughMap } = getOverlayPbrDetailMaps('asphalt', {
+        width: 512,
+        height: 1024,
+        tilesX: 1,
+        tilesY: vTiles,
+      });
+      segMat = new THREE.MeshStandardMaterial({
+        map: laneTex,
+        normalMap: roadNormalMap,
+        normalScale: new THREE.Vector2(0.65, 0.65),
+        roughnessMap: roadRoughMap,
+        roughness: 0.82,
+        metalness: 0.08,
+      });
+      segMat.userData = { pbrSurface: 'asphalt' };
+      roadSegMatCache.set(segMatKey, segMat);
+    }
 
     // Always PlaneGeometry(ROAD_WIDTH, segLen) rotated so U = across road width, V = along road length!
     const asphalt = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_WIDTH, segLen), segMat);
@@ -850,13 +888,12 @@ export function buildRealisticStreetsAndSigns(worldGroup, colliders, props = [])
       // Roadside Speed Limit Sign mid-block on major thoroughfares
       if (segLen > 55) {
         const spSign = new THREE.Group();
-        const sTex = (r.speedLimit || 25) >= 35 ? speed35Tex : speed25Tex;
         const sPole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 2.8, 6), postSteelMat);
         sPole.position.y = 1.4;
         spSign.add(sPole);
         const plate = new THREE.Mesh(
           new THREE.BoxGeometry(0.95, 1.25, 0.06),
-          new THREE.MeshStandardMaterial({ map: sTex, roughness: 0.72, metalness: 0.05 })
+          (r.speedLimit || 25) >= 35 ? speed35Mat : speed25Mat
         );
         plate.position.y = 2.55;
         spSign.add(plate);

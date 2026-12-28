@@ -736,10 +736,16 @@ export function buildMichiganUnion3D(makeSign, animatedList) {
   orielCrown.position.set(0.45, 18.65, 0);
   portalGroup.add(orielCrown);
 
-  // Subtle Warm Entrance Porch PointLight for Twilight / Night Atmosphere
-  const unionPorchLight = new THREE.PointLight(0xffc978, 0.65, 16, 1.8);
-  unionPorchLight.position.set(1.6, 4.4, 0);
-  portalGroup.add(unionPorchLight);
+  // Warm Entrance Porch Emissive Lantern Globe (replaces PointLight for crisp FPS + bloom glow)
+  const unionPorchGlowMat = new THREE.MeshStandardMaterial({
+    color: 0xffefc7,
+    emissive: 0xffc978,
+    emissiveIntensity: 0.45,
+    roughness: 0.25,
+  });
+  const unionPorchLantern = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 6), unionPorchGlowMat);
+  unionPorchLantern.position.set(1.6, 4.4, 0);
+  portalGroup.add(unionPorchLantern);
 
   // (G) State Street Front Plaza: 6-Step Limestone Grand Staircase, Wrought-Iron Handrails, 5-Globe Cluster Lamps & Monument Wall!
   for (let st = 0; st < 6; st++) {
@@ -822,7 +828,7 @@ export function buildMichiganUnion3D(makeSign, animatedList) {
     animatedList.push({
       update(t, dt, nightFactor = 0.2) {
         flagPivot.rotation.y = Math.sin(t * 2.1) * 0.14;
-        unionPorchLight.intensity = 0.25 + nightFactor * 1.45;
+        unionPorchGlowMat.emissiveIntensity = 0.35 + nightFactor * 1.45;
         unionWindowGlowMat.emissiveIntensity = 0.12 + nightFactor * 0.62;
       },
     });
@@ -1295,9 +1301,15 @@ export function buildLawQuadReadingRoom3D(makeSign, animatedList) {
     porchGroup.add(step);
   }
 
-  const lawPorchLight = new THREE.PointLight(0xffc978, 0.55, 22, 1.7);
-  lawPorchLight.position.set(0, 4.5, -3.4);
-  porchGroup.add(lawPorchLight);
+  const lawPorchGlowMat = new THREE.MeshStandardMaterial({
+    color: 0xffefc7,
+    emissive: 0xffc978,
+    emissiveIntensity: 0.42,
+    roughness: 0.25,
+  });
+  const lawPorchLantern = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 6), lawPorchGlowMat);
+  lawPorchLantern.position.set(0, 4.5, -3.4);
+  porchGroup.add(lawPorchLantern);
 
   // =========================================================================
   // (B) NORTH WING — LAWYERS CLUB DINING COMMONS & OPEN 12.4m SOUTH-U GATEHOUSE ARCHWAY!
@@ -1441,11 +1453,9 @@ export function buildLawQuadReadingRoom3D(makeSign, animatedList) {
     }
   }
 
-  const northGateLantern = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.24, 0.85, 6), ARCH_MATS.warmWindowGlass);
+  const northGateLantern = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.24, 0.85, 6), lawPorchGlowMat);
   northGateLantern.position.set(northGateX, 6.75, northCenterZ);
-  const northGateLight = new THREE.PointLight(0xffc978, 0.5, 18, 1.7);
-  northGateLight.position.set(northGateX, 6.1, northCenterZ);
-  g.add(northGateLantern, northGateLight);
+  g.add(northGateLantern);
 
   addDimensionalSign(g, makeSign, 'MICHIGAN LAW QUADRANGLE', {
     x: northGateX, y: 8.55, z: northCenterZ - 4.65, rotY: Math.PI, w: 11.8, h: 1.55, bg: '#27221d', fg: '#e7d3ad',
@@ -1643,8 +1653,7 @@ export function buildLawQuadReadingRoom3D(makeSign, animatedList) {
   if (animatedList) {
     animatedList.push({
       update(t, dt, nightFactor = 0.2) {
-        lawPorchLight.intensity = 0.2 + nightFactor * 1.5;
-        northGateLight.intensity = 0.2 + nightFactor * 1.4;
+        lawPorchGlowMat.emissiveIntensity = 0.35 + nightFactor * 1.5;
         lawLeadedGlassMat.emissiveIntensity = 0.12 + nightFactor * 0.58;
         for (const pm of photoMats) {
           pm.emissiveIntensity = 0.08 + nightFactor * 0.44;
@@ -1762,11 +1771,15 @@ export function buildLawyersClubTower3D(makeSign, animatedList) {
 
   const gateChain = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.85, 6), ARCH_MATS.darkIron);
   gateChain.position.set(0, 6.75, gateCenterZ);
-  const gateLantern = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.24, 0.82, 6), ARCH_MATS.warmWindowGlass);
+  const gateLanternMat = new THREE.MeshStandardMaterial({
+    color: 0xffefc7,
+    emissive: 0xffc978,
+    emissiveIntensity: 0.45,
+    roughness: 0.25,
+  });
+  const gateLantern = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.24, 0.82, 6), gateLanternMat);
   gateLantern.position.set(0, 6.0, gateCenterZ);
-  const gateLight = new THREE.PointLight(0xffc978, 0.55, 18, 1.7);
-  gateLight.position.set(0, 5.5, gateCenterZ);
-  g.add(gateChain, gateLantern, gateLight);
+  g.add(gateChain, gateLantern);
 
   for (const by of [7.4, 15.6, 21.6, 26.9]) {
     const belt = new THREE.Mesh(new THREE.BoxGeometry(10.65, 0.32, 13.0), LAW_TRIM_SANDSTONE);
@@ -1860,7 +1873,7 @@ export function buildLawyersClubTower3D(makeSign, animatedList) {
   if (animatedList) {
     animatedList.push({
       update(t, dt, nightFactor = 0.2) {
-        gateLight.intensity = 0.22 + nightFactor * 1.4;
+        gateLanternMat.emissiveIntensity = 0.35 + nightFactor * 1.5;
         clubGlassMat.emissiveIntensity = 0.12 + nightFactor * 0.55;
         for (const pm of clubPhotoMats) {
           pm.emissiveIntensity = 0.08 + nightFactor * 0.44;
@@ -2198,9 +2211,15 @@ export function buildHatcherLibrary3D(makeSign, animatedList) {
     g.add(outerPed, lampCluster);
   }
 
-  const hatcherPorchLight = new THREE.PointLight(0xffcf82, 0.6, 20, 1.8);
-  hatcherPorchLight.position.set(0, 4.6, -12.0);
-  g.add(hatcherPorchLight);
+  const hatcherPorchGlowMat = new THREE.MeshStandardMaterial({
+    color: 0xfff2cc,
+    emissive: 0xffcf82,
+    emissiveIntensity: 0.42,
+    roughness: 0.25,
+  });
+  const hatcherPorchLantern = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 6), hatcherPorchGlowMat);
+  hatcherPorchLantern.position.set(0, 4.6, -12.0);
+  g.add(hatcherPorchLantern);
 
   // (C) 8-Story Stepped Hatcher South Stack Tower, Recessed Ribbon Windows, Skybridge Connector & Copper Penthouse!
   //     (Modeled directly from hatcher_library_south.jpg, z = +1.4..+9.9, h = 33.8m)
@@ -2286,7 +2305,7 @@ export function buildHatcherLibrary3D(makeSign, animatedList) {
   if (animatedList) {
     animatedList.push({
       update(t, dt, nightFactor = 0.2) {
-        hatcherPorchLight.intensity = 0.22 + nightFactor * 1.5;
+        hatcherPorchGlowMat.emissiveIntensity = 0.35 + nightFactor * 1.5;
         hatcherGlassMat.emissiveIntensity = 0.1 + nightFactor * 0.52;
         for (const pm of hatcherPhotoMats) {
           pm.emissiveIntensity = 0.08 + nightFactor * 0.45;
@@ -3047,25 +3066,17 @@ export function buildLurieTower3D(makeSign, animatedList) {
     });
   }
 
-  // (G) Tasteful Warm Architectural Uplighting at Twilight / Night (North Campus Skyline Beacon!)
-  const belfryLanternLight = new THREE.PointLight(0xffb347, 0.15, 32, 1.55);
-  belfryLanternLight.position.set(0, 44.2, 0);
-  const corbelUplight = new THREE.PointLight(0xffcf82, 0.1, 34, 1.65);
-  corbelUplight.position.set(0, 32.4, 0);
-  g.add(belfryLanternLight, corbelUplight);
-
+  // (G) Tasteful Warm Architectural Emissive Uplighting at Twilight / Night (zero dynamic PointLight shader cost!)
   if (animatedList) {
     animatedList.push({
       update(t, dt, nightFactor = 0.2) {
         const uplightCurve = Math.max(0, Math.min(1, (nightFactor - 0.08) / 0.85));
         const bellPulse = 0.96 + Math.sin(t * 1.4) * 0.04;
-        belfryLanternLight.intensity = uplightCurve * 2.55 * bellPulse;
-        corbelUplight.intensity = uplightCurve * 1.95;
-        lurieUplightPrecastMat.emissiveIntensity = 0.02 + uplightCurve * 0.24;
-        lurieSlotGlowMat.emissiveIntensity = 0.08 + uplightCurve * 0.72;
-        lurieOculusMat.emissiveIntensity = 0.18 + uplightCurve * 1.15;
+        lurieUplightPrecastMat.emissiveIntensity = 0.04 + uplightCurve * 0.36 * bellPulse;
+        lurieSlotGlowMat.emissiveIntensity = 0.1 + uplightCurve * 0.92 * bellPulse;
+        lurieOculusMat.emissiveIntensity = 0.22 + uplightCurve * 1.38 * bellPulse;
         if (lurieUplightBrickMat !== lurieBrickPhotoMat) {
-          lurieUplightBrickMat.emissiveIntensity = uplightCurve * 0.1;
+          lurieUplightBrickMat.emissiveIntensity = uplightCurve * 0.16;
         }
       },
     });

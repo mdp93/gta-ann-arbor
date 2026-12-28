@@ -750,6 +750,10 @@ globalThis.window.addEventListener = (ev, fn) => { (__winListeners[ev] = __winLi
 globalThis.window.dispatchKey = (type, code) => { (__winListeners[type] || []).forEach(fn => fn({ code, repeat: false })); };
 globalThis.setTimeout = () => 1;
 globalThis.clearTimeout = () => {};
+let __intervalSeq = 1;
+const __intervals = new Map();
+globalThis.setInterval = (fn, ms) => { const id = __intervalSeq++; __intervals.set(id, { fn, ms }); return id; };
+globalThis.clearInterval = (id) => { __intervals.delete(id); };
 let __rafCb = null;
 globalThis.requestAnimationFrame = (cb) => { __rafCb = cb; return 1; };
 globalThis.document.getElementById = (id) => { if (!__domElements[id]) __domElements[id] = makeEl(id); return __domElements[id]; };
@@ -757,8 +761,15 @@ globalThis.document.querySelectorAll = (sel) => sel === '#wanted-row .star' ? [1
 globalThis.document.createElement = (tag) => tag === 'canvas' ? __origCreate('canvas') : makeEl(tag);
 globalThis.document.pointerLockElement = null;
 globalThis.document.exitPointerLock = () => {};
+globalThis.THREE.PCFShadowMap = 1;
 globalThis.THREE.WebGLRenderer = class {
-  constructor() { this.domElement = makeEl('webgl-canvas'); this.shadowMap = {}; this.capabilities = { isWebGL2: true }; this._dpr = 2; }
+  constructor() {
+    this.domElement = makeEl('webgl-canvas');
+    this.shadowMap = {};
+    this.capabilities = { isWebGL2: true, getMaxAnisotropy: () => 16 };
+    this.info = { render: { calls: 0, triangles: 0 }, memory: { geometries: 0, textures: 0 } };
+    this._dpr = 2;
+  }
   setSize() {} setPixelRatio(r) { this._dpr = r; } getPixelRatio() { return this._dpr; } render() {}
 };
 globalThis.EffectComposer = class {
@@ -816,8 +827,21 @@ globalThis.window.dispatchKey('keydown', 'KeyF');
 if (player.inAircraft) throw new Error('KeyF did not exit parked aircraft');
 __rafCb(1170);
 
-// Verify post-processing bloom, dynamic day/night bloom tuning, shadow config & KeyP quality toggle
-if (!window.__gtaGraphics || !window.__gtaGraphics.isBloomActive()) throw new Error('Expected post-processing bloom active in high quality');
+// Verify 3-tier Graphics Quality (Medium default -> High -> Low -> Medium), half-res bloom, DPR/anisotropy caps & KeyP toggle
+if (!window.__gtaGraphics || window.__gtaGraphics.getQuality() !== 'medium' || !window.__gtaGraphics.isBloomActive()) {{
+  throw new Error('Expected default medium quality with half-res bloom active, got ' + window.__gtaGraphics?.getQuality());
+}}
+if (window.__gtaGraphics.getPixelRatio() > 1.25) {{
+  throw new Error('Expected pixel ratio capped <= 1.25, got ' + window.__gtaGraphics.getPixelRatio());
+}}
+if (window.__gtaGraphics.getAnisotropy() > 4) {{
+  throw new Error('Expected anisotropy capped <= 4, got ' + window.__gtaGraphics.getAnisotropy());
+}}
+const medBloomRes = window.__gtaGraphics.getBloomResolution();
+const medShadowRes = window.__gtaGraphics.getShadowMapSize();
+if (!(medShadowRes === 1536 || medShadowRes === 1024)) {{
+  throw new Error('Expected 1024 or 1536 shadow map on medium quality, got ' + medShadowRes);
+}}
 const middayBloom = atmosphere.getBloomParams();
 atmosphere.applyPreset(2); // TWILIGHT NEON
 __rafCb(1185);
@@ -825,23 +849,91 @@ const nightBloom = window.__gtaGraphics.getBloomParams();
 if (!(nightBloom.strength > middayBloom.strength && nightBloom.threshold <= middayBloom.threshold)) {{
   throw new Error('Expected higher bloom strength & lower threshold at twilight/night');
 }}
+// KeyP: medium -> high (full bloom, 2048 shadows)
 globalThis.window.dispatchKey('keydown', 'KeyP');
 __rafCb(1200);
-if (window.__gtaGraphics.getQuality() !== 'performance' || window.__gtaGraphics.isBloomActive()) {{
-  throw new Error('KeyP did not toggle to performance quality fallback');
+const highBloomRes = window.__gtaGraphics.getBloomResolution();
+if (window.__gtaGraphics.getQuality() !== 'high' || !window.__gtaGraphics.isBloomActive() || window.__gtaGraphics.getShadowMapSize() !== 2048) {{
+  throw new Error('KeyP did not switch to high quality (2048 shadows + full bloom)');
 }}
+if (!(highBloomRes.x > medBloomRes.x && highBloomRes.y > medBloomRes.y)) {{
+  throw new Error('Expected medium bloom resolution to be half of high bloom resolution');
+}}
+// KeyP: high -> low (no bloom, 1024 shadows, 1.0 DPR, reduced anisotropy)
 globalThis.window.dispatchKey('keydown', 'KeyP');
 __rafCb(1215);
-if (window.__gtaGraphics.getQuality() !== 'high' || !window.__gtaGraphics.isBloomActive()) {{
-  throw new Error('KeyP did not restore high quality');
+if (
+  window.__gtaGraphics.getQuality() !== 'low'
+  || window.__gtaGraphics.isBloomActive()
+  || window.__gtaGraphics.getShadowMapSize() !== 1024
+  || window.__gtaGraphics.getPixelRatio() > 1.0
+  || window.__gtaGraphics.getAnisotropy() > 2
+) {{
+  throw new Error('KeyP did not switch cleanly to low quality (no bloom, 1024 shadows, 1.0 DPR, <=2 anisotropy)');
 }}
+// KeyP: low -> medium
+globalThis.window.dispatchKey('keydown', 'KeyP');
+__rafCb(1230);
+if (window.__gtaGraphics.getQuality() !== 'medium' || !window.__gtaGraphics.isBloomActive()) {{
+  throw new Error('KeyP did not cycle back to medium quality');
+}}
+
+// Verify decoupled WebAudio radio lookahead scheduler (setInterval + audioCtx.currentTime, clean pause/resume on OFF & mute)
+let __mockAudioNow = 10.0;
+let __scheduledOscStarts = [];
+globalThis.window.AudioContext = class {{
+  constructor() {{ this.state = 'running'; this.sampleRate = 44100; this.destination = {{}}; }}
+  get currentTime() {{ return __mockAudioNow; }}
+  resume() {{ this.state = 'running'; }}
+  createGain() {{
+    return {{
+      gain: {{ value: 1, setValueAtTime(){{}}, setTargetAtTime(){{}}, exponentialRampToValueAtTime(){{}}, cancelScheduledValues(){{}} }},
+      connect() {{}}, disconnect() {{}},
+    }};
+  }}
+  createBiquadFilter() {{ return {{ type: '', frequency: {{ value: 0, setTargetAtTime(){{}} }}, Q: {{ value: 1 }}, connect() {{}} }}; }}
+  createOscillator() {{
+    return {{
+      type: 'sine',
+      frequency: {{ value: 0, setValueAtTime(){{}}, setTargetAtTime(){{}}, exponentialRampToValueAtTime(){{}} }},
+      connect() {{}}, disconnect() {{}},
+      start(t) {{ if (t !== undefined) __scheduledOscStarts.push(t); }},
+      stop() {{}},
+    }};
+  }}
+  createBuffer(ch, len) {{ return {{ getChannelData() {{ return new Float32Array(len); }} }}; }}
+  createBufferSource() {{ return {{ buffer: null, connect() {{}}, disconnect() {{}}, start() {{}}, stop() {{}} }}; }}
+}};
+const testAudio = new SoundEngine();
+testAudio.init();
+testAudio.update(0.016, true, 0.4, 1.0);
+if (!testAudio.isRadioSchedulerActive()) throw new Error('Expected decoupled radio scheduler active when inside vehicle');
+const countAfterStart = __scheduledOscStarts.length;
+__mockAudioNow += 0.35;
+for (const entry of __intervals.values()) entry.fn();
+if (__scheduledOscStarts.length <= countAfterStart) {{
+  throw new Error('Expected lookahead timer to schedule radio notes independently of animate()');
+}}
+// Mute cleanly pauses scheduler, unmute resumes
+testAudio.setMuted(true);
+if (testAudio.isRadioSchedulerActive()) throw new Error('Expected radio scheduler paused when muted');
+testAudio.setMuted(false);
+if (!testAudio.isRadioSchedulerActive()) throw new Error('Expected radio scheduler resumed when unmuted');
+// Cycle to RADIO OFF pauses scheduler cleanly
+while (!testAudio.getCurrentStationInfo().off) testAudio.cycleRadioStation();
+if (testAudio.isRadioSchedulerActive()) throw new Error('Expected radio scheduler paused on RADIO OFF');
+testAudio.cycleRadioStation();
+if (!testAudio.isRadioSchedulerActive()) throw new Error('Expected radio scheduler resumed leaving RADIO OFF');
+testAudio.update(0.016, false, 0, 1.0);
+if (testAudio.isRadioSchedulerActive()) throw new Error('Expected radio scheduler stopped after exiting vehicle');
+
 // Verify contact shadows exist on player, vehicles, and aircraft & fade when airborne
 if (!player.rig?.contactShadow) throw new Error('Missing player contact shadow');
 if (!vehicleMgr.vehicles.every((v) => Boolean(v.contactShadow))) throw new Error('Missing contact shadow on one or more vehicles');
 if (!aircraftMgr.primaryPlane?.rig?.contactShadow) throw new Error('Missing contact shadow on ARB Skyhawk');
 }}
 
-print('CHECK 9 PASSED: main.js launch, HUD transition, M/Y/G/P controls, Bloom/Shadow pipeline, Contact Shadows, and ARB Aircraft flow verified.');
+print('CHECK 9 PASSED: main.js launch, HUD transition, M/Y/G/P 3-tier Graphics, Half-Res Bloom, Decoupled Audio Scheduler, Contact Shadows, and ARB Aircraft flow verified.');
 print('ALL JSC VERIFICATION CHECKS PASSED!');
 """
 

@@ -436,6 +436,7 @@ export function buildRealisticCharacter({
   buildScale = 1.0,
   includeContactShadow = true,
 } = {}) {
+  const castShadows = Boolean(isPlayer || archetype === 'player');
   const group = new THREE.Group();
   group.scale.set(heightScale * buildScale, heightScale, heightScale * buildScale);
 
@@ -499,7 +500,7 @@ export function buildRealisticCharacter({
     const isShorts = archetype === 'jogger';
     const thigh = new THREE.Mesh(GEOM.thigh, isShorts ? skinMat : pantsMat);
     thigh.position.y = -0.21;
-    thigh.castShadow = true;
+    thigh.castShadow = castShadows;
     hipPivot.add(thigh);
 
     if (isShorts) {
@@ -518,7 +519,7 @@ export function buildRealisticCharacter({
 
     const shin = new THREE.Mesh(GEOM.shin, isShorts ? skinMat : pantsMat);
     shin.position.y = -0.20;
-    shin.castShadow = true;
+    shin.castShadow = castShadows;
     kneePivot.add(shin);
 
     // Pant hem cuff or athletic crew sock above ankle
@@ -537,12 +538,12 @@ export function buildRealisticCharacter({
 
     if (useBoots) {
       const bUpper = new THREE.Mesh(GEOM.bootUpper, shoeUpperMat);
-      bUpper.castShadow = true;
+      bUpper.castShadow = false;
       const bSole = new THREE.Mesh(GEOM.bootSole, shoeMidsoleMat);
       shoeGroup.add(bUpper, bSole);
     } else {
       const sUpper = new THREE.Mesh(GEOM.sneakerUpper, shoeUpperMat);
-      sUpper.castShadow = true;
+      sUpper.castShadow = false;
       const sMid = new THREE.Mesh(GEOM.sneakerMidsole, shoeMidsoleMat);
       const sOut = new THREE.Mesh(GEOM.sneakerOutsole, shoeOutsoleMat);
       sOut.position.set(0, -0.056, 0.036);
@@ -570,13 +571,13 @@ export function buildRealisticCharacter({
   const lowerTorso = new THREE.Mesh(GEOM.torsoLower, bodyShirtMat);
   lowerTorso.scale.set(1.04, 1.0, 0.72);
   lowerTorso.position.y = 0.17;
-  lowerTorso.castShadow = true;
+  lowerTorso.castShadow = castShadows;
   spineGroup.add(lowerTorso);
 
   const chest = new THREE.Mesh(GEOM.torsoChest, bodyShirtMat);
   chest.scale.set(1.10, 1.0, 0.74);
   chest.position.y = 0.45;
-  chest.castShadow = true;
+  chest.castShadow = castShadows;
   spineGroup.add(chest);
 
   // Rounded upper pectoral / trapezius dome & clavicle shoulder bridge so torso never looks like a flat-top can
@@ -700,7 +701,7 @@ export function buildRealisticCharacter({
     const vest = new THREE.Mesh(GEOM.policeVest, tacticalBlackMat);
     vest.scale.set(1.09, 1.0, 0.77);
     vest.position.y = 0.43;
-    vest.castShadow = true;
+    vest.castShadow = false;
     spineGroup.add(vest);
 
     const frontPlate = new THREE.Mesh(GEOM.vestPlate, darkMetalMat);
@@ -747,7 +748,7 @@ export function buildRealisticCharacter({
     const bpMat = getStdMat(backpackColor, 0.72, 0.06);
     const pack = new THREE.Mesh(GEOM.backpackShell, bpMat);
     pack.position.set(0, 0.44, -0.23);
-    pack.castShadow = true;
+    pack.castShadow = false;
     spineGroup.add(pack);
 
     const pkt = new THREE.Mesh(GEOM.backpackPocket, accentMat);
@@ -786,7 +787,7 @@ export function buildRealisticCharacter({
   const headMesh = new THREE.Mesh(GEOM.head, faceMat);
   headMesh.scale.set(0.90, 1.04, 0.96);
   headMesh.rotation.y = -Math.PI / 2;
-  headMesh.castShadow = true;
+  headMesh.castShadow = castShadows;
   headGroup.add(headMesh);
 
   // Subtle lower jaw/chin contour & sculpted brow ridge for non-spherical human facial structure
@@ -1064,7 +1065,7 @@ export function buildRealisticCharacter({
 
     const upper = new THREE.Mesh(GEOM.upperArm, armSleeveMat);
     upper.position.y = -0.155;
-    upper.castShadow = true;
+    upper.castShadow = castShadows;
     shoulderPivot.add(upper);
 
     if (hasSleeveStripes) {

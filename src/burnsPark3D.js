@@ -4,6 +4,7 @@ import {
   ARCH_MATS,
   createPitchedRoofMesh,
   build3DArchitecturalWing,
+  createBatchedBoxInstances,
   buildHighRisePodium3D,
   buildHighRiseTowerShaft3D,
   buildHighRiseRooftopCrown3D,
@@ -231,7 +232,7 @@ function addPatioTableSet(parent, x, y, z, umbrellaHex = 0x15803d) {
       new THREE.MeshStandardMaterial({ color: umbrellaHex, roughness: 0.72 })
     );
     canopy.position.y = 2.48;
-    canopy.castShadow = true;
+    canopy.castShadow = false;
     g.add(shaft, canopy);
   }
 
@@ -268,14 +269,14 @@ function addShadeTree(parent, tx, tz, scale = 1.0, baseY = 0) {
     TRUNK_MAT
   );
   trunk.position.y = 1.8 * scale;
-  trunk.castShadow = true;
+  trunk.castShadow = false;
   g.add(trunk);
 
   const idx = Math.abs(Math.round(tx * 5 + tz * 11)) % CANOPY_MATS.length;
   const mat = CANOPY_MATS[idx];
   const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(2.45 * scale, 1), mat);
   crown.position.y = 4.8 * scale;
-  crown.castShadow = true;
+  crown.castShadow = false;
   g.add(crown);
 
   const sub1 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.65 * scale, 1), mat);
@@ -1717,6 +1718,19 @@ export function buildBurnsParkCenterpiece3D({
 //    - 'colonial'   : Classic Ann Arbor Colonial (symmetrical 5-bay shutters, pedimented columned stoop, brick/clapboard)
 // ============================================================================
 
+const LANTERN_BRACKET_GEO = new THREE.BoxGeometry(0.1, 0.26, 0.22);
+const LANTERN_CAP_GEO = new THREE.ConeGeometry(0.18, 0.14, 6);
+const LANTERN_GLOBE_GEO = new THREE.CylinderGeometry(0.12, 0.1, 0.24, 6);
+
+function pushBatchedBox(batches, mat, x, y, z, w, h, d, rotY = 0) {
+  let list = batches.get(mat);
+  if (!list) {
+    list = [];
+    batches.set(mat, list);
+  }
+  list.push({ x, y, z, w, h, d, rotY });
+}
+
 function addFramedResidentialWindow(parent, {
   x, y, z, rotY = 0, w = 1.24, h = 1.52,
   glassMat = HOUSE_WARM_WIN_MAT,
@@ -1724,6 +1738,30 @@ function addFramedResidentialWindow(parent, {
   shutterMat = null,
   tallCrown = false,
 }) {
+  if (parent && parent._winBatches) {
+    const batches = parent._winBatches;
+    const c = rotY ? Math.cos(rotY) : 1;
+    const s = rotY ? Math.sin(rotY) : 0;
+    const addLocal = (mat, lx, ly, lz, bw, bh, bd) => {
+      pushBatchedBox(batches, mat, x + c * lx + s * lz, y + ly, z - s * lx + c * lz, bw, bh, bd, rotY);
+    };
+
+    addLocal(trimMat, 0, 0, 0, w + 0.2, h + 0.18, 0.12);
+    addLocal(glassMat, 0, 0, 0, w, h, 0.16);
+    addLocal(trimMat, 0, 0.08, 0, w + 0.04, 0.07, 0.19);
+    addLocal(trimMat, 0, -h / 2 - 0.06, 0.05, w + 0.34, 0.13, 0.24);
+    if (tallCrown) {
+      addLocal(trimMat, 0, h / 2 + 0.11, 0.05, w + 0.4, 0.2, 0.24);
+    }
+    if (shutterMat) {
+      const sw = Math.min(0.38, w * 0.3);
+      for (const sx of [-1, 1]) {
+        addLocal(shutterMat, sx * (w / 2 + sw / 2 + 0.05), 0, 0.04, sw, h + 0.04, 0.1);
+      }
+    }
+    return;
+  }
+
   const wg = new THREE.Group();
   wg.position.set(x, y, z);
   if (rotY) wg.rotation.y = rotY;
@@ -1755,11 +1793,11 @@ function addFramedResidentialWindow(parent, {
 }
 
 function addPorchLanternFixture(parent, x, y, z) {
-  const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.26, 0.22), ARCH_MATS.darkIron);
+  const bracket = new THREE.Mesh(LANTERN_BRACKET_GEO, ARCH_MATS.darkIron);
   bracket.position.set(x, y + 0.05, z - 0.08);
-  const cap = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.14, 6), ARCH_MATS.darkIron);
+  const cap = new THREE.Mesh(LANTERN_CAP_GEO, ARCH_MATS.darkIron);
   cap.position.set(x, y + 0.16, z);
-  const globe = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.1, 0.24, 6), HOUSE_PORCH_LIGHT_MAT);
+  const globe = new THREE.Mesh(LANTERN_GLOBE_GEO, HOUSE_PORCH_LIGHT_MAT);
   globe.position.set(x, y, z);
   parent.add(bracket, cap, globe);
 }
@@ -1778,6 +1816,7 @@ export function buildAnnArborHouse3D({
   drivewayLen = 18.0,
 } = {}) {
   const g = new THREE.Group();
+  g._winBatches = new Map();
 
   // Painted Victorians & Craftsman Bungalows favor rich painted clapboard palettes; Colonials & Tudors mix dark/red brick & clapboard!
   const clapboardCount = 8;
@@ -1839,7 +1878,7 @@ export function buildAnnArborHouse3D({
     const bayW = wingW * 0.68;
     const bayBox = new THREE.Mesh(new THREE.BoxGeometry(bayW, 2.75, 1.05), wallMat);
     bayBox.position.set(wingX, plinthH + 1.65, d / 2 + 0.38);
-    bayBox.castShadow = true;
+    bayBox.castShadow = false;
     const bayCap = new THREE.Mesh(new THREE.ConeGeometry(bayW * 0.68, 0.72, 4), ARCH_MATS.copperPatina);
     bayCap.rotation.y = Math.PI / 4;
     bayCap.scale.set(1, 1, 0.55);
@@ -1871,7 +1910,7 @@ export function buildAnnArborHouse3D({
     turCornice.position.set(turX, plinthH + turH + 0.12, turZ);
     const turSpire = new THREE.Mesh(new THREE.ConeGeometry(turR + 0.42, 3.05, 8), roofMat);
     turSpire.position.set(turX, plinthH + turH + 1.8, turZ);
-    turSpire.castShadow = true;
+    turSpire.castShadow = false;
     const finial = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.06, 0.95, 6), ARCH_MATS.darkIron);
     finial.position.set(turX, plinthH + turH + 3.65, turZ);
     const finialOrb = new THREE.Mesh(new THREE.SphereGeometry(0.13, 6, 6), ARCH_MATS.brassGold);
@@ -1973,7 +2012,7 @@ export function buildAnnArborHouse3D({
     const chimH = eaveY + 3.9;
     const chim = new THREE.Mesh(new THREE.BoxGeometry(1.12, chimH, 1.05), brickBaseMat);
     chim.position.set(garageSide * (w * 0.38), chimH / 2, -1.2);
-    chim.castShadow = true;
+    chim.castShadow = false;
     const chimCorbel = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.36, 1.28), brickBaseMat);
     chimCorbel.position.set(garageSide * (w * 0.38), chimH - 0.18, -1.2);
     g.add(chim, chimCorbel);
@@ -2030,7 +2069,7 @@ export function buildAnnArborHouse3D({
     const dormW = 4.8;
     const dormBox = new THREE.Mesh(new THREE.BoxGeometry(dormW, 1.48, 2.55), secondaryWallMat);
     dormBox.position.set(0, eaveY + 0.98, d / 2 - 1.25);
-    dormBox.castShadow = true;
+    dormBox.castShadow = false;
     const dormRoof = createPitchedRoofMesh(dormW + 0.85, 2.85, 0.96, roofMat, false);
     dormRoof.position.set(0, eaveY + 1.68, d / 2 - 1.2);
     g.add(dormBox, dormRoof);
@@ -2060,7 +2099,7 @@ export function buildAnnArborHouse3D({
       const stonePier = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.52, 1.28, 4), PAVILION_FIELDSTONE);
       stonePier.rotation.y = Math.PI / 4;
       stonePier.position.set(cx, plinthH + 0.64, d / 2 + porchD - 0.24);
-      stonePier.castShadow = true;
+      stonePier.castShadow = false;
       const pierCap = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.14, 0.68), ARCH_MATS.limestoneLight);
       pierCap.position.set(cx, plinthH + 1.32, d / 2 + porchD - 0.24);
       // Tapered Wooden Craftsman Column
@@ -2083,7 +2122,7 @@ export function buildAnnArborHouse3D({
     const chimH = eaveY + 3.0;
     const chim = new THREE.Mesh(new THREE.BoxGeometry(1.24, chimH, 1.12), PAVILION_FIELDSTONE);
     chim.position.set(turretSide * (w / 2 - 0.25), chimH / 2, -0.6);
-    chim.castShadow = true;
+    chim.castShadow = false;
     g.add(chim);
 
   // ==========================================================================
@@ -2169,7 +2208,7 @@ export function buildAnnArborHouse3D({
     const vestD = 1.55;
     const vestBox = new THREE.Mesh(new THREE.BoxGeometry(vestW, 3.15, vestD), brickBaseMat);
     vestBox.position.set(entryX, plinthH + 1.575, d / 2 + vestD / 2 - 0.1);
-    vestBox.castShadow = true;
+    vestBox.castShadow = false;
     const vestRoof = createPitchedRoofMesh(vestW + 0.35, vestD + 0.35, 1.55, roofMat, false);
     vestRoof.position.set(entryX, plinthH + 3.1, d / 2 + vestD / 2 - 0.05);
     // Limestone Gothic/Tudor Arch Surround + Arched Oak Door
@@ -2200,10 +2239,10 @@ export function buildAnnArborHouse3D({
     const chimH = eaveY + 4.05;
     const stoneChimBase = new THREE.Mesh(new THREE.BoxGeometry(1.45, plinthH + 3.6, 1.55), PAVILION_FIELDSTONE);
     stoneChimBase.position.set(chimX, (plinthH + 3.6) / 2, 0.6);
-    stoneChimBase.castShadow = true;
+    stoneChimBase.castShadow = false;
     const stoneChimStack = new THREE.Mesh(new THREE.BoxGeometry(1.1, chimH, 1.18), PAVILION_FIELDSTONE);
     stoneChimStack.position.set(chimX, chimH / 2, 0.6);
-    stoneChimStack.castShadow = true;
+    stoneChimStack.castShadow = false;
     for (const pz of [0.32, 0.88]) {
       const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.55, 8), SOUTH_U_TERRA_BRICK);
       pot.position.set(chimX, chimH + 0.26, pz);
@@ -2337,7 +2376,7 @@ export function buildAnnArborHouse3D({
       const porchRoof = new THREE.Mesh(new THREE.BoxGeometry(porchW + 0.65, 0.24, porchD + 0.65), roofMat);
       porchRoof.position.set(0, plinthH + 2.86, d / 2 + porchD / 2 + 0.1);
       porchRoof.rotation.x = 0.14;
-      porchRoof.castShadow = true;
+      porchRoof.castShadow = false;
       const railL = new THREE.Mesh(new THREE.BoxGeometry(porchW * 0.34, 0.72, 0.12), trimMat);
       railL.position.set(-porchW * 0.31, plinthH + 0.44, d / 2 + porchD - 0.22);
       const railR = railL.clone();
@@ -2384,7 +2423,7 @@ export function buildAnnArborHouse3D({
     const chimH = eaveY + 3.45;
     const chim = new THREE.Mesh(new THREE.BoxGeometry(1.12, chimH, 1.05), brickBaseMat);
     chim.position.set(turretSide * (w / 2 - 0.22), chimH / 2, -0.7);
-    chim.castShadow = true;
+    chim.castShadow = false;
     g.add(chim);
   }
 
@@ -2429,9 +2468,10 @@ export function buildAnnArborHouse3D({
     const gWallMat = style === 'tudor' ? brickBaseMat : wallMat;
     const gBody = new THREE.Mesh(new THREE.BoxGeometry(gw, gh, gd), gWallMat);
     gBody.position.y = gh / 2;
-    gBody.castShadow = true;
+    gBody.castShadow = false;
     gBody.receiveShadow = true;
     const gRoof = createPitchedRoofMesh(gw + 0.45, gd + 0.45, 1.55, roofMat, false);
+    gRoof.castShadow = false;
     gRoof.position.y = gh;
     const gDoorFrame = new THREE.Mesh(new THREE.BoxGeometry(3.32, 2.44, 0.1), trimMat);
     gDoorFrame.position.set(0, 1.24, gd / 2 + 0.03);
@@ -2462,7 +2502,7 @@ export function buildAnnArborHouse3D({
       if (Math.abs(hxPos - stepX) > 1.45) {
         const hedge = new THREE.Mesh(new THREE.BoxGeometry(3.15, 0.96, 0.92), HEDGE_MAT);
         hedge.position.set(hxPos, 0.48, d / 2 + 4.35);
-        hedge.castShadow = true;
+        hedge.castShadow = false;
         g.add(hedge);
       }
     }
@@ -2478,6 +2518,13 @@ export function buildAnnArborHouse3D({
     cornerHedge.position.set(-garageSide * (w * 0.34), 0.44, d / 2 + 4.25);
     g.add(fence, cornerHedge);
   }
+
+  // Flush batched residential windows into 1 InstancedMesh per shared material
+  for (const [mat, boxes] of g._winBatches.entries()) {
+    const inst = createBatchedBoxInstances(boxes, mat, { castShadow: false, receiveShadow: false });
+    if (inst) g.add(inst);
+  }
+  delete g._winBatches;
 
   return { group: g, garageLocal, totalH: eaveY + 4.2 };
 }

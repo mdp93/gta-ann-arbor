@@ -533,10 +533,10 @@ export function buildUmGolfCourseGrounds3D(worldGroup, makeSign, animated = []) 
     tr.position.y = 1.8;
     const c1 = new THREE.Mesh(new THREE.ConeGeometry(2.7, 4.5, 8), pineNeedleMat);
     c1.position.y = 4.6;
-    c1.castShadow = true;
+    c1.castShadow = false;
     const c2 = new THREE.Mesh(new THREE.ConeGeometry(2.1, 3.8, 8), pineNeedleMat);
     c2.position.y = 6.9;
-    c2.castShadow = true;
+    c2.castShadow = false;
     t.add(tr, c1, c2);
     golf.add(t);
   }
@@ -695,7 +695,7 @@ export function buildBriarwoodParkingAndRingRoad3D(worldGroup, makeSign, props =
     tr.position.set(ix, 1.6, iz);
     const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(1.85, 1), islandTreeMat);
     crown.position.set(ix, 3.8, iz);
-    crown.castShadow = true;
+    crown.castShadow = false;
     group.add(curb, turf, tr, crown);
   }
 
@@ -947,7 +947,7 @@ export function buildHighwayCorridorRightOfWay3D(worldGroup, makeSign, colliders
       // Low 1.15m concrete highway bridge parapet flanking the outer sidewalk edge across the corridor
       const parapet = new THREE.Mesh(new THREE.BoxGeometry(0.85, 1.15, 62), bridgeConcreteMat);
       parapet.position.set(px, 0.58, 875);
-      parapet.castShadow = true;
+      parapet.castShadow = false;
       const topRail = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.12, 62), postMat);
       topRail.position.set(px, 1.32, 875);
       row.add(parapet, topRail);

@@ -896,12 +896,13 @@ export function createPhotoFacadePanel(photoKey, fallbackMat, {
   });
 
   // Recessed photo-facade masonry/glass backing slab (front face sits at z = -recess)
+  // Parent landmark massing already casts structural shadows; keep recessed trim/slabs shadow-free for crisp FPS.
   const panel = new THREE.Mesh(
     new THREE.BoxGeometry(width, height, panelThickness),
     mat
   );
   panel.position.z = -recess - panelThickness * 0.5;
-  panel.castShadow = true;
+  panel.castShadow = false;
   panel.receiveShadow = true;
   group.add(panel);
 
@@ -913,7 +914,7 @@ export function createPhotoFacadePanel(photoKey, fallbackMat, {
         trimMat
       );
       jamb.position.set(sx * (width * 0.5 + frameBorder * 0.42), 0, -frameDepth * 0.35);
-      jamb.castShadow = true;
+      jamb.castShadow = false;
       jamb.receiveShadow = true;
       group.add(jamb);
     }
@@ -924,7 +925,7 @@ export function createPhotoFacadePanel(photoKey, fallbackMat, {
         trimMat
       );
       lintel.position.set(0, height * 0.5 + frameBorder * 0.45, -frameDepth * 0.3);
-      lintel.castShadow = true;
+      lintel.castShadow = false;
       group.add(lintel);
     }
 
@@ -934,7 +935,7 @@ export function createPhotoFacadePanel(photoKey, fallbackMat, {
         trimMat
       );
       sill.position.set(0, -height * 0.5 - frameBorder * 0.35, -frameDepth * 0.25);
-      sill.castShadow = true;
+      sill.castShadow = false;
       group.add(sill);
     }
   }

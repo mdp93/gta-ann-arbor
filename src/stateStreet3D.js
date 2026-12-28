@@ -889,28 +889,29 @@ export function buildMichiganTheater3D(makeSign, animatedList) {
     }
   }
 
-  // 7. Twilight & Night Dynamic Illumination (Warm Marquee Sidewalk Pool + Electric Blade-Sign Facade Glow!)
-  const marqueeWarmLight = new THREE.PointLight(0xffb347, 1.1, 24, 1.7);
+  // 7. Twilight & Night Dynamic Illumination (Distance/Night-Culled Warm Marquee Pool + Emissive Bloom Blade Sign!)
+  const marqueeWarmLight = new THREE.PointLight(0xffb347, 0, 24, 1.7);
   marqueeWarmLight.position.set(0, 4.15, 16.2);
+  marqueeWarmLight.visible = false;
   g.add(marqueeWarmLight);
-
-  const bladeNeonLight = new THREE.PointLight(0x93c5fd, 0.75, 24, 1.8);
-  bladeNeonLight.position.set(-6.55, 14.8, 17.2);
-  g.add(bladeNeonLight);
 
   if (animatedList) {
     animatedList.push({
-      update(t, dt, nightFactor = 0.25) {
+      update(t, dt, nightFactor = 0.25, focusX = 0, focusZ = 0, quality = 'medium') {
         // Gentle vintage cinema chaser-bulb shimmer
         const shimmer = 0.94 + Math.sin(t * 7.5) * 0.06;
         const nf = Math.max(0, Math.min(1, nightFactor));
 
-        // Ramp emissive glow & warm/neon point lights dramatically at Twilight Neon / Night!
-        marqueeWarmLight.intensity = (0.38 + nf * 2.35) * shimmer;
-        bladeNeonLight.intensity = 0.22 + nf * 1.65;
+        // Only evaluate marquee PointLight at twilight/night when nearby and not on Low quality!
+        const distSq = (focusX - (-56)) * (focusX - (-56)) + (focusZ - (-64)) * (focusZ - (-64));
+        const lightActive = nf >= 0.25 && quality !== 'low' && distSq < 95 * 95;
+        marqueeWarmLight.visible = lightActive;
+        if (lightActive) {
+          marqueeWarmLight.intensity = (0.38 + nf * 2.35) * shimmer;
+        }
 
-        bladeNeonMat.emissiveIntensity = 0.72 + nf * 1.15;
-        neonHeaderMat.emissiveIntensity = 0.75 + nf * 1.2;
+        bladeNeonMat.emissiveIntensity = 0.78 + nf * 1.25;
+        neonHeaderMat.emissiveIntensity = 0.78 + nf * 1.25;
         bulbEmissiveMat.emissiveIntensity = (0.85 + nf * 1.25) * shimmer;
         soffitGlowMat.emissiveIntensity = (0.65 + nf * 1.05) * shimmer;
 

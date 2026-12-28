@@ -104,10 +104,16 @@ const RADIO_STATIONS = [
   },
 ];
 
+const RADIO_LOOKAHEAD_SEC = 0.24;
+const RADIO_SCHEDULER_MS = 45;
+
 export class SoundEngine {
   constructor() {
     this.ctx = null;
     this.ready = false;
+    this.muted = false;
+    this.radioGain = null;
+    this._noiseBuffer = null;
 
     this.engineOsc = null;
     this.engineGain = null;
@@ -127,15 +133,22 @@ export class SoundEngine {
     this.stationIdx = 0;
     this.radioStep = 0;
     this.nextBeatTime = 0;
-    this.midiTime = 0;
+    this.midiBaseTime = 0;
+    this.midiOffsetSec = 0;
     this.midiCursor = 0;
     this.inVehicle = false;
     this.lastScreech = 0;
+
+    // Dedicated lookahead timer decoupled from requestAnimationFrame
+    this._radioTimerId = null;
+    this._radioRunning = false;
+    this._activeRadioNodes = new Set();
   }
 
   init() {
     if (this.ready) {
       if (this.ctx.state === 'suspended') this.ctx.resume();
+      this._syncRadioScheduler();
       return;
     }
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -143,8 +156,19 @@ export class SoundEngine {
 
     this.ctx = new AudioCtx();
     this.master = this.ctx.createGain();
-    this.master.gain.value = 0.35;
+    this.master.gain.value = this.muted ? 0 : 0.35;
     this.master.connect(this.ctx.destination);
+
+    // Dedicated Radio Bus so station switches / OFF / mute cut lookahead notes cleanly
+    this.radioGain = this.ctx.createGain();
+    this.radioGain.gain.value = 1.0;
+    this.radioGain.connect(this.master);
+
+    // Pre-generate one shared 1.0s white-noise buffer (zero per-beat buffer allocations!)
+    const noiseLen = Math.max(1, Math.floor(this.ctx.sampleRate * 1.0));
+    this._noiseBuffer = this.ctx.createBuffer(1, noiseLen, this.ctx.sampleRate);
+    const nData = this._noiseBuffer.getChannelData(0);
+    for (let i = 0; i < noiseLen; i++) nData[i] = Math.random() * 2 - 1;
 
     // Continuous Engine Rumble Synth
     this.engineOsc = this.ctx.createOscillator();
@@ -204,15 +228,169 @@ export class SoundEngine {
     this.sirenGain.connect(this.master);
     this.sirenOsc.start();
 
-    this.nextBeatTime = this.ctx.currentTime + 0.1;
+    this.nextBeatTime = this.ctx.currentTime + 0.05;
+    this.midiBaseTime = this.ctx.currentTime + 0.05;
     this.ready = true;
+    this._syncRadioScheduler();
+  }
+
+  setMuted(muted) {
+    this.muted = Boolean(muted);
+    if (this.ready && this.master) {
+      const now = this.ctx.currentTime;
+      this.master.gain.setTargetAtTime(this.muted ? 0 : 0.35, now, 0.02);
+    }
+    this._syncRadioScheduler();
+    return this.muted;
+  }
+
+  toggleMute() {
+    return this.setMuted(!this.muted);
+  }
+
+  isRadioSchedulerActive() {
+    return Boolean(this._radioRunning && this._radioTimerId !== null);
+  }
+
+  _shouldRunRadio() {
+    if (!this.ready || this.muted || !this.inVehicle || !this.ctx) return false;
+    if (this.ctx.state === 'closed') return false;
+    const station = RADIO_STATIONS[this.stationIdx];
+    return Boolean(station && !station.off);
+  }
+
+  _stopActiveRadioNotes() {
+    if (!this._activeRadioNodes.size) return;
+    const now = this.ctx ? this.ctx.currentTime : 0;
+    for (const node of this._activeRadioNodes) {
+      try {
+        if (typeof node.stop === 'function') node.stop(now);
+      } catch {
+        // node may already have stopped
+      }
+      try {
+        if (typeof node.disconnect === 'function') node.disconnect();
+      } catch {
+        // ignore disconnect errors
+      }
+    }
+    this._activeRadioNodes.clear();
+  }
+
+  _startRadioScheduler() {
+    if (this._radioRunning || !this.ready || !this.ctx) return;
+    this._radioRunning = true;
+    const now = this.ctx.currentTime;
+    if (this.radioGain) {
+      this.radioGain.gain.cancelScheduledValues?.(now);
+      this.radioGain.gain.setTargetAtTime(1.0, now, 0.015);
+    }
+    this.midiBaseTime = now + 0.03 - this.midiOffsetSec;
+    this.nextBeatTime = now + 0.03;
+
+    // Schedule first lookahead window immediately so music begins without waiting for interval tick
+    this._scheduleRadioLookahead();
+
+    if (typeof setInterval === 'function') {
+      this._radioTimerId = setInterval(() => this._scheduleRadioLookahead(), RADIO_SCHEDULER_MS);
+    }
+  }
+
+  _stopRadioScheduler(preserveOffset = true) {
+    if (this._radioTimerId !== null && typeof clearInterval === 'function') {
+      clearInterval(this._radioTimerId);
+      this._radioTimerId = null;
+    }
+    if (this._radioRunning && this.ctx) {
+      const station = RADIO_STATIONS[this.stationIdx];
+      if (preserveOffset && station && station.midiEvents) {
+        const elapsed = this.ctx.currentTime - this.midiBaseTime;
+        this.midiOffsetSec = ((elapsed % station.loopDur) + station.loopDur) % station.loopDur;
+      }
+      if (this.radioGain) {
+        const now = this.ctx.currentTime;
+        this.radioGain.gain.cancelScheduledValues?.(now);
+        this.radioGain.gain.setTargetAtTime(0, now, 0.015);
+      }
+    }
+    this._radioRunning = false;
+    this._stopActiveRadioNotes();
+  }
+
+  _syncRadioScheduler() {
+    if (this._shouldRunRadio()) {
+      if (!this._radioRunning) {
+        this._startRadioScheduler();
+      }
+    } else if (this._radioRunning || this._radioTimerId !== null) {
+      this._stopRadioScheduler(true);
+    }
+  }
+
+  _scheduleRadioLookahead() {
+    if (!this._shouldRunRadio()) {
+      this._stopRadioScheduler(true);
+      return;
+    }
+    if (this.ctx.state === 'suspended') return;
+
+    const now = this.ctx.currentTime;
+    const horizon = now + RADIO_LOOKAHEAD_SEC;
+    const station = RADIO_STATIONS[this.stationIdx];
+
+    if (station.midiEvents) {
+      const events = station.midiEvents;
+      // Guard against long background tab sleep so we never burst-schedule missed notes
+      if (now - this.midiBaseTime > station.loopDur + 2.0) {
+        const wrapped = ((now - this.midiBaseTime) % station.loopDur + station.loopDur) % station.loopDur;
+        this.midiBaseTime = now - wrapped;
+        this.midiCursor = 0;
+        while (this.midiCursor < events.length && events[this.midiCursor][0] < wrapped) {
+          this.midiCursor++;
+        }
+      }
+
+      let safety = 0;
+      while (safety++ < 48) {
+        if (this.midiCursor >= events.length) {
+          this.midiBaseTime += station.loopDur;
+          this.midiCursor = 0;
+        }
+        const ev = events[this.midiCursor];
+        const evTime = this.midiBaseTime + ev[0];
+        if (evTime > horizon) break;
+        this.midiCursor++;
+        if (evTime < now - 0.06) continue;
+
+        const tPlay = Math.max(now, evTime);
+        const [, durSec, midi, voice] = ev;
+        if (voice === 0) {
+          this.tone(hz(midi), durSec * 0.94, 'square', 0.06, tPlay, true);
+        } else {
+          this.tone(hz(midi), durSec * 0.9, 'triangle', 0.08, tPlay, true);
+        }
+      }
+    } else {
+      const stepDur = 60 / station.tempo / 2;
+      if (this.nextBeatTime < now - 0.25) {
+        this.nextBeatTime = now + 0.02;
+      }
+      let safety = 0;
+      while (this.nextBeatTime <= horizon && safety++ < 16) {
+        this.triggerRadioStep(station, this.radioStep++, Math.max(now, this.nextBeatTime));
+        this.nextBeatTime += stepDur;
+      }
+    }
   }
 
   cycleRadioStation() {
+    this._stopRadioScheduler(false);
     this.stationIdx = (this.stationIdx + 1) % RADIO_STATIONS.length;
-    this.midiTime = 0;
+    this.midiOffsetSec = 0;
     this.midiCursor = 0;
+    this.radioStep = 0;
     this.playClick();
+    this._syncRadioScheduler();
     return RADIO_STATIONS[this.stationIdx].name;
   }
 
@@ -236,7 +414,7 @@ export class SoundEngine {
   update(dt, inVehicle, speedRatio = 0, pitchMult = 1.0, aircraftState = null) {
     if (!this.ready) return;
     const inAircraft = Boolean(aircraftState && aircraftState.active);
-    this.inVehicle = inVehicle || inAircraft;
+    this.inVehicle = Boolean(inVehicle || inAircraft);
     const now = this.ctx.currentTime;
 
     // Ground car engine pitch & gain (muted while piloting aircraft)
@@ -276,51 +454,25 @@ export class SoundEngine {
       this.sirenOsc.frequency.setTargetAtTime(sFreq, now, 0.04);
     }
 
-    // Procedural Radio Sequencer while inside a vehicle or aircraft cockpit!
-    const station = RADIO_STATIONS[this.stationIdx];
-    if (this.inVehicle && !station.off) {
-      if (station.midiEvents) {
-        const events = station.midiEvents;
-        this.midiTime += dt;
-        if (this.midiTime >= station.loopDur) {
-          this.midiTime %= station.loopDur;
-          this.midiCursor = 0;
-        }
-        while (this.midiCursor < events.length && events[this.midiCursor][0] <= this.midiTime) {
-          const [, durSec, midi, voice] = events[this.midiCursor++];
-          if (voice === 0) {
-            this.tone(hz(midi), durSec * 0.94, 'square', 0.06, now);
-          } else {
-            this.tone(hz(midi), durSec * 0.9, 'triangle', 0.08, now);
-          }
-        }
-      } else {
-        const stepDur = 60 / station.tempo / 2;
-        if (now >= this.nextBeatTime) {
-          this.nextBeatTime = Math.max(now + stepDur, this.nextBeatTime + stepDur);
-          this.triggerRadioStep(station, this.radioStep++);
-        }
-      }
-    } else {
-      this.nextBeatTime = now + 0.12;
-    }
+    // Radio playback is scheduled independently via setInterval lookahead timer (decoupled from FPS!)
+    this._syncRadioScheduler();
   }
 
-  triggerRadioStep(station, step) {
-    const now = this.ctx.currentTime;
+  triggerRadioStep(station, step, startTime = null) {
+    const t0 = startTime ?? this.ctx.currentTime;
     if (station.noteTuples) {
       const beatSec = 60 / station.tempo / 2;
       const idx = step % station.lead.length;
       const leadNote = station.lead[idx];
       const bassNote = station.bass[idx];
       if (leadNote && leadNote.midi > 0) {
-        this.tone(hz(leadNote.midi), Math.max(0.14, leadNote.durBeats * beatSec * 0.92), 'square', 0.06, now);
+        this.tone(hz(leadNote.midi), Math.max(0.14, leadNote.durBeats * beatSec * 0.92), 'square', 0.06, t0, true);
       }
       if (bassNote && bassNote.midi > 0) {
-        this.tone(hz(bassNote.midi), Math.max(0.14, bassNote.durBeats * beatSec * 0.85), 'triangle', 0.095, now);
+        this.tone(hz(bassNote.midi), Math.max(0.14, bassNote.durBeats * beatSec * 0.85), 'triangle', 0.095, t0, true);
       }
       if (step % 2 === 1) {
-        this.noise(0.03, 0.022, 3200);
+        this.noise(0.03, 0.022, 3200, t0, true);
       }
       return;
     }
@@ -330,27 +482,27 @@ export class SoundEngine {
       const bassMidi = station.bass[idx];
       // Square wave 8-bit melody lead
       if (leadMidi > 0) {
-        this.tone(hz(leadMidi), 0.16, 'square', 0.055, now);
+        this.tone(hz(leadMidi), 0.16, 'square', 0.055, t0, true);
       }
       // Triangle wave chiptune bassline
       if (bassMidi > 0) {
-        this.tone(hz(bassMidi), 0.18, 'triangle', 0.095, now);
+        this.tone(hz(bassMidi), 0.18, 'triangle', 0.095, t0, true);
       }
       // Crisp 8-bit percussion tick on off-beats
       if (step % 2 === 1) {
-        this.noise(0.03, 0.025, 3200);
+        this.noise(0.03, 0.025, 3200, t0, true);
       }
       return;
     }
     // Bassline on even steps
     if (step % 2 === 0) {
       const bFreq = station.bass[Math.floor(step / 4) % station.bass.length];
-      this.tone(bFreq, 0.16, 'triangle', 0.09, now);
+      this.tone(bFreq, 0.16, 'triangle', 0.09, t0, true);
     }
     // Lead arpeggio / melody
     if (step % 3 !== 2) {
       const idx = (step * 7 + Math.floor(step / 8)) % station.scale.length;
-      this.tone(station.scale[idx], 0.11, station.wave, 0.055, now);
+      this.tone(station.scale[idx], 0.11, station.wave, 0.055, t0, true);
     }
   }
 
@@ -358,7 +510,7 @@ export class SoundEngine {
     this.sirenTarget = Math.max(0, Math.min(1, val));
   }
 
-  tone(freq, dur, type = 'sine', gainVal = 0.2, startTime = null) {
+  tone(freq, dur, type = 'sine', gainVal = 0.2, startTime = null, isRadio = false) {
     if (!this.ready) return;
     const t0 = startTime ?? this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
@@ -368,18 +520,25 @@ export class SoundEngine {
     g.gain.setValueAtTime(gainVal, t0);
     g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
     osc.connect(g);
-    g.connect(this.master);
+    g.connect(isRadio && this.radioGain ? this.radioGain : this.master);
+    if (isRadio) {
+      this._activeRadioNodes.add(osc);
+      osc.onended = () => this._activeRadioNodes.delete(osc);
+    }
     osc.start(t0);
     osc.stop(t0 + dur + 0.02);
   }
 
-  noise(dur, gainVal = 0.25, filterFreq = 900) {
+  noise(dur, gainVal = 0.25, filterFreq = 900, startTime = null, isRadio = false) {
     if (!this.ready) return;
-    const t0 = this.ctx.currentTime;
-    const len = Math.floor(this.ctx.sampleRate * dur);
-    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
-    const data = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+    const t0 = startTime ?? this.ctx.currentTime;
+    let buf = this._noiseBuffer;
+    if (!buf || dur > 0.95) {
+      const len = Math.max(1, Math.floor(this.ctx.sampleRate * dur));
+      buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+    }
 
     const src = this.ctx.createBufferSource();
     src.buffer = buf;
@@ -391,8 +550,12 @@ export class SoundEngine {
     g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
     src.connect(filter);
     filter.connect(g);
-    g.connect(this.master);
-    src.start(t0);
+    g.connect(isRadio && this.radioGain ? this.radioGain : this.master);
+    if (isRadio) {
+      this._activeRadioNodes.add(src);
+      src.onended = () => this._activeRadioNodes.delete(src);
+    }
+    src.start(t0, 0, dur + 0.02);
   }
 
   playCrash(intensity = 0.6) {

@@ -61,6 +61,31 @@ html, body {
   z-index: 25;
 }
 
+.gfx-pill {
+  position: fixed;
+  bottom: 6px;
+  right: 54px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+  color: rgba(255, 255, 255, 0.82);
+  background: rgba(8, 13, 24, 0.62);
+  border: 1px solid rgba(255, 203, 5, 0.35);
+  border-radius: 4px;
+  padding: 2px 7px;
+  cursor: pointer;
+  pointer-events: auto;
+  z-index: 26;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.gfx-pill:hover {
+  background: rgba(0, 39, 76, 0.88);
+  border-color: var(--maize);
+  color: var(--maize);
+}
+
 /* Overlay Screens */
 .overlay-screen {
   position: fixed;

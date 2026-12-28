@@ -1,24 +1,25 @@
 import * as THREE from 'three';
 
-// Global anisotropic filtering level — upgraded to renderer.capabilities.getMaxAnisotropy() at startup
-let globalAnisotropy = 8;
+// Global anisotropic filtering level — capped reasonably (<= 4) to avoid 16x texture-tap bandwidth stalls
+let globalAnisotropy = 4;
 const trackedTextures = new Set();
 
 export function getPbrAnisotropy() {
   return globalAnisotropy;
 }
 
-export function configurePbrAnisotropy(renderer) {
-  let maxAniso = 8;
+export function configurePbrAnisotropy(renderer, maxCap = 4) {
+  const safeCap = Math.max(1, Math.min(8, Math.floor(maxCap || 4)));
+  let maxAniso = safeCap;
   try {
     if (renderer && renderer.capabilities && typeof renderer.capabilities.getMaxAnisotropy === 'function') {
       const cap = renderer.capabilities.getMaxAnisotropy();
       if (Number.isFinite(cap) && cap >= 1) {
-        maxAniso = cap;
+        maxAniso = Math.min(cap, safeCap);
       }
     }
   } catch {
-    // fallback to default anisotropy
+    // fallback to capped anisotropy
   }
   globalAnisotropy = maxAniso;
   for (const tex of trackedTextures) {

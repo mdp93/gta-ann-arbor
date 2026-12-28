@@ -654,7 +654,7 @@ function buildAlloyWheel(radius, width, rimHex = 0xd1d5db, style = 'modern', cal
     // Slim commuter bicycle tire + alloy rim hoop + crossed stainless wire spokes
     const bikeTire = new THREE.Mesh(g.shoulder, tireRubberMat);
     bikeTire.rotation.y = Math.PI / 2;
-    bikeTire.castShadow = true;
+    bikeTire.castShadow = false;
     spinGroup.add(bikeTire);
 
     const hoop = new THREE.Mesh(g.rimLip, silverAlloyMat);
@@ -681,12 +681,12 @@ function buildAlloyWheel(radius, width, rimHex = 0xd1d5db, style = 'modern', cal
   // Plump rubber tire tread + rounded outer/inner sidewall shoulders (1 merged draw call in WebGL!)
   if (g.mergedTire) {
     const tire = new THREE.Mesh(g.mergedTire, tireRubberMat);
-    tire.castShadow = true;
+    tire.castShadow = false;
     spinGroup.add(tire);
   } else {
     const tire = new THREE.Mesh(g.tread, tireRubberMat);
     tire.rotation.z = Math.PI / 2;
-    tire.castShadow = true;
+    tire.castShadow = false;
     spinGroup.add(tire);
     for (const sx of [-g.shoulderX, g.shoulderX]) {
       const sh = new THREE.Mesh(g.shoulder, tireRubberMat);
@@ -1972,6 +1972,7 @@ export function buildVehicleMesh(spec, customColor = null, variantOverride = nul
     if (THREE.PointLight) {
       policePointLight = new THREE.PointLight(0xff1744, 0, 26);
       policePointLight.position.set(0, barY + 0.6, 0.15);
+      policePointLight.visible = false;
       bodyGroup.add(policePointLight);
     }
   }
@@ -2015,6 +2016,9 @@ export class VehicleManager {
     this.playerHeadlight = THREE.SpotLight
       ? new THREE.SpotLight(0xfffbeb, 0, 58, Math.PI / 4.2, 0.45, 1.2)
       : null;
+    if (this.playerHeadlight) {
+      this.playerHeadlight.visible = false;
+    }
     if (this.playerHeadlight) {
       scene.add(this.playerHeadlight);
       scene.add(this.playerHeadlight.target);
@@ -2451,7 +2455,7 @@ export class VehicleManager {
       const wx = v.x + sinH * rearZ - cosH * (side * halfW);
       const wz = v.z + cosH * rearZ + sinH * (side * halfW);
       const mark = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.34, 1.35),
+        this._skidGeo || (this._skidGeo = new THREE.PlaneGeometry(0.34, 1.35)),
         new THREE.MeshBasicMaterial({ color: 0x111317, transparent: true, opacity: 0.55 })
       );
       mark.rotation.x = -Math.PI / 2;
@@ -2470,7 +2474,10 @@ export class VehicleManager {
       v.destroyed = true;
       v.speed = 0;
       if (v.riderRig) this.detachBicycleRider(v);
-      if (v.policePointLight) v.policePointLight.intensity = 0;
+      if (v.policePointLight) {
+        v.policePointLight.intensity = 0;
+        v.policePointLight.visible = false;
+      }
       v.mesh.traverse((child) => {
         if (child.isMesh && child.material && child.material.color) {
           child.material = child.material.clone();
@@ -2499,6 +2506,8 @@ export class VehicleManager {
   }
 
   update(dt, input, playerState, onCrime) {
+    this._frameCounter = (this._frameCounter || 0) + 1;
+
     // Stream & recycle distant ambient traffic so every Ann Arbor district stays lively!
     this.maintainAmbientTraffic(dt, playerState);
 
@@ -2536,47 +2545,98 @@ export class VehicleManager {
     }
 
     let activePlayerCar = null;
+    const px = playerState?.x || 0;
+    const pz = playerState?.z || 0;
+    const cScale = this.cullScale || 1.0;
+    const visDist = (playerState?.inAircraft ? 360 : 215) * cScale;
+    const visDistSq = visDist * visDist;
+    const shadowCullSq = (125 * cScale) * (125 * cScale);
+    const aiThrottleSq = 145 * 145;
+    const detailCullSq = (135 * cScale) * (135 * cScale);
 
     for (let i = this.vehicles.length - 1; i >= 0; i--) {
       const v = this.vehicles[i];
+      const dpx = v.x - px;
+      const dpz = v.z - pz;
+      const distSqP = dpx * dpx + dpz * dpz;
+      const isPriority = Boolean(v.isPlayerControlled || v.isMissionTarget || v.aiChase || v.persistent);
+
+      // Distance-cull far-away ambient & parked vehicles from GPU rendering
+      v.mesh.visible = isPriority || distSqP < visDistSq;
 
       if (v.destroyed) {
         v.explodeTimer += dt;
-        if (Math.random() < 0.25) {
+        if (distSqP < detailCullSq && Math.random() < 0.25) {
           this.emitSmoke(v.x, 1.3, v.z, 0x374151, 1.1, 0.85);
         }
+        if (v.contactShadow) v.contactShadow.visible = false;
         if (!v.isPlayerControlled && !v.persistent && v.explodeTimer > 14) {
           this.removeVehicle(v);
         }
         continue;
       }
 
-      if (v.hp < v.maxHp * 0.38 && Math.random() < 0.3) {
+      if (distSqP < detailCullSq && v.hp < v.maxHp * 0.38 && Math.random() < 0.3) {
         this.emitSmoke(v.x, 1.15, v.z, v.hp < v.maxHp * 0.18 ? 0xf97316 : 0x9ca3af, 0.85, 0.5);
       }
 
-      // Police Valor LED lightbar + grille strobes + environment PointLight!
+      // Police Valor LED lightbar + grille strobes + distance-culled environment PointLight!
       if (v.isPolice && v.lightRed && v.lightBlue) {
-        v.sirenPhase += dt * 16;
         const active = v.isPlayerControlled || playerState.wantedLevel > 0 || v.aiChase;
-        const rOn = active && Math.sin(v.sirenPhase) > 0;
-        const bOn = active && !rOn;
-        const rMat = v.lightRed.userData.mat;
-        const bMat = v.lightBlue.userData.mat;
-        rMat.color.setHex(rOn ? 0xff1744 : 0x3f0b14);
-        if (rMat.emissive) {
-          rMat.emissive.setHex(rOn ? 0xff1744 : 0x000000);
-          rMat.emissiveIntensity = rOn ? 2.6 : 0;
+        const nearLight = active && distSqP < 115 * 115;
+        if (active && distSqP < visDistSq) {
+          v.sirenPhase += dt * 16;
+          const rOn = Math.sin(v.sirenPhase) > 0;
+          const bOn = !rOn;
+          const rMat = v.lightRed.userData.mat;
+          const bMat = v.lightBlue.userData.mat;
+          rMat.color.setHex(rOn ? 0xff1744 : 0x3f0b14);
+          if (rMat.emissive) {
+            rMat.emissive.setHex(rOn ? 0xff1744 : 0x000000);
+            rMat.emissiveIntensity = rOn ? 2.6 : 0;
+          }
+          bMat.color.setHex(bOn ? 0x38bdf8 : 0x111f42);
+          if (bMat.emissive) {
+            bMat.emissive.setHex(bOn ? 0x38bdf8 : 0x000000);
+            bMat.emissiveIntensity = bOn ? 2.6 : 0;
+          }
+          if (v.policePointLight) {
+            v.policePointLight.visible = nearLight;
+            if (nearLight) {
+              v.policePointLight.intensity = 2.6;
+              v.policePointLight.color.setHex(rOn ? 0xff1744 : 0x2563eb);
+            }
+          }
+        } else {
+          if (v.policePointLight) {
+            v.policePointLight.visible = false;
+            v.policePointLight.intensity = 0;
+          }
         }
-        bMat.color.setHex(bOn ? 0x38bdf8 : 0x111f42);
-        if (bMat.emissive) {
-          bMat.emissive.setHex(bOn ? 0x38bdf8 : 0x000000);
-          bMat.emissiveIntensity = bOn ? 2.6 : 0;
+      }
+
+      // Throttle distant ambient traffic (>145m): accumulate dt & update every 3rd frame while skipping cosmetic work
+      const isFarAmbient = !isPriority && v.isAmbientTraffic && v.hasDriver && !v.isParked && distSqP > aiThrottleSq;
+      if (isFarAmbient) {
+        v._farDt = (v._farDt || 0) + dt;
+        if (v.contactShadow) v.contactShadow.visible = false;
+        if (((i + this._frameCounter) % 3) !== 0) {
+          continue;
         }
-        if (v.policePointLight) {
-          v.policePointLight.intensity = active ? 2.6 : 0;
-          v.policePointLight.color.setHex(rOn ? 0xff1744 : 0x2563eb);
-        }
+        const stepDt = Math.min(0.16, v._farDt);
+        v._farDt = 0;
+        v.prevSpeed = v.speed;
+        v.isBraking = false;
+        v.isReversing = false;
+        v.nosActive = false;
+        this.updateTrafficAi(v, stepDt, playerState);
+        continue;
+      }
+
+      // Fast-path stationary distant parked cars (>140m)
+      if (!isPriority && v.isParked && Math.abs(v.speed) <= 0.05 && distSqP > detailCullSq) {
+        if (v.contactShadow) v.contactShadow.visible = false;
+        continue;
       }
 
       v.prevSpeed = v.speed;
@@ -2606,8 +2666,10 @@ export class VehicleManager {
         const shouldHaveNpcRider = Boolean(v.hasDriver && !v.isParked && !v.isPlayerControlled && !v.destroyed);
         if (shouldHaveNpcRider) {
           if (!v.riderRig) this.attachBicycleRider(v);
-          v.pedalPhase = (v.pedalPhase || 0) + Math.max(0.4, Math.abs(v.speed)) * dt * 2.4;
-          applyBicycleRiderPose(v.riderRig, v.pedalPhase, v.steerSmooth || 0);
+          if (distSqP < detailCullSq) {
+            v.pedalPhase = (v.pedalPhase || 0) + Math.max(0.4, Math.abs(v.speed)) * dt * 2.4;
+            applyBicycleRiderPose(v.riderRig, v.pedalPhase, v.steerSmooth || 0);
+          }
         } else if (v.riderRig) {
           this.detachBicycleRider(v);
         }
@@ -2615,111 +2677,120 @@ export class VehicleManager {
         const shouldHaveNpcRider = Boolean(v.hasDriver && !v.isParked && !v.isPlayerControlled && !v.destroyed);
         if (shouldHaveNpcRider) {
           if (!v.riderRig) this.attachScooterRider(v);
-          applyMotorcycleRiderPose(v.riderRig, v.steerSmooth || 0, v.bodyRoll || 0);
+          if (distSqP < detailCullSq) {
+            applyMotorcycleRiderPose(v.riderRig, v.steerSmooth || 0, v.bodyRoll || 0);
+          }
         } else if (v.riderRig) {
           this.detachScooterRider(v);
         }
       }
 
       // Dynamic Headlight Projectors, Taillight Running Bars, Brake Clusters, Reverse Lamps & Turn/Hazard Blinkers!
-      v.blinkerPhase = (v.blinkerPhase || 0) + dt * 13.5;
-      v.brakePulsePhase = (v.brakePulsePhase || 0) + dt * 18.0;
-      const blinkOn = Math.sin(v.blinkerPhase) > 0;
-      const brakePulse = 0.5 + 0.5 * Math.sin(v.brakePulsePhase);
-      const beamsOn = Boolean(this.headlightsForced || v.isPlayerControlled);
-      const reversing = Boolean(v.isReversing || v.speed < -0.6);
-      if (v.headlightMat) {
-        const hlLit = beamsOn && (v.hasDriver || v.isPlayerControlled);
-        v.headlightMat.color.setHex(hlLit ? 0xffffff : 0xcbd5e1);
-        if (v.headlightMat.emissive) {
-          v.headlightMat.emissive.setHex(hlLit ? 0xfffbeb : 0x000000);
-          v.headlightMat.emissiveIntensity = hlLit ? (this.headlightsForced ? 2.05 : 1.15) : 0;
-        }
-      }
-      if (v.tailRunMat) {
-        if (v.isBraking) {
-          v.tailRunMat.color.setHex(brakePulse > 0.5 ? 0xff4d6d : 0xff1744);
-          if (v.tailRunMat.emissive) {
-            v.tailRunMat.emissive.setHex(0xff1744);
-            v.tailRunMat.emissiveIntensity = 1.95;
-          }
-        } else if (reversing) {
-          v.tailRunMat.color.setHex(0xef4444);
-          if (v.tailRunMat.emissive) {
-            v.tailRunMat.emissive.setHex(0xef4444);
-            v.tailRunMat.emissiveIntensity = 1.25;
-          }
-        } else {
-          v.tailRunMat.color.setHex(beamsOn ? 0xdc2626 : 0x7f1d1d);
-          if (v.tailRunMat.emissive) {
-            v.tailRunMat.emissive.setHex(beamsOn ? 0xdc2626 : 0x450a0a);
-            v.tailRunMat.emissiveIntensity = beamsOn ? 1.35 : 0.12;
+      if (isPriority || distSqP < detailCullSq) {
+        v.blinkerPhase = (v.blinkerPhase || 0) + dt * 13.5;
+        v.brakePulsePhase = (v.brakePulsePhase || 0) + dt * 18.0;
+        const blinkOn = Math.sin(v.blinkerPhase) > 0;
+        const brakePulse = 0.5 + 0.5 * Math.sin(v.brakePulsePhase);
+        const beamsOn = Boolean(this.headlightsForced || v.isPlayerControlled);
+        const reversing = Boolean(v.isReversing || v.speed < -0.6);
+        if (v.headlightMat) {
+          const hlLit = beamsOn && (v.hasDriver || v.isPlayerControlled);
+          v.headlightMat.color.setHex(hlLit ? 0xffffff : 0xcbd5e1);
+          if (v.headlightMat.emissive) {
+            v.headlightMat.emissive.setHex(hlLit ? 0xfffbeb : 0x000000);
+            v.headlightMat.emissiveIntensity = hlLit ? (this.headlightsForced ? 2.05 : 1.15) : 0;
           }
         }
-      }
-      if (v.brakeMat) {
-        if (v.isBraking) {
-          v.brakeMat.color.setHex(brakePulse > 0.45 ? 0xff5a5f : 0xff0a36);
-          if (v.brakeMat.emissive) {
-            v.brakeMat.emissive.setHex(0xff1744);
-            v.brakeMat.emissiveIntensity = 2.1;
-          }
-        } else if (reversing) {
-          v.brakeMat.color.setHex(0xdc2626);
-          if (v.brakeMat.emissive) {
-            v.brakeMat.emissive.setHex(0xdc2626);
-            v.brakeMat.emissiveIntensity = 1.15;
-          }
-        } else {
-          v.brakeMat.color.setHex(beamsOn ? 0xb91c1c : 0x7f1d1d);
-          if (v.brakeMat.emissive) {
-            v.brakeMat.emissive.setHex(beamsOn ? 0xb91c1c : 0x450a0a);
-            v.brakeMat.emissiveIntensity = beamsOn ? 1.2 : 0.1;
+        if (v.tailRunMat) {
+          if (v.isBraking) {
+            v.tailRunMat.color.setHex(brakePulse > 0.5 ? 0xff4d6d : 0xff1744);
+            if (v.tailRunMat.emissive) {
+              v.tailRunMat.emissive.setHex(0xff1744);
+              v.tailRunMat.emissiveIntensity = 1.95;
+            }
+          } else if (reversing) {
+            v.tailRunMat.color.setHex(0xef4444);
+            if (v.tailRunMat.emissive) {
+              v.tailRunMat.emissive.setHex(0xef4444);
+              v.tailRunMat.emissiveIntensity = 1.25;
+            }
+          } else {
+            v.tailRunMat.color.setHex(beamsOn ? 0xdc2626 : 0x7f1d1d);
+            if (v.tailRunMat.emissive) {
+              v.tailRunMat.emissive.setHex(beamsOn ? 0xdc2626 : 0x450a0a);
+              v.tailRunMat.emissiveIntensity = beamsOn ? 1.35 : 0.12;
+            }
           }
         }
-      }
-      if (v.reverseMat) {
-        v.reverseMat.color.setHex(reversing ? (brakePulse > 0.5 ? 0xffffff : 0xe0f2fe) : 0x27272a);
-        if (v.reverseMat.emissive) {
-          v.reverseMat.emissive.setHex(reversing ? 0xe0f2fe : 0x000000);
-          v.reverseMat.emissiveIntensity = reversing ? 1.55 : 0;
+        if (v.brakeMat) {
+          if (v.isBraking) {
+            v.brakeMat.color.setHex(brakePulse > 0.45 ? 0xff5a5f : 0xff0a36);
+            if (v.brakeMat.emissive) {
+              v.brakeMat.emissive.setHex(0xff1744);
+              v.brakeMat.emissiveIntensity = 2.1;
+            }
+          } else if (reversing) {
+            v.brakeMat.color.setHex(0xdc2626);
+            if (v.brakeMat.emissive) {
+              v.brakeMat.emissive.setHex(0xdc2626);
+              v.brakeMat.emissiveIntensity = 1.15;
+            }
+          } else {
+            v.brakeMat.color.setHex(beamsOn ? 0xb91c1c : 0x7f1d1d);
+            if (v.brakeMat.emissive) {
+              v.brakeMat.emissive.setHex(beamsOn ? 0xb91c1c : 0x450a0a);
+              v.brakeMat.emissiveIntensity = beamsOn ? 1.2 : 0.1;
+            }
+          }
         }
-      }
-      if (v.turnLeftMat && v.turnRightMat) {
-        const hazards = v.hp < v.maxHp * 0.42
-          || v.typeId === 'snowplow'
-          || (v.typeId === 'deli_van' && v.isParked);
-        const leftTurn = hazards || (v.hasDriver && Math.abs(v.speed) > 1.2 && v.steerSmooth > 0.28);
-        const rightTurn = hazards || (v.hasDriver && Math.abs(v.speed) > 1.2 && v.steerSmooth < -0.28);
-        const idleAmber = beamsOn ? 0x92400e : 0x451a03;
-        const lActive = leftTurn && blinkOn;
-        const rActive = rightTurn && blinkOn;
-        v.turnLeftMat.color.setHex(lActive ? 0xfbbf24 : idleAmber);
-        if (v.turnLeftMat.emissive) {
-          v.turnLeftMat.emissive.setHex(lActive ? 0xf59e0b : 0x000000);
-          v.turnLeftMat.emissiveIntensity = lActive ? 1.7 : 0;
+        if (v.reverseMat) {
+          v.reverseMat.color.setHex(reversing ? (brakePulse > 0.5 ? 0xffffff : 0xe0f2fe) : 0x27272a);
+          if (v.reverseMat.emissive) {
+            v.reverseMat.emissive.setHex(reversing ? 0xe0f2fe : 0x000000);
+            v.reverseMat.emissiveIntensity = reversing ? 1.55 : 0;
+          }
         }
-        v.turnRightMat.color.setHex(rActive ? 0xfbbf24 : idleAmber);
-        if (v.turnRightMat.emissive) {
-          v.turnRightMat.emissive.setHex(rActive ? 0xf59e0b : 0x000000);
-          v.turnRightMat.emissiveIntensity = rActive ? 1.7 : 0;
+        if (v.turnLeftMat && v.turnRightMat) {
+          const hazards = v.hp < v.maxHp * 0.42
+            || v.typeId === 'snowplow'
+            || (v.typeId === 'deli_van' && v.isParked);
+          const leftTurn = hazards || (v.hasDriver && Math.abs(v.speed) > 1.2 && v.steerSmooth > 0.28);
+          const rightTurn = hazards || (v.hasDriver && Math.abs(v.speed) > 1.2 && v.steerSmooth < -0.28);
+          const idleAmber = beamsOn ? 0x92400e : 0x451a03;
+          const lActive = leftTurn && blinkOn;
+          const rActive = rightTurn && blinkOn;
+          v.turnLeftMat.color.setHex(lActive ? 0xfbbf24 : idleAmber);
+          if (v.turnLeftMat.emissive) {
+            v.turnLeftMat.emissive.setHex(lActive ? 0xf59e0b : 0x000000);
+            v.turnLeftMat.emissiveIntensity = lActive ? 1.7 : 0;
+          }
+          v.turnRightMat.color.setHex(rActive ? 0xfbbf24 : idleAmber);
+          if (v.turnRightMat.emissive) {
+            v.turnRightMat.emissive.setHex(rActive ? 0xf59e0b : 0x000000);
+            v.turnRightMat.emissiveIntensity = rActive ? 1.7 : 0;
+          }
         }
       }
 
-      // Ground contact shadow beneath every vehicle (stays planted & fades gracefully during airborne stunt jumps)
+      // Distance-culled ground contact shadow beneath vehicles (stays planted & fades during airborne stunt jumps)
       if (v.contactShadow) {
-        const agl = Math.max(0, v.y);
-        updateContactShadow(v.contactShadow, agl, {
-          maxHeight: 11.5,
-          spreadRate: 0.05,
-          forceHidden: Boolean(v.destroyed),
-        });
+        if (distSqP > shadowCullSq && !v.isPlayerControlled) {
+          v.contactShadow.visible = false;
+        } else {
+          const agl = Math.max(0, v.y);
+          updateContactShadow(v.contactShadow, agl, {
+            maxHeight: 11.5,
+            spreadRate: 0.05,
+            forceHidden: Boolean(v.destroyed),
+          });
+        }
       }
     }
 
-    // Update projected vehicle headlight beam on the street ahead!
+    // Update projected vehicle headlight beam on the street ahead (toggle visible off when not driving)!
     if (this.playerHeadlight) {
       if (activePlayerCar) {
+        this.playerHeadlight.visible = true;
         const fx = Math.sin(activePlayerCar.heading);
         const fz = Math.cos(activePlayerCar.heading);
         const frontOffset = activePlayerCar.spec.length * 0.48;
@@ -2736,15 +2807,18 @@ export class VehicleManager {
         this.playerHeadlight.target.updateMatrixWorld();
         this.playerHeadlight.intensity = this.headlightsForced ? 42 : 12;
       } else {
+        this.playerHeadlight.visible = false;
         this.playerHeadlight.intensity = 0;
       }
     }
 
     // Vehicle-to-vehicle collisions using 2D Oriented Bounding Box (OBB / SAT)
-    // so wide vehicles (e.g., Blue Buses) pass cleanly in adjacent/opposite lanes
-    // without violent sideways bouncing, while real impacts resolve accurately!
+    // Skip O(N^2) collision pairs when both cars are far beyond 165m from player!
+    const vehPairCullSq = 165 * 165;
     for (let i = 0; i < this.vehicles.length; i++) {
       const a = this.vehicles[i];
+      const aFar = !a.isPlayerControlled && !a.aiChase && !a.isMissionTarget
+        && ((a.x - px) * (a.x - px) + (a.z - pz) * (a.z - pz) > vehPairCullSq);
       const aFx = Math.sin(a.heading);
       const aFz = Math.cos(a.heading);
       const aRx = -aFz;
@@ -2755,6 +2829,7 @@ export class VehicleManager {
 
       for (let j = i + 1; j < this.vehicles.length; j++) {
         const b = this.vehicles[j];
+        if (aFar && !b.isPlayerControlled && !b.aiChase && !b.isMissionTarget) continue;
         if (Math.abs(a.y - b.y) > 2.4) continue;
         const dx = b.x - a.x;
         const dz = b.z - a.z;

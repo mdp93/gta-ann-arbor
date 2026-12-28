@@ -668,11 +668,15 @@ export class PedestrianManager {
 
   update(dt, player, vehicles, onCrime) {
     this.clock += dt;
+    this._frameCounter = (this._frameCounter || 0) + 1;
 
-    // Animate Campus Fox Squirrels
+    // Distance-culled Campus Fox Squirrels (skip simulation & hide beyond 95m)
     for (const sq of this.squirrels) {
-      sq.hopPhase += dt * 8;
       const dPlayer = Math.hypot(sq.x - player.x, sq.z - player.z);
+      const visible = dPlayer < 95;
+      sq.mesh.visible = visible;
+      if (!visible) continue;
+      sq.hopPhase += dt * 8;
       if (dPlayer < 9) {
         sq.heading = Math.atan2(sq.x - player.x, sq.z - player.z);
       } else if (Math.hypot(sq.x - sq.homeX, sq.z - sq.homeZ) > 28) {
@@ -714,8 +718,11 @@ export class PedestrianManager {
       }
     }
 
-    // Update All NPCs
-    const nonBridgeRoads = ROADS.filter((r) => !r.isBridge);
+    // Cache non-bridge roads once instead of filtering ROADS every frame
+    if (!this._nonBridgeRoads) {
+      this._nonBridgeRoads = ROADS.filter((r) => !r.isBridge);
+    }
+    const nonBridgeRoads = this._nonBridgeRoads;
 
     for (let i = this.peds.length - 1; i >= 0; i--) {
       const p = this.peds[i];
@@ -737,43 +744,68 @@ export class PedestrianManager {
         continue;
       }
 
-      if (Math.abs(p.vx) > 0.1 || Math.abs(p.vz) > 0.1) {
-        p.x += p.vx * dt;
-        p.z += p.vz * dt;
-        p.vx *= Math.max(0, 1 - 6 * dt);
-        p.vz *= Math.max(0, 1 - 6 * dt);
+      const dxP = player.x - p.x;
+      const dzP = player.z - p.z;
+      const distSqP = dxP * dxP + dzP * dzP;
+      const isImportant = Boolean(p.missionTag || p.role === 'rival' || p.role === 'cop' || p.role === 'hacker');
+
+      // Distance-cull far pedestrian meshes so off-horizon crowds cost zero draw calls!
+      const cScale = this.cullScale || 1.0;
+      const visRadius = (isImportant ? 225 : 138) * cScale;
+      p.mesh.visible = distSqP < visRadius * visRadius;
+
+      // Throttle distant ambient civilians (>125m): skip vehicle-impact sweeps & limb animation, step every 4th frame
+      let stepDt = dt;
+      const isFarCivilian = !isImportant && p.fleeTimer <= 0 && distSqP > 125 * 125;
+      if (isFarCivilian) {
+        p._farDt = (p._farDt || 0) + dt;
+        if (p.rig?.contactShadow) p.rig.contactShadow.visible = false;
+        if (((i + this._frameCounter) & 3) !== 0) {
+          continue;
+        }
+        stepDt = Math.min(0.24, p._farDt);
+        p._farDt = 0;
       }
 
-      // Vehicle collision impacts
-      for (const v of vehicles) {
-        if (Math.abs(v.speed) < 9 || v.destroyed) continue;
-        if (Math.hypot(v.x - p.x, v.z - p.z) < v.spec.width * 0.62 + 0.65) {
-          if (p.role === 'hacker') continue;
-          const fx = Math.sin(v.heading);
-          const fz = Math.cos(v.heading);
-          this.damagePed(
-            p,
-            Math.abs(v.speed) * 1.6,
-            fx * Math.abs(v.speed) * 0.6,
-            fz * Math.abs(v.speed) * 0.6,
-            v.isPlayerControlled ? onCrime : null
-          );
-          if (v.isPlayerControlled) this.audio.playCrash(0.28);
-          break;
-        }
+      if (Math.abs(p.vx) > 0.1 || Math.abs(p.vz) > 0.1) {
+        p.x += p.vx * stepDt;
+        p.z += p.vz * stepDt;
+        p.vx *= Math.max(0, 1 - 6 * stepDt);
+        p.vz *= Math.max(0, 1 - 6 * stepDt);
       }
-      if (p.dead) continue;
+
+      // Vehicle collision impacts (only needed within ~150m of player or for mission/active peds)
+      if (!isFarCivilian) {
+        for (const v of vehicles) {
+          if (Math.abs(v.speed) < 9 || v.destroyed) continue;
+          const vdx = v.x - p.x;
+          const vdz = v.z - p.z;
+          if (vdx * vdx + vdz * vdz < 16 && Math.hypot(vdx, vdz) < v.spec.width * 0.62 + 0.65) {
+            if (p.role === 'hacker') continue;
+            const fx = Math.sin(v.heading);
+            const fz = Math.cos(v.heading);
+            this.damagePed(
+              p,
+              Math.abs(v.speed) * 1.6,
+              fx * Math.abs(v.speed) * 0.6,
+              fz * Math.abs(v.speed) * 0.6,
+              v.isPlayerControlled ? onCrime : null
+            );
+            if (v.isPlayerControlled) this.audio.playCrash(0.28);
+            break;
+          }
+        }
+        if (p.dead) continue;
+      }
 
       let speed = p.baseSpeed;
       let isArmed = false;
       let isWaving = false;
       let isTalking = false;
 
-      const dxP = player.x - p.x;
-      const dzP = player.z - p.z;
       const dyP = (player.y || 0) - (p.y || 0);
-      const distP = Math.hypot(dxP, dzP);
-      const dist3DP = Math.hypot(dxP, dyP, dzP);
+      const distP = Math.sqrt(distSqP);
+      const dist3DP = Math.hypot(distP, dyP);
 
       if (p.role === 'hacker') {
         speed = 0;
@@ -784,7 +816,7 @@ export class PedestrianManager {
         p.heading = Math.atan2(dxP, dzP);
         speed = distP > 14 ? 7.4 : 1.5;
         if (dist3DP < 34 && dyP < 20) {
-          p.shootTimer -= dt;
+          p.shootTimer -= stepDt;
           if (p.shootTimer <= 0) {
             p.shootTimer = p.role === 'cop' ? 0.95 : 0.85;
             this.audio.playShot(false);
@@ -798,7 +830,7 @@ export class PedestrianManager {
           }
         }
       } else if (p.fleeTimer > 0) {
-        p.fleeTimer -= dt;
+        p.fleeTimer -= stepDt;
         speed = 9.5;
         if (p.fleeTimer <= 0) {
           const nearId = findNearestNode(p.x, p.z);
@@ -829,7 +861,7 @@ export class PedestrianManager {
           p.heading = Math.atan2(dx, dz);
         }
       } else if (p.isPlazaWalker && p.plazaCenter) {
-        p.turnTimer -= dt;
+        p.turnTimer -= stepDt;
         const distFromPlaza = Math.hypot(p.x - p.plazaCenter.x, p.z - p.plazaCenter.z);
         if (distFromPlaza > p.plazaCenter.r) {
           p.heading = Math.atan2(p.plazaCenter.x - p.x, p.plazaCenter.z - p.z);
@@ -839,7 +871,7 @@ export class PedestrianManager {
           p.heading += (Math.random() - 0.5) * 1.4;
         }
       } else {
-        p.turnTimer -= dt;
+        p.turnTimer -= stepDt;
         if (p.turnTimer <= 0) {
           p.turnTimer = 2 + Math.random() * 4;
           p.heading += (Math.random() - 0.5) * 1.6;
@@ -847,8 +879,8 @@ export class PedestrianManager {
       }
 
       if (speed > 0) {
-        p.x += Math.sin(p.heading) * speed * dt;
-        p.z += Math.cos(p.heading) * speed * dt;
+        p.x += Math.sin(p.heading) * speed * stepDt;
+        p.z += Math.cos(p.heading) * speed * stepDt;
       }
 
       if (isInHuronRiver(p.x, p.z)) {
@@ -856,37 +888,41 @@ export class PedestrianManager {
         p.z = p.z < RIVER_Z ? RIVER_Z - RIVER_HALF_WIDTH - 3 : RIVER_Z + RIVER_HALF_WIDTH + 3;
       }
 
-      for (const c of this.world.colliders) {
-        if (p.x > c.minX - 0.5 && p.x < c.maxX + 0.5 && p.z > c.minZ - 0.5 && p.z < c.maxZ + 0.5) {
-          p.heading += Math.PI * 0.75;
-          p.x += Math.sin(p.heading) * 1.2;
-          p.z += Math.cos(p.heading) * 1.2;
-          break;
+      if (!isFarCivilian) {
+        for (const c of this.world.colliders) {
+          if (p.x > c.minX - 0.5 && p.x < c.maxX + 0.5 && p.z > c.minZ - 0.5 && p.z < c.maxZ + 0.5) {
+            p.heading += Math.PI * 0.75;
+            p.x += Math.sin(p.heading) * 1.2;
+            p.z += Math.cos(p.heading) * 1.2;
+            break;
+          }
         }
       }
 
-      // Distance-culled full biomechanical joint animation for 60 FPS smoothness!
-      if (distP < 155) {
+      // Distance-culled & mid-range throttled biomechanical joint animation (full 60Hz <65m, 30Hz 65..120m, culled >120m)
+      if (distP < 120) {
         if (speed > 0.15) {
-          p.walkCycle += dt * speed * 2.05;
+          p.walkCycle += stepDt * speed * 2.05;
         }
-        animateCharacterRig(p.rig, {
-          walkCycle: p.walkCycle,
-          speed,
-          isSprinting: speed > 5.8,
-          isArmed,
-          weaponId: isArmed ? (p.role === 'cop' ? 'pistol' : 'smg') : 'fists',
-          idleTime: this.clock + p.idleOffset,
-          isTalking,
-          isWaving,
-        });
+        if (distP < 65 || ((i + this._frameCounter) & 1) === 0) {
+          animateCharacterRig(p.rig, {
+            walkCycle: p.walkCycle,
+            speed,
+            isSprinting: speed > 5.8,
+            isArmed,
+            weaponId: isArmed ? (p.role === 'cop' ? 'pistol' : 'smg') : 'fists',
+            idleTime: this.clock + p.idleOffset,
+            isTalking,
+            isWaving,
+          });
+        }
       }
 
       p.y = getSurfaceElevation(p.x, p.z);
       p.mesh.position.set(p.x, p.y, p.z);
       p.mesh.rotation.y = p.heading;
       if (p.rig?.contactShadow) {
-        p.rig.contactShadow.visible = distP < 95;
+        p.rig.contactShadow.visible = distP < 80;
       }
     }
   }

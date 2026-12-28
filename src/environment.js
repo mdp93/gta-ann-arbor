@@ -84,27 +84,28 @@ function lerp(a, b, t) {
   return a + (b - a) * t;
 }
 
-function makeSkyTexture(preset) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
+function drawSkyCanvas(canvas, preset) {
+  const w = canvas.width;
+  const h = canvas.height;
   const ctx = canvas.getContext('2d');
 
-  const grad = ctx.createLinearGradient(0, 0, 0, 512);
+  const grad = ctx.createLinearGradient(0, 0, 0, h);
   grad.addColorStop(0.0, preset.skyTop);
   grad.addColorStop(0.46, preset.skyMid);
   grad.addColorStop(0.76, preset.skyHorizon);
   grad.addColorStop(1.0, '#2c353d');
   ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 512, 512);
+  ctx.fillRect(0, 0, w, h);
 
   // Soft atmospheric cloud wisps
+  const sx = w / 512;
+  const sy = h / 512;
   ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
   for (let i = 0; i < 22; i++) {
-    const cx = ((i * 97) % 480) + 16;
-    const cy = 110 + ((i * 53) % 130);
-    const rw = 42 + (i % 5) * 24;
-    const rh = 7 + (i % 3) * 5;
+    const cx = (((i * 97) % 480) + 16) * sx;
+    const cy = (110 + ((i * 53) % 130)) * sy;
+    const rw = (42 + (i % 5) * 24) * sx;
+    const rh = (7 + (i % 3) * 5) * sy;
     ctx.beginPath();
     if (ctx.ellipse) {
       ctx.ellipse(cx, cy, rw, rh, 0, 0, Math.PI * 2);
@@ -113,7 +114,13 @@ function makeSkyTexture(preset) {
     }
     ctx.fill();
   }
+}
 
+function makeSkyTexture(preset, size = 256) {
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  drawSkyCanvas(canvas, preset);
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
@@ -298,19 +305,24 @@ export function updateContactShadow(shadowMesh, agl = 0, {
 }
 
 // Configure directional sun shadow frustum, texel resolution & anti-acne biases
-export function configureSunShadows(sunLight, { highQuality = true } = {}) {
+// Supports 3-tier quality ('low' | 'medium' | 'high') as well as legacy { highQuality } flag.
+export function configureSunShadows(sunLight, { quality = null, highQuality = true } = {}) {
   if (!sunLight || !sunLight.shadow) return;
-  const mapRes = highQuality ? 2048 : 1024;
-  const halfExtent = highQuality ? 124 : 98;
+  const tier = quality === 'low' || quality === 'medium' || quality === 'high'
+    ? quality
+    : (highQuality ? 'high' : 'low');
+
+  const mapRes = tier === 'high' ? 2048 : tier === 'medium' ? 1536 : 1024;
+  const halfExtent = tier === 'high' ? 124 : tier === 'medium' ? 104 : 84;
   sunLight.shadow.mapSize.width = mapRes;
   sunLight.shadow.mapSize.height = mapRes;
-  sunLight.shadow.bias = -0.00035;
-  sunLight.shadow.normalBias = 0.045;
-  sunLight.shadow.radius = highQuality ? 2.5 : 1.5;
+  sunLight.shadow.bias = tier === 'low' ? -0.00045 : -0.00035;
+  sunLight.shadow.normalBias = tier === 'low' ? 0.032 : tier === 'medium' ? 0.04 : 0.045;
+  sunLight.shadow.radius = tier === 'high' ? 2.4 : tier === 'medium' ? 1.6 : 1.0;
 
   const cam = sunLight.shadow.camera;
   cam.near = 25;
-  cam.far = 480;
+  cam.far = 440;
   cam.left = -halfExtent;
   cam.right = halfExtent;
   cam.top = halfExtent;
@@ -342,9 +354,15 @@ export class AtmosphereController {
     this._lastSkyPhase = -1;
     this.onNightChange = null;
 
-    // Sky Dome Mesh that follows the camera XZ
+    // Sky Dome Mesh that follows the camera XZ (reuses 1 offscreen canvas — zero GPU texture reallocation churn!)
+    this._skyCanvas = document.createElement('canvas');
+    this._skyCanvas.width = 256;
+    this._skyCanvas.height = 256;
+    drawSkyCanvas(this._skyCanvas, LIGHTING_PRESETS[0]);
+    const skyTex = new THREE.CanvasTexture(this._skyCanvas);
+    skyTex.colorSpace = THREE.SRGBColorSpace;
     this.skyMat = new THREE.MeshBasicMaterial({
-      map: makeSkyTexture(LIGHTING_PRESETS[0]),
+      map: skyTex,
       side: THREE.BackSide,
       depthWrite: false,
       fog: false,
@@ -443,11 +461,9 @@ export class AtmosphereController {
   }
 
   _applySampledState(s, updateSkyTexture) {
-    if (updateSkyTexture) {
-      const oldMap = this.skyMat.map;
-      this.skyMat.map = makeSkyTexture(s);
-      this.skyMat.needsUpdate = true;
-      if (oldMap && oldMap.dispose) oldMap.dispose();
+    if (updateSkyTexture && this._skyCanvas && this.skyMat.map) {
+      drawSkyCanvas(this._skyCanvas, s);
+      this.skyMat.map.needsUpdate = true;
     }
 
     this._baseFogDensity = s.fogDensity;

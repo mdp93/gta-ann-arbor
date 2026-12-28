@@ -109,6 +109,8 @@ import {
 } from './southSide3D.js';
 import { buildSouthUAndBurnsParkDistrict3D } from './burnsPark3D.js';
 
+const labelTexCache = new Map();
+
 export function makeLabelTexture(text, {
   bg = '#00274c',
   fg = '#ffcb05',
@@ -118,6 +120,9 @@ export function makeLabelTexture(text, {
   fontSize = 46,
   subText = '',
 } = {}) {
+  const cacheKey = `${text}|${bg}|${fg}|${border}|${width}x${height}|${fontSize}|${subText}`;
+  if (labelTexCache.has(cacheKey)) return labelTexCache.get(cacheKey);
+
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
@@ -146,6 +151,7 @@ export function makeLabelTexture(text, {
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  labelTexCache.set(cacheKey, tex);
   return tex;
 }
 
@@ -361,11 +367,11 @@ export function buildAnnArborWorld(scene) {
       // 3. Stone Parapet Divider Knee-Wall + White Limestone Coping Ledge (y = 0.28..0.98)
       const kneeWall = new THREE.Mesh(new THREE.BoxGeometry(spanW, 0.62, 0.86), ARCH_MATS.limestone);
       kneeWall.position.set(cx, 0.59, zQuay);
-      kneeWall.castShadow = true;
+      kneeWall.castShadow = false;
       kneeWall.receiveShadow = true;
       const coping = new THREE.Mesh(new THREE.BoxGeometry(spanW + 0.2, 0.14, 1.06), ARCH_MATS.limestoneLight);
       coping.position.set(cx, 0.96, zQuay);
-      coping.castShadow = true;
+      coping.castShadow = false;
       worldGroup.add(kneeWall, coping);
 
       // 4. Twin Dark Wrought-Iron Ornamental River Guardrails above the Stone Parapet (y = 1.16 & 1.32)
@@ -381,7 +387,7 @@ export function buildAnnArborWorld(scene) {
         const px = x0 + 0.6 + (i / numPillars) * (spanW - 1.2);
         const pillar = new THREE.Mesh(new THREE.BoxGeometry(1.12, 1.18, 1.18), ARCH_MATS.limestoneLight);
         pillar.position.set(px, 0.87, zQuay);
-        pillar.castShadow = true;
+        pillar.castShadow = false;
         worldGroup.add(pillar);
 
         if (i % 3 === 0) {
@@ -1457,7 +1463,7 @@ export function buildAnnArborWorld(scene) {
     label: 'NCRC Research Complex', minimapColor: '#0369a1',
   });
 
-  // 9. DECIDUOUS TREES (MICHIGAN OAKS & AUTUMN MAPLES)
+  // 9. DECIDUOUS TREES (MICHIGAN OAKS & AUTUMN MAPLES — BATCHED VIA INSTANCEDMESH FOR 5 DRAW CALLS TOTAL!)
   const trunkMat = new THREE.MeshStandardMaterial({ color: 0x4f3623, roughness: 0.94 });
   const canopyMats = [
     new THREE.MeshStandardMaterial({ color: 0x2b6830, roughness: 0.84 }),
@@ -1466,28 +1472,10 @@ export function buildAnnArborWorld(scene) {
     new THREE.MeshStandardMaterial({ color: 0xa83226, roughness: 0.82 }),
   ];
 
+  const treeInstances = [];
   function addTree(tx, tz, scale = 1, baseY = 0) {
-    const g = new THREE.Group();
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.32 * scale, 0.5 * scale, 3.8 * scale, 8), trunkMat);
-    trunk.position.y = 1.9 * scale;
-    g.add(trunk);
-
-    const mat = canopyMats[Math.abs(Math.round(tx * 3 + tz * 7)) % canopyMats.length];
-    const mainCrown = new THREE.Mesh(new THREE.DodecahedronGeometry(2.55 * scale, 1), mat);
-    mainCrown.position.y = 5.1 * scale;
-    mainCrown.castShadow = true;
-    g.add(mainCrown);
-
-    const sub1 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.75 * scale, 1), mat);
-    sub1.position.set(1.2 * scale, 4.4 * scale, 0.7 * scale);
-    g.add(sub1);
-
-    const sub2 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.65 * scale, 1), mat);
-    sub2.position.set(-1.1 * scale, 4.6 * scale, -0.8 * scale);
-    g.add(sub2);
-
-    g.position.set(tx, baseY, tz);
-    worldGroup.add(g);
+    const matIdx = Math.abs(Math.round(tx * 3 + tz * 7)) % canopyMats.length;
+    treeInstances.push({ tx, tz, scale, baseY, matIdx });
     trees.push({ x: tx, z: tz, r: 2.1 * scale, h: baseY + 7.2 * scale });
   }
 
@@ -1530,6 +1518,57 @@ export function buildAnnArborWorld(scene) {
     if (!skipNorthBank) addTree(tx, RIVER_Z - 44, 1.1);
     const skipSouthBank = (tx > -46 && tx < 10) || (tx > 316 && tx < 340);
     if (!skipSouthBank) addTree(tx, RIVER_Z + 44, 1.1);
+  }
+
+  // Flush all deciduous trees into 1 trunk InstancedMesh + 4 canopy-color InstancedMeshes (636 meshes -> 5!)
+  if (treeInstances.length > 0) {
+    const unitTrunkGeo = new THREE.CylinderGeometry(0.32, 0.5, 3.8, 7);
+    const unitCrownGeo = new THREE.DodecahedronGeometry(1.0, 1);
+    const trunkInst = new THREE.InstancedMesh(unitTrunkGeo, trunkMat, treeInstances.length);
+    trunkInst.castShadow = false;
+    trunkInst.receiveShadow = false;
+
+    const canopyBuckets = canopyMats.map(() => []);
+    const pos = new THREE.Vector3();
+    const quat = new THREE.Quaternion();
+    const scl = new THREE.Vector3();
+    const mat4 = new THREE.Matrix4();
+
+    for (let i = 0; i < treeInstances.length; i++) {
+      const t = treeInstances[i];
+      pos.set(t.tx, t.baseY + 1.9 * t.scale, t.tz);
+      scl.set(t.scale, t.scale, t.scale);
+      mat4.compose(pos, quat, scl);
+      trunkInst.setMatrixAt(i, mat4);
+
+      const b = canopyBuckets[t.matIdx];
+      b.push([t.tx, t.baseY + 5.1 * t.scale, t.tz, 2.55 * t.scale]);
+      b.push([t.tx + 1.2 * t.scale, t.baseY + 4.4 * t.scale, t.tz + 0.7 * t.scale, 1.75 * t.scale]);
+      b.push([t.tx - 1.1 * t.scale, t.baseY + 4.6 * t.scale, t.tz - 0.8 * t.scale, 1.65 * t.scale]);
+    }
+    if (trunkInst.instanceMatrix) trunkInst.instanceMatrix.needsUpdate = true;
+    if (typeof trunkInst.computeBoundingSphere === 'function') trunkInst.computeBoundingSphere();
+    else trunkInst.frustumCulled = false;
+    worldGroup.add(trunkInst);
+
+    for (let c = 0; c < canopyMats.length; c++) {
+      const list = canopyBuckets[c];
+      if (!list.length) continue;
+      const inst = new THREE.InstancedMesh(unitCrownGeo, canopyMats[c], list.length);
+      inst.castShadow = false;
+      inst.receiveShadow = false;
+      for (let k = 0; k < list.length; k++) {
+        const [cx, cy, cz, cr] = list[k];
+        pos.set(cx, cy, cz);
+        scl.set(cr, cr, cr);
+        mat4.compose(pos, quat, scl);
+        inst.setMatrixAt(k, mat4);
+      }
+      if (inst.instanceMatrix) inst.instanceMatrix.needsUpdate = true;
+      if (typeof inst.computeBoundingSphere === 'function') inst.computeBoundingSphere();
+      else inst.frustumCulled = false;
+      worldGroup.add(inst);
+    }
   }
 
   // 10. TEN UNIQUE STUNT JUMP RAMPS ACROSS ANN ARBOR (With GTA Slow-Motion Cinematic Camera!)
@@ -1633,9 +1672,9 @@ export function buildAnnArborWorld(scene) {
     props,
     ramps,
     trees,
-    update(t, dt, nightFactor = 0.25) {
+    update(t, dt, nightFactor = 0.25, focusX = 0, focusZ = 0, quality = 'medium') {
       bulbMat.emissiveIntensity = 0.32 + nightFactor * 1.95;
-      for (const a of animated) a.update(t, dt, nightFactor);
+      for (const a of animated) a.update(t, dt, nightFactor, focusX, focusZ, quality);
       for (const p of props) {
         if (!p.knocked) continue;
         p.timer += dt;

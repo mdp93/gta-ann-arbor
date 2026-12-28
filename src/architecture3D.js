@@ -3,6 +3,8 @@ import { applyPbrTextureSettings, buildNormalCanvasFromBumpCanvas } from './pbrT
 
 // High-resolution tactile masonry, stone, stucco & architectural PBR textures (512x512 albedo + normal + roughness)
 const grainCache = new Map();
+const masonryCanvasCache = new Map();
+const awningMatCache = new Map();
 
 export function getMasonryMaterial(baseHex, mortarHex, {
   style = 'brick', // 'brick' | 'limestone' | 'terracotta' | 'concrete' | 'stucco' | 'clapboard' | 'shingle' | 'metal_panel'
@@ -14,6 +16,9 @@ export function getMasonryMaterial(baseHex, mortarHex, {
   const key = `${baseHex}_${mortarHex}_${style}_${roughness}_${metalness}_${repeatX}_${repeatY}`;
   if (grainCache.has(key)) return grainCache.get(key);
 
+  const canvasKey = `${baseHex}_${mortarHex}_${style}`;
+  let cachedCanvases = masonryCanvasCache.get(canvasKey);
+  if (!cachedCanvases) {
   const S = 512;
   const canvas = document.createElement('canvas');
   const bump = document.createElement('canvas');
@@ -263,13 +268,17 @@ export function getMasonryMaterial(baseHex, mortarHex, {
     bCtx.fillRect(gx, gy, 2, 2);
   }
 
+  const normalCanvas = buildNormalCanvasFromBumpCanvas(bump, style === 'metal_panel' ? 2.2 : 2.8);
+  cachedCanvases = { canvas, normalCanvas, rough };
+  masonryCanvasCache.set(canvasKey, cachedCanvases);
+  }
+
   const rx = Math.max(1, repeatX);
   const ry = Math.max(1, repeatY);
 
-  const map = applyPbrTextureSettings(new THREE.CanvasTexture(canvas), { repeatX: rx, repeatY: ry, srgb: true });
-  const normalCanvas = buildNormalCanvasFromBumpCanvas(bump, style === 'metal_panel' ? 2.2 : 2.8);
-  const normalMap = applyPbrTextureSettings(new THREE.CanvasTexture(normalCanvas), { repeatX: rx, repeatY: ry, srgb: false });
-  const roughnessMap = applyPbrTextureSettings(new THREE.CanvasTexture(rough), { repeatX: rx, repeatY: ry, srgb: false });
+  const map = applyPbrTextureSettings(new THREE.CanvasTexture(cachedCanvases.canvas), { repeatX: rx, repeatY: ry, srgb: true });
+  const normalMap = applyPbrTextureSettings(new THREE.CanvasTexture(cachedCanvases.normalCanvas), { repeatX: rx, repeatY: ry, srgb: false });
+  const roughnessMap = applyPbrTextureSettings(new THREE.CanvasTexture(cachedCanvases.rough), { repeatX: rx, repeatY: ry, srgb: false });
 
   // Keep non-metallic masonry >=0.88 so WeatherController never mistakes wall maps for 0.82 road asphalt
   const safeRoughness = style === 'metal_panel' ? Math.min(roughness, 0.55) : Math.max(roughness, 0.88);
@@ -441,6 +450,11 @@ export function build3DArchitecturalWing({
   const numStories = stories || Math.max(1, Math.round(upperH / 3.6));
   const storyH = upperH / numStories;
 
+  // Batched box arrays so piers, spandrels, mullions, sills, dentils & parapets render in 3 InstancedMeshes!
+  const wallBoxes = [];
+  const trimBoxes = [];
+  const mullionBoxes = [];
+
   // 1. Ground-Floor Base (Either 3D Recessed Storefront Colonnade OR Solid Rusticated Stone/Brick Plinth)
   if (hasStorefront) {
     // Warm glowing recessed retail/cafe glass core
@@ -452,10 +466,7 @@ export function build3DArchitecturalWing({
     group.add(shopCore);
 
     // Dark storefront transom frame & lintel beam
-    const lintel = new THREE.Mesh(new THREE.BoxGeometry(w + 0.3, 0.75, d + 0.3), trimMat);
-    lintel.position.y = groundHeight - 0.25;
-    lintel.castShadow = true;
-    group.add(lintel);
+    trimBoxes.push({ x: 0, y: groundHeight - 0.25, z: 0, w: w + 0.3, h: 0.75, d: d + 0.3 });
 
     const curbBase = new THREE.Mesh(new THREE.BoxGeometry(w + 0.24, 0.55, d + 0.24), ARCH_MATS.graniteDark);
     curbBase.position.y = 0.275;
@@ -467,16 +478,16 @@ export function build3DArchitecturalWing({
     plinth.receiveShadow = true;
     group.add(plinth);
 
-    const waterTable = new THREE.Mesh(new THREE.BoxGeometry(w + 0.45, 0.42, d + 0.45), trimMat);
-    waterTable.position.y = groundHeight;
-    group.add(waterTable);
+    trimBoxes.push({ x: 0, y: groundHeight, z: 0, w: w + 0.45, h: 0.42, d: d + 0.45 });
   }
 
-  // 2. Recessed 3D Reflective Glass Core for Upper Stories (Real 3D Window Recess!)
+  // 2. Recessed 3D Reflective Glass Core for Upper Stories (Real 3D Window Recess + Single Main Building Shadow Caster!)
   const recessW = Math.max(1.0, w - pierDepth * 2);
   const recessD = Math.max(1.0, d - pierDepth * 2);
   const glassCore = new THREE.Mesh(new THREE.BoxGeometry(recessW, upperH - 0.2, recessD), glassMat);
   glassCore.position.y = groundHeight + upperH / 2;
+  glassCore.castShadow = true;
+  glassCore.receiveShadow = true;
   group.add(glassCore);
 
   // Subtle scattered warm-lit interior rooms behind the 3D glass!
@@ -495,34 +506,25 @@ export function build3DArchitecturalWing({
     const pierY = hasStorefront ? h / 2 : groundHeight + upperH / 2;
 
     for (const sideZ of [-1, 1]) {
-      const pier = new THREE.Mesh(new THREE.BoxGeometry(pw, pierSpanH, pierDepth + 0.08), wallMat);
-      pier.position.set(px, pierY, sideZ * (d / 2 - pierDepth / 2));
-      pier.castShadow = true;
-      pier.receiveShadow = true;
-      group.add(pier);
+      wallBoxes.push({ x: px, y: pierY, z: sideZ * (d / 2 - pierDepth / 2), w: pw, h: pierSpanH, d: pierDepth + 0.08 });
 
       // 3D Vertical Window Mullion in the center of each bay
       if (i < numBaysX) {
         const bayCenterX = px + (w / numBaysX) * 0.5;
-        const mul = new THREE.Mesh(new THREE.BoxGeometry(0.11, upperH, 0.12), mullionMat);
-        mul.position.set(bayCenterX, groundHeight + upperH / 2, sideZ * (recessD / 2 + 0.04));
-        group.add(mul);
+        mullionBoxes.push({ x: bayCenterX, y: groundHeight + upperH / 2, z: sideZ * (recessD / 2 + 0.04), w: 0.11, h: upperH, d: 0.12 });
 
-        // Optional 3D Arched Window Crown at top story!
+        // Optional 3D Arched Window Crown keystone at top story!
         if (archedTopWindows) {
           const bayW = w / numBaysX - pw;
           if (bayW > 0.8) {
-            const arch = new THREE.Mesh(
-              new THREE.CylinderGeometry(bayW * 0.5, bayW * 0.5, pierDepth + 0.1, 12, 1, false, 0, Math.PI),
-              trimMat
-            );
-            arch.rotation.x = Math.PI / 2;
-            arch.rotation.z = Math.PI / 2;
-            arch.position.set(bayCenterX, h - spandrelHeight * 0.8, sideZ * (d / 2 - pierDepth / 2));
-            // Use sleek stone lintel arch cap
-            const keystone = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.65, pierDepth + 0.2), trimMat);
-            keystone.position.set(bayCenterX, h - spandrelHeight * 0.45, sideZ * (d / 2 - pierDepth / 2));
-            group.add(keystone);
+            trimBoxes.push({
+              x: bayCenterX,
+              y: h - spandrelHeight * 0.45,
+              z: sideZ * (d / 2 - pierDepth / 2),
+              w: 0.38,
+              h: 0.65,
+              d: pierDepth + 0.2,
+            });
           }
         }
       }
@@ -537,18 +539,12 @@ export function build3DArchitecturalWing({
 
     for (const sideX of [-1, 1]) {
       if (j > 0 && j < numBaysZ) {
-        const pier = new THREE.Mesh(new THREE.BoxGeometry(pierDepth + 0.08, pierSpanH, pw), wallMat);
-        pier.position.set(sideX * (w / 2 - pierDepth / 2), pierY, pz);
-        pier.castShadow = true;
-        pier.receiveShadow = true;
-        group.add(pier);
+        wallBoxes.push({ x: sideX * (w / 2 - pierDepth / 2), y: pierY, z: pz, w: pierDepth + 0.08, h: pierSpanH, d: pw });
       }
 
       if (j < numBaysZ) {
         const bayCenterZ = pz + (d / numBaysZ) * 0.5;
-        const mul = new THREE.Mesh(new THREE.BoxGeometry(0.12, upperH, 0.11), mullionMat);
-        mul.position.set(sideX * (recessW / 2 + 0.04), groundHeight + upperH / 2, bayCenterZ);
-        group.add(mul);
+        mullionBoxes.push({ x: sideX * (recessW / 2 + 0.04), y: groundHeight + upperH / 2, z: bayCenterZ, w: 0.12, h: upperH, d: 0.11 });
       }
     }
   }
@@ -557,28 +553,24 @@ export function build3DArchitecturalWing({
   for (let s = 0; s <= numStories; s++) {
     const sy = groundHeight + s * storyH;
     const bandH = s === numStories ? spandrelHeight * 1.25 : spandrelHeight;
-    const spandrel = new THREE.Mesh(new THREE.BoxGeometry(w + 0.04, bandH, d + 0.04), wallMat);
-    spandrel.position.y = sy;
-    spandrel.castShadow = true;
-    spandrel.receiveShadow = true;
-    group.add(spandrel);
+    wallBoxes.push({ x: 0, y: sy, z: 0, w: w + 0.04, h: bandH, d: d + 0.04 });
 
     // Crisp 3D projecting stone sill ledge below each row of windows
     if (s < numStories) {
-      const sill = new THREE.Mesh(new THREE.BoxGeometry(w + 0.24, 0.18, d + 0.24), trimMat);
-      sill.position.y = sy + bandH * 0.5 + 0.06;
-      group.add(sill);
+      trimBoxes.push({ x: 0, y: sy + bandH * 0.5 + 0.06, z: 0, w: w + 0.24, h: 0.18, d: d + 0.24 });
 
       // Horizontal window transom bar mid-story
-      const hBar = new THREE.Mesh(new THREE.BoxGeometry(recessW + 0.1, 0.09, recessD + 0.1), mullionMat);
-      hBar.position.y = sy + storyH * 0.56;
-      group.add(hBar);
+      mullionBoxes.push({ x: 0, y: sy + storyH * 0.56, z: 0, w: recessW + 0.1, h: 0.09, d: recessD + 0.1 });
     }
   }
 
-  // 5. Sloped 3D Fabric Storefront Awnings with Valances
+  // 5. Sloped 3D Fabric Storefront Awnings with Valances (cached material per color!)
   if (awningColor && awningFaces.length > 0) {
-    const awnMat = new THREE.MeshStandardMaterial({ color: awningColor, roughness: 0.72 });
+    let awnMat = awningMatCache.get(awningColor);
+    if (!awnMat) {
+      awnMat = new THREE.MeshStandardMaterial({ color: awningColor, roughness: 0.72 });
+      awningMatCache.set(awningColor, awnMat);
+    }
     for (const face of awningFaces) {
       const isEW = face === 'east' || face === 'west';
       const span = (isEW ? d : w) * 0.84;
@@ -594,24 +586,19 @@ export function build3DArchitecturalWing({
         canopy.position.set(0, groundHeight - 0.45, sign * (d / 2 + 0.9));
         canopy.rotation.x = sign * 0.26;
       }
-      canopy.castShadow = true;
+      canopy.castShadow = false;
       group.add(canopy);
     }
   }
 
   // 6. 3D Architectural Cornice Crown & Roofscape (Pitched Gables, Dormers, Hip Roofs, or Detailed Parapet Deck!)
-  const cornice = new THREE.Mesh(new THREE.BoxGeometry(w + 0.95, 0.65, d + 0.95), trimMat);
-  cornice.position.y = h + 0.32;
-  cornice.castShadow = true;
-  group.add(cornice);
+  trimBoxes.push({ x: 0, y: h + 0.32, z: 0, w: w + 0.95, h: 0.65, d: d + 0.95 });
 
   // Ornamental 3D Dentil Brackets under the Cornice!
   const dentilStep = 2.4;
   for (let dx = -w / 2 + 1; dx <= w / 2 - 1; dx += dentilStep) {
     for (const sz of [-1, 1]) {
-      const brk = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.42, 0.38), trimMat);
-      brk.position.set(dx, h - 0.15, sz * (d / 2 + 0.18));
-      group.add(brk);
+      trimBoxes.push({ x: dx, y: h - 0.15, z: sz * (d / 2 + 0.18), w: 0.32, h: 0.42, d: 0.38 });
     }
   }
 
@@ -635,6 +622,7 @@ export function build3DArchitecturalWing({
           const dBox = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.7, 2.2), wallMat);
           const dWin = new THREE.Mesh(new THREE.BoxGeometry(1.3, 1.1, 2.3), glassMat);
           const dCap = createPitchedRoofMesh(2.0, 2.3, 0.85, roofMat, false);
+          dCap.castShadow = false;
           dCap.position.y = 0.85;
           dormer.add(dBox, dWin, dCap);
           if (ridgeX) {
@@ -656,27 +644,16 @@ export function build3DArchitecturalWing({
     hip.castShadow = true;
     group.add(hip);
   } else if (roofType === 'flat_cornice') {
-    // Raised 3D perimeter parapet walls + stone coping caps
+    // Raised 3D perimeter parapet walls + stone coping caps (batched!)
     for (const side of [-1, 1]) {
-      const pNS = new THREE.Mesh(new THREE.BoxGeometry(w + 0.4, 0.95, 0.55), wallMat);
-      pNS.position.set(0, h + 1.05, side * (d / 2 - 0.1));
-      group.add(pNS);
-      const capNS = new THREE.Mesh(new THREE.BoxGeometry(w + 0.56, 0.18, 0.72), trimMat);
-      capNS.position.set(0, h + 1.6, side * (d / 2 - 0.1));
-      group.add(capNS);
-      const pEW = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.95, d + 0.4), wallMat);
-      pEW.position.set(side * (w / 2 - 0.1), h + 1.05, 0);
-      group.add(pEW);
-      const capEW = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.18, d + 0.56), trimMat);
-      capEW.position.set(side * (w / 2 - 0.1), h + 1.6, 0);
-      group.add(capEW);
+      wallBoxes.push({ x: 0, y: h + 1.05, z: side * (d / 2 - 0.1), w: w + 0.4, h: 0.95, d: 0.55 });
+      trimBoxes.push({ x: 0, y: h + 1.6, z: side * (d / 2 - 0.1), w: w + 0.56, h: 0.18, d: 0.72 });
+      wallBoxes.push({ x: side * (w / 2 - 0.1), y: h + 1.05, z: 0, w: 0.55, h: 0.95, d: d + 0.4 });
+      trimBoxes.push({ x: side * (w / 2 - 0.1), y: h + 1.6, z: 0, w: 0.72, h: 0.18, d: d + 0.56 });
     }
 
     if (rooftopUnits && w >= 12 && d >= 12) {
-      const pent = new THREE.Mesh(new THREE.BoxGeometry(Math.min(6.5, w * 0.34), 2.7, Math.min(5.5, d * 0.32)), wallMat);
-      pent.position.set(-w * 0.18, h + 1.9, -d * 0.16);
-      pent.castShadow = true;
-      group.add(pent);
+      wallBoxes.push({ x: -w * 0.18, y: h + 1.9, z: -d * 0.16, w: Math.min(6.5, w * 0.34), h: 2.7, d: Math.min(5.5, d * 0.32) });
 
       const hvac = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.5, 2.3), ARCH_MATS.steelMullion);
       hvac.position.set(w * 0.2, h + 1.35, d * 0.16);
@@ -687,6 +664,14 @@ export function build3DArchitecturalWing({
       group.add(fan);
     }
   }
+
+  // Emit batched InstancedMeshes (cuts 60-90 draw calls per building wing down to 3!)
+  const wallInst = createBatchedBoxInstances(wallBoxes, wallMat, { castShadow: false, receiveShadow: true });
+  const trimInst = createBatchedBoxInstances(trimBoxes, trimMat, { castShadow: false, receiveShadow: true });
+  const mulInst = createBatchedBoxInstances(mullionBoxes, mullionMat, { castShadow: false, receiveShadow: false });
+  if (wallInst) group.add(wallInst);
+  if (trimInst) group.add(trimInst);
+  if (mulInst) group.add(mulInst);
 
   return group;
 }
@@ -811,6 +796,11 @@ export function createBatchedBoxInstances(
     inst.setMatrixAt(i, mat4);
   }
   if (inst.instanceMatrix) inst.instanceMatrix.needsUpdate = true;
+  if (typeof inst.computeBoundingSphere === 'function') {
+    inst.computeBoundingSphere();
+  } else {
+    inst.frustumCulled = false;
+  }
   return inst;
 }
 

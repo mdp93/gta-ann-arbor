@@ -4,7 +4,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { getDistrictAt, getSurfaceElevation } from './worldData.js';
-import { configurePbrAnisotropy } from './pbrTextures.js';
+import { configurePbrAnisotropy, getPbrAnisotropy } from './pbrTextures.js';
 import { buildAnnArborWorld } from './worldBuilder.js';
 import { buildPbrEnvironment, AtmosphereController, configureSunShadows } from './environment.js';
 import { WeatherController } from './weather.js';
@@ -91,6 +91,7 @@ const flightThrBar = document.getElementById('flight-thr-bar');
 const flightHpBar = document.getElementById('flight-hp-bar');
 const flightHintEl = document.getElementById('flight-hint');
 const toastFeed = document.getElementById('toast-feed');
+const gfxQualityBtn = document.getElementById('gfx-quality-btn');
 
 // Sync subtle version badge with ?v= query parameter on main.js script tag
 (function syncVersionBadge() {
@@ -200,32 +201,86 @@ function showRadioStationBadge(stationInfo) {
   }, 2180);
 }
 
-// --- Three.js Modern PBR Scene & Post-Processing Pipeline ---
+// --- Three.js Modern PBR Scene & 3-Tier Graphics Quality Pipeline (Low / Medium / High) ---
 const GFX_QUALITY_STORAGE_KEY = 'gta_a2_gfx_quality';
+const GFX_QUALITY_ORDER = ['low', 'medium', 'high'];
+const GFX_PRESETS = {
+  low: {
+    id: 'low',
+    label: 'LOW',
+    shortLabel: 'LOW',
+    dprCap: 1.0,
+    bloom: false,
+    bloomScale: 0,
+    shadowRes: 1024,
+    maxAniso: 2,
+    shadowEveryNFrames: 2,
+    toast: '⚡ GRAPHICS: LOW (NO BLOOM • 1024 SHADOWS • 1.0x DPR)',
+  },
+  medium: {
+    id: 'medium',
+    label: 'MEDIUM',
+    shortLabel: 'MED',
+    dprCap: 1.25,
+    bloom: true,
+    bloomScale: 0.5,
+    shadowRes: 1536,
+    maxAniso: 4,
+    shadowEveryNFrames: 1,
+    toast: '⚖️ GRAPHICS: MEDIUM (HALF-RES BLOOM • 1536 SHADOWS)',
+  },
+  high: {
+    id: 'high',
+    label: 'HIGH',
+    shortLabel: 'HIGH',
+    dprCap: 1.25,
+    bloom: true,
+    bloomScale: 1.0,
+    shadowRes: 2048,
+    maxAniso: 4,
+    shadowEveryNFrames: 1,
+    toast: '✨ GRAPHICS: HIGH (FULL BLOOM • 2048 SHADOWS)',
+  },
+};
+
+function normalizeGraphicsQuality(mode) {
+  if (mode === 'low' || mode === 'performance') return 'low';
+  if (mode === 'high') return 'high';
+  return 'medium';
+}
+
 function detectDefaultGraphicsQuality() {
   try {
     const saved = window.localStorage?.getItem(GFX_QUALITY_STORAGE_KEY);
-    if (saved === 'high' || saved === 'performance') return saved;
+    if (saved === 'low' || saved === 'medium' || saved === 'high' || saved === 'performance') {
+      return normalizeGraphicsQuality(saved);
+    }
   } catch {
     // ignore storage access issues
   }
   const coarsePointer = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
   const smallViewport = Math.min(window.innerWidth || 1280, window.innerHeight || 800) < 640;
   const lowCores = typeof navigator !== 'undefined' && navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 2;
-  return (coarsePointer && smallViewport) || lowCores ? 'performance' : 'high';
+  return (coarsePointer && smallViewport) || lowCores ? 'low' : 'medium';
 }
 
 let graphicsQuality = detectDefaultGraphicsQuality();
-let postProcessingEnabled = graphicsQuality === 'high';
+let activeGfxPreset = GFX_PRESETS[graphicsQuality];
+let postProcessingEnabled = activeGfxPreset.bloom;
+let renderFrameCount = 0;
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+const initialDpr = Math.min(window.devicePixelRatio || 1, activeGfxPreset.dprCap);
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, postProcessingEnabled ? 2 : 1.5));
+renderer.setPixelRatio(initialDpr);
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = graphicsQuality === 'low' && THREE.PCFShadowMap !== undefined
+  ? THREE.PCFShadowMap
+  : THREE.PCFSoftShadowMap;
+renderer.shadowMap.autoUpdate = activeGfxPreset.shadowEveryNFrames <= 1;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.12;
-configurePbrAnisotropy(renderer);
+configurePbrAnisotropy(renderer, activeGfxPreset.maxAniso);
 container.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
@@ -246,16 +301,39 @@ scene.add(hemiLight);
 const sunLight = new THREE.DirectionalLight(0xffe4b5, 2.1);
 sunLight.position.set(140, 115, 95);
 sunLight.castShadow = true;
-configureSunShadows(sunLight, { highQuality: postProcessingEnabled });
+configureSunShadows(sunLight, { quality: graphicsQuality });
 scene.add(sunLight);
 scene.add(sunLight.target);
 
 const atmosphere = new AtmosphereController(scene, renderer, hemiLight, sunLight);
 
-// Subtle HDR Post-Processing (EffectComposer + RenderPass + UnrealBloomPass + OutputPass)
-// Respects ACESFilmicToneMapping via OutputPass and degrades cleanly to direct rendering when disabled.
+// Subtle HDR Post-Processing (EffectComposer + RenderPass + Half/Full-Res UnrealBloomPass + OutputPass)
+// Respects ACESFilmicToneMapping via OutputPass and skips composer cleanly on Low quality.
 let composer = null;
 let bloomPass = null;
+function syncRendererAndComposerSize(w, h, preset) {
+  const safeW = Math.max(1, w || 1280);
+  const safeH = Math.max(1, h || 800);
+  const targetDpr = Math.min(window.devicePixelRatio || 1, preset.dprCap);
+  renderer.setPixelRatio(targetDpr);
+  renderer.setSize(safeW, safeH);
+  if (composer) {
+    if (typeof composer.setPixelRatio === 'function') composer.setPixelRatio(targetDpr);
+    composer.setSize(safeW, safeH);
+  }
+  if (bloomPass && preset.bloom) {
+    const scale = preset.bloomScale || 0.5;
+    const bw = Math.max(1, Math.floor(safeW * targetDpr * scale));
+    const bh = Math.max(1, Math.floor(safeH * targetDpr * scale));
+    if (typeof bloomPass.setSize === 'function') {
+      bloomPass.setSize(bw, bh);
+    }
+    if (bloomPass.resolution) {
+      bloomPass.resolution.set(bw, bh);
+    }
+  }
+}
+
 try {
   const initW = Math.max(1, window.innerWidth || 1280);
   const initH = Math.max(1, window.innerHeight || 800);
@@ -263,19 +341,18 @@ try {
   if (THREE.WebGLRenderTarget) {
     const rtOpts = {};
     if (THREE.HalfFloatType !== undefined) rtOpts.type = THREE.HalfFloatType;
-    if (renderer.capabilities?.isWebGL2) rtOpts.samples = 4;
+    // Avoid expensive 4x MSAA HalfFloat resolve blits every frame
     renderTarget = new THREE.WebGLRenderTarget(initW, initH, rtOpts);
   }
   composer = new EffectComposer(renderer, renderTarget);
-  if (typeof composer.setPixelRatio === 'function') {
-    composer.setPixelRatio(renderer.getPixelRatio ? renderer.getPixelRatio() : Math.min(window.devicePixelRatio || 1, 2));
-  }
-  composer.setSize(initW, initH);
-
   const renderPass = new RenderPass(scene, camera);
   const initBloom = atmosphere.getBloomParams();
+  const initScale = activeGfxPreset.bloomScale || 0.5;
   bloomPass = new UnrealBloomPass(
-    new THREE.Vector2(initW, initH),
+    new THREE.Vector2(
+      Math.max(1, Math.floor(initW * initialDpr * initScale)),
+      Math.max(1, Math.floor(initH * initialDpr * initScale))
+    ),
     initBloom.strength,
     initBloom.radius,
     initBloom.threshold
@@ -285,6 +362,7 @@ try {
   composer.addPass(renderPass);
   composer.addPass(bloomPass);
   composer.addPass(outputPass);
+  syncRendererAndComposerSize(initW, initH, activeGfxPreset);
 } catch (err) {
   console.warn('Post-processing fallback to direct WebGLRenderer:', err);
   composer = null;
@@ -292,21 +370,33 @@ try {
   postProcessingEnabled = false;
 }
 
+function updateGfxQualityPill() {
+  if (gfxQualityBtn) {
+    gfxQualityBtn.textContent = `GFX: ${activeGfxPreset.shortLabel}`;
+    gfxQualityBtn.dataset.quality = graphicsQuality;
+  }
+}
+updateGfxQualityPill();
+
 function setGraphicsQuality(mode, persist = true) {
-  const isHigh = mode === 'high';
-  graphicsQuality = isHigh ? 'high' : 'performance';
-  postProcessingEnabled = isHigh && Boolean(composer && bloomPass);
-  const targetDpr = Math.min(window.devicePixelRatio || 1, isHigh ? 2 : 1.5);
-  renderer.setPixelRatio(targetDpr);
-  renderer.setSize(window.innerWidth, window.innerHeight);
-  if (composer) {
-    if (typeof composer.setPixelRatio === 'function') composer.setPixelRatio(targetDpr);
-    composer.setSize(window.innerWidth, window.innerHeight);
-  }
-  if (bloomPass && typeof bloomPass.setSize === 'function') {
-    bloomPass.setSize(window.innerWidth, window.innerHeight);
-  }
-  configureSunShadows(sunLight, { highQuality: isHigh });
+  graphicsQuality = normalizeGraphicsQuality(mode);
+  activeGfxPreset = GFX_PRESETS[graphicsQuality];
+  postProcessingEnabled = Boolean(activeGfxPreset.bloom && composer && bloomPass);
+
+  renderer.shadowMap.type = graphicsQuality === 'low' && THREE.PCFShadowMap !== undefined
+    ? THREE.PCFShadowMap
+    : THREE.PCFSoftShadowMap;
+  renderer.shadowMap.autoUpdate = activeGfxPreset.shadowEveryNFrames <= 1;
+  renderer.shadowMap.needsUpdate = true;
+
+  configurePbrAnisotropy(renderer, activeGfxPreset.maxAniso);
+  configureSunShadows(sunLight, { quality: graphicsQuality });
+  syncRendererAndComposerSize(window.innerWidth, window.innerHeight, activeGfxPreset);
+  const cullScale = graphicsQuality === 'low' ? 0.78 : graphicsQuality === 'high' ? 1.15 : 0.95;
+  if (typeof vehicleMgr !== 'undefined' && vehicleMgr) vehicleMgr.cullScale = cullScale;
+  if (typeof pedMgr !== 'undefined' && pedMgr) pedMgr.cullScale = cullScale;
+  updateGfxQualityPill();
+
   if (persist) {
     try {
       window.localStorage?.setItem(GFX_QUALITY_STORAGE_KEY, graphicsQuality);
@@ -317,7 +407,34 @@ function setGraphicsQuality(mode, persist = true) {
   return graphicsQuality;
 }
 
+function cycleGraphicsQuality() {
+  const idx = GFX_QUALITY_ORDER.indexOf(graphicsQuality);
+  const nextMode = GFX_QUALITY_ORDER[(idx + 1) % GFX_QUALITY_ORDER.length];
+  setGraphicsQuality(nextMode, true);
+  audio.playClick();
+  flashTopPill(activeGfxPreset.toast);
+  return nextMode;
+}
+
+if (gfxQualityBtn) {
+  gfxQualityBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    cycleGraphicsQuality();
+  });
+}
+
+if (renderer.info) {
+  renderer.info.autoReset = false;
+}
+
 function renderScene() {
+  renderFrameCount++;
+  if (renderer.info && typeof renderer.info.reset === 'function') {
+    renderer.info.reset();
+  }
+  if (!renderer.shadowMap.autoUpdate) {
+    renderer.shadowMap.needsUpdate = (renderFrameCount % activeGfxPreset.shadowEveryNFrames) === 0;
+  }
   if (postProcessingEnabled && composer && bloomPass) {
     const bp = atmosphere.getBloomParams();
     bloomPass.strength = bp.strength;
@@ -332,8 +449,20 @@ function renderScene() {
 window.__gtaGraphics = {
   getQuality: () => graphicsQuality,
   setQuality: (mode) => setGraphicsQuality(mode, true),
+  cycleQuality: () => cycleGraphicsQuality(),
+  getPreset: () => ({ ...activeGfxPreset }),
   isBloomActive: () => Boolean(postProcessingEnabled && composer && bloomPass),
+  getBloomResolution: () => (bloomPass?.resolution ? { x: bloomPass.resolution.x, y: bloomPass.resolution.y } : null),
   getBloomParams: () => (bloomPass ? { strength: bloomPass.strength, threshold: bloomPass.threshold, radius: bloomPass.radius } : null),
+  getPixelRatio: () => (renderer.getPixelRatio ? renderer.getPixelRatio() : initialDpr),
+  getShadowMapSize: () => sunLight.shadow?.mapSize?.width || 0,
+  getAnisotropy: () => getPbrAnisotropy(),
+  getRenderStats: () => ({
+    calls: renderer.info?.render?.calls || 0,
+    triangles: renderer.info?.render?.triangles || 0,
+    geometries: renderer.info?.memory?.geometries || 0,
+    textures: renderer.info?.memory?.textures || 0,
+  }),
   atmosphere,
 };
 
@@ -342,17 +471,7 @@ window.addEventListener('resize', () => {
   const h = Math.max(1, window.innerHeight);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
-  renderer.setSize(w, h);
-  if (composer) {
-    composer.setSize(w, h);
-  }
-  if (bloomPass) {
-    if (typeof bloomPass.setSize === 'function') {
-      bloomPass.setSize(w, h);
-    } else if (bloomPass.resolution) {
-      bloomPass.resolution.set(w, h);
-    }
-  }
+  syncRendererAndComposerSize(w, h, activeGfxPreset);
 });
 
 // --- Build Ann Arbor World & Game Systems ---
@@ -360,6 +479,7 @@ const audio = new SoundEngine();
 const world = buildAnnArborWorld(scene);
 const minimap = new MinimapRenderer(radarCanvas, fullMapCanvas, world.mapBuildings);
 const vehicleMgr = new VehicleManager(scene, world, audio, showToast);
+vehicleMgr.cullScale = graphicsQuality === 'low' ? 0.78 : graphicsQuality === 'high' ? 1.15 : 0.95;
 vehicleMgr.spawnInitialVehicles();
 
 const aircraftMgr = new AircraftManager(scene, world, vehicleMgr, audio, {
@@ -370,6 +490,7 @@ const aircraftMgr = new AircraftManager(scene, world, vehicleMgr, audio, {
 const player = new PlayerController(scene, world, vehicleMgr, audio, showToast);
 player.aircraftMgr = aircraftMgr;
 const pedMgr = new PedestrianManager(scene, world, audio, showToast);
+pedMgr.cullScale = graphicsQuality === 'low' ? 0.78 : graphicsQuality === 'high' ? 1.15 : 0.95;
 pedMgr.spawnAmbientCrowd();
 
 const policeMgr = new PoliceManager(scene, vehicleMgr, pedMgr, audio, showToast);
@@ -1054,14 +1175,7 @@ window.addEventListener('keydown', (e) => {
       break;
     case 'KeyP':
       if (gameStarted && !mapOpen) {
-        const nextMode = graphicsQuality === 'high' ? 'performance' : 'high';
-        setGraphicsQuality(nextMode, true);
-        audio.playClick();
-        flashTopPill(
-          nextMode === 'high'
-            ? '✨ GRAPHICS: HIGH (BLOOM + HD SHADOWS)'
-            : '⚡ GRAPHICS: PERFORMANCE (LOW GPU)'
-        );
+        cycleGraphicsQuality();
       }
       break;
     case 'KeyY':
@@ -2044,7 +2158,9 @@ function animate(now) {
   prevTime = now;
 
   const tSec = now * 0.001;
-  world.update(tSec, dt, atmosphere.nightFactor);
+  const focusX = gameStarted ? player.x : camera.position.x;
+  const focusZ = gameStarted ? player.z : camera.position.z;
+  world.update(tSec, dt, atmosphere.nightFactor, focusX, focusZ, graphicsQuality);
 
   if (!gameStarted) {
     const orbit = tSec * 0.22;
