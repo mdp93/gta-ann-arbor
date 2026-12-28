@@ -155,17 +155,39 @@ export function makeLabelTexture(text, {
   ctx.fillStyle = fg;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = `900 ${fontSize}px Impact, "Arial Black", sans-serif`;
-  ctx.fillText(text, width / 2, subText ? height * 0.4 : height * 0.52);
+
+  const padX = border ? 28 : 16;
+  const maxTextW = Math.max(64, width - padX * 2);
+  let fittedSize = fontSize;
+  ctx.font = `900 ${fittedSize}px Impact, "Arial Black", sans-serif`;
+  const measured = ctx.measureText(text).width;
+  if (measured > maxTextW) {
+    fittedSize = Math.max(18, Math.floor(fittedSize * (maxTextW / measured)));
+    ctx.font = `900 ${fittedSize}px Impact, "Arial Black", sans-serif`;
+  }
+
+  ctx.save();
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+  ctx.shadowBlur = 4;
+  ctx.shadowOffsetY = 2;
+  ctx.fillText(text, width / 2, subText ? height * 0.4 : height * 0.52, maxTextW);
+  ctx.restore();
 
   if (subText) {
-    ctx.font = `700 ${Math.round(fontSize * 0.44)}px -apple-system, BlinkMacSystemFont, sans-serif`;
+    let subSize = Math.max(12, Math.round(fontSize * 0.44));
+    ctx.font = `700 ${subSize}px -apple-system, BlinkMacSystemFont, sans-serif`;
+    const subMeasured = ctx.measureText(subText).width;
+    if (subMeasured > maxTextW) {
+      subSize = Math.max(10, Math.floor(subSize * (maxTextW / subMeasured)));
+      ctx.font = `700 ${subSize}px -apple-system, BlinkMacSystemFont, sans-serif`;
+    }
     ctx.fillStyle = '#ffffff';
-    ctx.fillText(subText, width / 2, height * 0.77);
+    ctx.fillText(subText, width / 2, height * 0.77, maxTextW);
   }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
   labelTexCache.set(cacheKey, tex);
   return tex;
 }
