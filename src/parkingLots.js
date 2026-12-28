@@ -256,13 +256,13 @@ export const PARKING_LOT_DEFS = [
     id: 'huron_towers_residential',
     name: 'Huron Towers Resident Lot',
     lotType: 'residential',
-    centerX: 292,
-    centerZ: -367,
+    centerX: -46,
+    centerZ: -366.5,
     radius: 34,
     rows: [
-      // Resident parking strip north of Huron Towers (-351), clear of persistent wolverine_gt at (292, -373)
-      { axis: 'x', z: -366.5, x0: 268, x1: 285, spacing: 4.3, heading: 0 },
-      { axis: 'x', z: -366.5, x0: 299, x1: 316, spacing: 4.3, heading: 0 },
+      // Resident parking strip north of Huron Towers (-351), clear of persistent wolverine_gt at (-46, -373)
+      { axis: 'x', z: -366.0, x0: -70, x1: -53, spacing: 4.3, heading: 0 },
+      { axis: 'x', z: -366.0, x0: -39, x1: -22, spacing: 4.3, heading: 0 },
     ],
   },
 ];
@@ -903,7 +903,7 @@ export function buildAdditionalParkingLotPads3D(worldGroup) {
     { x: 201,  z: -432.0, w: 44, d: 40 },
     { x: -158, z: -509.5, w: 52, d: 14 },
     { x: 292,  z: -461.0, w: 56, d: 14 },
-    { x: 292,  z: -366.5, w: 56, d: 11 },
+    { x: -46,  z: -366.0, w: 56, d: 10 },
   ];
 
   for (const pad of pads) {

@@ -27,7 +27,7 @@ function addSignRig(parent, makeSign, text, {
   parent.add(rig);
 }
 
-// 1. HURON TOWERS APARTMENTS (2200 Fuller Ct — Iconic 1960 Mid-Century Modern Twin 14-Story Wrap-Around Balcony High-Rises!)
+// 1. HURON TOWERS APARTMENTS (Bonisteel Riverfront — Iconic 1960 Mid-Century Modern Twin 14-Story Wrap-Around Balcony High-Rises!)
 export function buildHuronTowers3D(makeSign) {
   const g = new THREE.Group();
 
@@ -133,7 +133,7 @@ export function buildHuronTowers3D(makeSign) {
   poolWater.position.set(0, 0.18, 6.2);
   g.add(poolRim, poolWater);
 
-  addSignRig(g, makeSign, 'HURON TOWERS • 2200 FULLER CT', {
+  addSignRig(g, makeSign, 'HURON TOWERS • BONISTEEL BLVD', {
     x: 0, y: 5.3, z: -8.6, rotY: Math.PI, w: 16.5, h: 2.0, bg: '#0f172a', fg: '#38bdf8',
     subText: 'RIVERFRONT HIGH-RISE APARTMENTS • EST. 1960',
   });
@@ -181,7 +181,7 @@ export function buildEarlVMooreMusic3D(makeSign) {
 
 export function buildNorthCampusMusicPond3D(worldGroup) {
   const pondGroup = new THREE.Group();
-  pondGroup.position.set(16, 0, -352);
+  pondGroup.position.set(-158, 0, -412);
 
   const stoneBank = new THREE.Mesh(new THREE.CylinderGeometry(16.5, 17.2, 0.24, 24), ARCH_MATS.limestone);
   stoneBank.scale.set(1.35, 1, 0.65);

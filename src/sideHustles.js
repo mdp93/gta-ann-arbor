@@ -25,7 +25,7 @@ export const DELIVERY_DROPOFFS = [
   { id: 'ross', name: 'Ross School of Business', x: 120, z: 145 },
   { id: 'hospital', name: 'University Hospital', x: 120, z: -220 },
   { id: 'bursley', name: 'Bursley Hall (North Campus)', x: -198, z: -535 },
-  { id: 'huron_towers', name: 'Huron Towers', x: 240, z: -380 },
+  { id: 'huron_towers', name: 'Huron Towers', x: -110, z: -380 },
   { id: 'tower_plaza', name: 'Tower Plaza', x: -110, z: 60 },
   { id: 'yost', name: 'Yost Ice Arena', x: 0, z: 240 },
 ];

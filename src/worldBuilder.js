@@ -1547,20 +1547,20 @@ export function buildAnnArborWorld(scene) {
     label: 'NCRC Research Complex', minimapColor: '#0369a1',
   });
 
-  // Coherently Outside Core Quad: Bursley Hall (NW Duffield Loop), Earl V. Moore Music & Pond (SW Hillside), Huron Towers (SE Fuller Ct)
+  // Coherently Outside Core Quad: Bursley Hall (NW Duffield Loop), Earl V. Moore Music & Pond (South of Bursley), Huron Towers (Bonisteel Riverfront)
   placeLandmark3D(buildBursleyHall3D(makeLabelTexture), {
     x: -158, z: -542, w: 40, d: 24, h: 19,
     label: 'Bursley Hall', minimapColor: '#b45309',
   });
 
   placeLandmark3D(buildEarlVMooreMusic3D(makeLabelTexture), {
-    x: -46, z: -352, w: 34, d: 15, h: 16,
+    x: -158, z: -442, w: 34, d: 15, h: 16,
     label: 'Moore School of Music', minimapColor: '#7c2d12', plazaPad: 2.4,
   });
   buildNorthCampusMusicPond3D(worldGroup);
 
   placeLandmark3D(buildHuronTowers3D(makeLabelTexture), {
-    x: 292, z: -351, w: 50, d: 16, h: 46,
+    x: -46, z: -351, w: 50, d: 16, h: 46,
     label: 'Huron Towers', minimapColor: '#e2e8f0',
   });
 
@@ -1694,7 +1694,7 @@ export function buildAnnArborWorld(scene) {
   addStuntRamp('stunt_5',  18,   -256, 0, -1, 'Huron River Jump to North Campus', 29.5);
   addStuntRamp('stunt_6',  -57,  36,   0, -1, 'Maynard & Nickels Courtyard Launch');
   addStuntRamp('stunt_7',  148,  -140, 0,  1, 'Michigan Medicine Loading Dock Launch');
-  addStuntRamp('stunt_8',  355,  -356, 1,  0, 'Huron Towers Bluff Megajump');
+  addStuntRamp('stunt_8',  355,  -356, 1,  0, 'Fuller Court Bluff Megajump');
   addStuntRamp('stunt_9',  296,  18,   0,  1, 'Nichols Arboretum Overlook Jump');
   addStuntRamp('stunt_10', -166, -54,  0, -1, 'Downtown Courthouse Alley Jump');
 

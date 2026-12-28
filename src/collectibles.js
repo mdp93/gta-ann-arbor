@@ -26,7 +26,7 @@ export const WEAPON_SPAWNS = [
   { weaponId: 'smg',      x: 155.0,  z: 127.5,  location: "Behind Rick's American Cafe" },
 
   // Assault Carbine (M4)
-  { weaponId: 'rifle',    x: 292.0,  z: -339.5, location: 'Huron Towers Riverfront Pool' },
+  { weaponId: 'rifle',    x: -46.0,  z: -339.5, location: 'Huron Towers Riverfront Pool' },
   { weaponId: 'rifle',    x: 56.0,   z: 182.0,  location: 'Michigan Law Quad Cloister' },
   { weaponId: 'rifle',    x: 277.0,  z: -421.0, location: 'Ford Robotics Test Pad' },
 

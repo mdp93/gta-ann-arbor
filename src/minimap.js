@@ -1198,7 +1198,7 @@ export class MinimapRenderer {
       ctx.beginPath();
       if (ctx.ellipse) {
         ctx.ellipse(106 * scale, -430 * scale, 18 * scale, 11 * scale, 0, 0, Math.PI * 2);
-        ctx.ellipse(16 * scale, -352 * scale, 20 * scale, 10 * scale, 0, 0, Math.PI * 2);
+        ctx.ellipse(-158 * scale, -412 * scale, 20 * scale, 10 * scale, 0, 0, Math.PI * 2);
       } else {
         ctx.arc(106 * scale, -430 * scale, 11 * scale, 0, Math.PI * 2);
       }
