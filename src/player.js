@@ -395,7 +395,7 @@ export class PlayerController {
     const nearPlane = this.aircraftMgr
       ? this.aircraftMgr.findNearestBoardableAircraft(this.x, this.z, 7.8)
       : null;
-    const target = this.vehicleMgr.findNearestJackableVehicle(this.x, this.z, 6.5);
+    const target = this.vehicleMgr.findNearestJackableVehicle(this.x, this.z, 6.5, { promote: true });
     if (nearPlane) {
       const dPlane = Math.hypot(nearPlane.x - this.x, nearPlane.z - this.z);
       const dCar = target ? Math.hypot(target.x - this.x, target.z - this.z) : Infinity;

@@ -82,8 +82,9 @@ MODULES = [
     'southSide3D.js',
     'burnsPark3D.js',
     'streetscape.js',
-    'worldBuilder.js',
     'environment.js',
+    'parkingLots.js',
+    'worldBuilder.js',
     'weather.js',
     'characterModel.js',
     'vehicles.js',
@@ -709,6 +710,97 @@ for (let step = 0; step < 85; step++) {
 assert(!skyhawk.destroyed && E.isOnArbAirfieldPavement(skyhawk.x, skyhawk.z) === 'runway', 'Expected crashed Skyhawk to auto-respawn on ARB Runway 06');
 player.health = 100;
 print('CHECK 8C PASSED: ARB Prop Plane spawn, takeoff, banked flight over Central/North Campus, ceiling/airspace, landing, parachute & crash respawn verified.');
+
+// CHECK 8D: Dynamic Time-of-Day Parking Lots (Clearance, Occupancy Scaling, Distance Culling & Interactive Promotion)
+const parkingAvoid = [
+  ...E.MISSION_DEFS.map((m) => ({ x: m.startX, z: m.startZ, r: 8.5 })),
+  ...E.VENUES.map((v) => ({ x: v.x, z: v.z, r: 7.0 })),
+  ...E.VENUES.filter((v) => v.garageSpot).map((v) => ({ x: v.garageSpot.x, z: v.garageSpot.z, r: 7.0 })),
+  { x: -60, z: 668, r: 10 }, { x: -24, z: 710, r: 10 }, { x: -60, z: 752, r: 10 },
+  { x: -240, z: 752, r: 10 }, { x: -276, z: 710, r: 10 }, { x: -240, z: 668, r: 10 },
+  { x: 186, z: 998, r: 5.5 }, { x: 186, z: 1030, r: 5.5 }, { x: 212, z: 1014, r: 5.5 },
+];
+const testParking = new E.ParkingLotManager(scene, world, {
+  initialDayPhase: 0.0, // Midday
+  avoidPoints: parkingAvoid,
+  existingVehicles: vehicleMgr.vehicles,
+});
+vehicleMgr.parkingLotMgr = testParking;
+const middayStats = testParking.getStats();
+assert(middayStats.totalLots >= 10 && middayStats.totalStalls >= 140, `Expected >=10 lots & >=140 stalls, got ${middayStats.totalLots} lots / ${middayStats.totalStalls} stalls`);
+assert(middayStats.byLot.briarwood_mall.total >= 25, 'Expected >=25 stalls at Briarwood Mall');
+assert(middayStats.byLot.costco_wholesale.total >= 20, 'Expected >=20 stalls at Costco Wholesale');
+assert(middayStats.byLot.arb_airport.total >= 15, 'Expected >=15 stalls at ARB Airport');
+assert(middayStats.byLot.revel_and_roll.total >= 10, 'Expected >=10 stalls at Revel & Roll');
+
+// Verify ZERO parking stalls clip into any building collider, stunt ramp, light pole prop, or mission beacon
+for (const s of testParking.allStalls) {
+  for (const c of world.colliders) {
+    assert(
+      !(s.x + 1.0 > c.minX && s.x - 1.0 < c.maxX && s.z + 1.0 > c.minZ && s.z - 1.0 < c.maxZ),
+      `Parked stall ${s.id} clips collider ${c.label}`
+    );
+  }
+  for (const r of world.ramps) {
+    assert(Math.hypot(s.x - r.x, s.z - r.z) >= 12.0, `Parked stall ${s.id} too close to stunt ramp ${r.id}`);
+  }
+  for (const p of world.props) {
+    assert(Math.hypot(s.x - p.x, s.z - p.z) >= 2.5, `Parked stall ${s.id} clips prop at (${p.x},${p.z})`);
+  }
+  for (const m of E.MISSION_DEFS) {
+    assert(Math.hypot(s.x - m.startX, s.z - m.startZ) >= 7.5, `Parked stall ${s.id} clips mission beacon ${m.id}`);
+  }
+}
+
+// Verify time-of-day occupancy curves: Midday vs Evening vs Late Night
+const occMidRetail = E.getLotOccupancy('retail', 0.0);
+const occNightRetail = E.getLotOccupancy('retail', 0.68);
+const occEveEnt = E.getLotOccupancy('entertainment', 0.36);
+const occMidOffice = E.getLotOccupancy('office', 0.0);
+const occEveOffice = E.getLotOccupancy('office', 0.36);
+const occNightHotel = E.getLotOccupancy('hotel', 0.68);
+const occNightAir = E.getLotOccupancy('airport', 0.68);
+assert(occMidRetail >= 0.6 && occMidRetail <= 0.85, `Midday retail occupancy out of range: ${occMidRetail}`);
+assert(occNightRetail >= 0.1 && occNightRetail <= 0.25, `Late-night retail occupancy out of range: ${occNightRetail}`);
+assert(occEveEnt > 0.65 && occMidOffice > occEveOffice + 0.3, 'Expected evening entertainment surge and office taper');
+assert(occNightHotel > 0.5 && occNightAir >= 0.25, 'Expected overnight hotel & ARB airport occupancy');
+
+testParking.syncImmediate(0.68);
+const nightStats = testParking.getStats();
+assert(nightStats.byLot.briarwood_mall.occupied < middayStats.byLot.briarwood_mall.occupied, 'Briarwood should be sparser at late night than midday');
+assert(nightStats.byLot.costco_wholesale.occupied < middayStats.byLot.costco_wholesale.occupied, 'Costco should be sparser at late night than midday');
+testParking.syncImmediate(0.0);
+
+// Verify O(1) distance culling: far from Briarwood -> culled; near Briarwood -> visible
+testParking.update(0.1, 0, 0, 0.0, false, 1.0);
+const briarLot = testParking.lots.find((l) => l.id === 'briarwood_mall');
+assert(briarLot.group.visible === false, 'Expected Briarwood lot distance-culled when player is on Central Campus');
+testParking.update(0.1, -150, 710, 0.0, false, 1.0);
+assert(briarLot.group.visible === true, 'Expected Briarwood lot visible when player is at Briarwood Mall');
+
+// Verify interactive promotion: [F] entry promotes a static Briarwood car into a real VehicleManager vehicle
+const briarStall = briarLot.stalls.find((s) => s.occupied);
+assert(briarStall, 'Expected an occupied stall at Briarwood Mall');
+const hoverDesc = vehicleMgr.findNearestJackableVehicle(briarStall.x, briarStall.z, 6.5, { promote: false });
+assert(hoverDesc && hoverDesc.isStaticParkingStall === true, 'Expected hover prompt descriptor without spawning');
+const prevVehCount = vehicleMgr.vehicles.length;
+const promotedCar = vehicleMgr.findNearestJackableVehicle(briarStall.x, briarStall.z, 6.5, { promote: true });
+assert(promotedCar && !promotedCar.isStaticParkingStall && vehicleMgr.vehicles.length === prevVehCount + 1, 'Expected static stall to promote into real VehicleManager car');
+assert(briarStall.occupied === false && briarStall.mesh.visible === false, 'Expected static stall mesh hidden after promotion');
+
+// Verify bump promotion: driving into a static Costco car promotes it into a real physics vehicle
+const costcoLot = testParking.lots.find((l) => l.id === 'costco_wholesale');
+const costcoStall = costcoLot.stalls.find((s) => s.occupied);
+assert(costcoStall, 'Expected an occupied stall at Costco');
+promotedCar.x = costcoStall.x + 0.5;
+promotedCar.z = costcoStall.z + 0.5;
+promotedCar.speed = 15;
+promotedCar.isPlayerControlled = true;
+testParking.checkVehicleBumps(vehicleMgr.vehicles, vehicleMgr);
+assert(costcoStall.occupied === false && testParking.promotedCount >= 2, 'Expected bumping a static Costco parked car to promote it');
+promotedCar.isPlayerControlled = false;
+vehicleMgr.parkingLotMgr = null;
+print(`CHECK 8D PASSED: Dynamic Parking Lots verified (${middayStats.totalLots} lots, ${middayStats.totalStalls} stalls, ${middayStats.occupiedStalls} midday / ${nightStats.occupiedStalls} late-night, zero clipping, distance-culled & interactive).`);
 """
 
 DOM_MOCK = r"""

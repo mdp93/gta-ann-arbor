@@ -10,13 +10,14 @@ import { buildPbrEnvironment, AtmosphereController, configureSunShadows } from '
 import { WeatherController } from './weather.js';
 import { MinimapRenderer } from './minimap.js';
 import { VehicleManager } from './vehicles.js';
+import { ParkingLotManager } from './parkingLots.js';
 import { AircraftManager, getAircraftGroundElevation } from './aircraft.js';
 import { PlayerController, PLAYER_OUTFITS } from './player.js';
 import { PedestrianManager } from './pedestrians.js';
 import { PoliceManager } from './police.js';
 import { MissionManager, MISSION_DEFS } from './missions.js';
 import { CollectiblesManager } from './collectibles.js';
-import { ShopsAndSafehousesManager, CUSTOM_PAINTS } from './shopsAndSafehouses.js';
+import { ShopsAndSafehousesManager, CUSTOM_PAINTS, VENUES } from './shopsAndSafehouses.js';
 import { SideHustleManager } from './sideHustles.js';
 import { TouchControls } from './touchControls.js';
 import { SoundEngine } from './audio.js';
@@ -481,6 +482,24 @@ const minimap = new MinimapRenderer(radarCanvas, fullMapCanvas, world.mapBuildin
 const vehicleMgr = new VehicleManager(scene, world, audio, showToast);
 vehicleMgr.cullScale = graphicsQuality === 'low' ? 0.78 : graphicsQuality === 'high' ? 1.15 : 0.95;
 vehicleMgr.spawnInitialVehicles();
+
+// Time-of-day dynamic parked cars across Briarwood Mall, Costco, ARB Airport, Revel & Roll, Crisler & North Campus
+const parkingAvoidPoints = [
+  ...MISSION_DEFS.map((m) => ({ x: m.startX, z: m.startZ, r: 8.5 })),
+  ...VENUES.map((v) => ({ x: v.x, z: v.z, r: 7.0 })),
+  ...VENUES.filter((v) => v.garageSpot).map((v) => ({ x: v.garageSpot.x, z: v.garageSpot.z, r: 7.0 })),
+  // Briarwood Drift & Dash ring-road checkpoints & Costco cart corrals
+  { x: -60,  z: 668, r: 10 }, { x: -24,  z: 710, r: 10 }, { x: -60,  z: 752, r: 10 },
+  { x: -240, z: 752, r: 10 }, { x: -276, z: 710, r: 10 }, { x: -240, z: 668, r: 10 },
+  { x: 186,  z: 998, r: 5.5 }, { x: 186, z: 1030, r: 5.5 }, { x: 212, z: 1014, r: 5.5 },
+];
+const parkingLotMgr = new ParkingLotManager(scene, world, {
+  initialDayPhase: atmosphere.dayPhase,
+  avoidPoints: parkingAvoidPoints,
+  existingVehicles: vehicleMgr.vehicles,
+});
+parkingLotMgr.cullScale = vehicleMgr.cullScale;
+vehicleMgr.parkingLotMgr = parkingLotMgr;
 
 const aircraftMgr = new AircraftManager(scene, world, vehicleMgr, audio, {
   onToast: showToast,
@@ -1168,6 +1187,7 @@ window.addEventListener('keydown', (e) => {
     case 'KeyT':
       if (gameStarted && !mapOpen) {
         const modeName = atmosphere.cyclePreset();
+        parkingLotMgr.syncImmediate(atmosphere.dayPhase);
         weather.applyWeather();
         audio.playClick();
         flashTopPill(`☀️ LIGHTING: ${modeName}`);
@@ -2219,6 +2239,7 @@ function animate(now) {
   };
 
   vehicleMgr.update(simDt, input, playerState, onCrime);
+  parkingLotMgr.update(simDt, player.x, player.z, atmosphere.dayPhase, Boolean(player.inAircraft), vehicleMgr.cullScale || 1.0);
   if (playerState.cash !== player.cash) {
     player.cash = playerState.cash;
   }

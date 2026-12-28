@@ -2011,6 +2011,7 @@ export class VehicleManager {
     this.weatherMode = 'clear';
     this.targetAmbientTraffic = 64;
     this.trafficStreamTimer = 0;
+    this.parkingLotMgr = null;
 
     // Real-time projected headlight spotlight for the player's active vehicle!
     this.playerHeadlight = THREE.SpotLight
@@ -2029,7 +2030,7 @@ export class VehicleManager {
   spawnVehicle(typeId, x, z, heading = 0, opts = {}) {
     const baseSpec = VEHICLE_TYPES[typeId] || VEHICLE_TYPES.student_car;
     let customColor = opts.color ?? null;
-    let variant = null;
+    let variant = opts.variant ?? null;
     let spec = baseSpec;
 
     if (typeId === 'student_car' && !opts.color) {
@@ -2037,6 +2038,8 @@ export class VehicleManager {
       customColor = pick.color;
       variant = pick.variant;
       spec = { ...baseSpec, name: pick.label };
+    } else if (opts.label) {
+      spec = { ...baseSpec, name: opts.label };
     }
 
     const built = buildVehicleMesh(spec, customColor, variant);
@@ -2094,6 +2097,7 @@ export class VehicleManager {
       isMissionTarget: Boolean(opts.isMissionTarget),
       persistent: Boolean(opts.persistent || opts.isMissionVehicle || opts.isMissionTarget),
       isAmbientTraffic: Boolean(opts.isAmbientTraffic),
+      isParkingLotCar: Boolean(opts.isParkingLotCar),
       aiStuckTimer: 0,
       aiYieldTimer: 0,
       aiTurn: null,
@@ -2372,6 +2376,13 @@ export class VehicleManager {
       const v = this.vehicles[i];
       if (v.isPlayerControlled) {
         v.isAmbientTraffic = false; // once driven by player, keep nearby instead of auto-recycling
+        continue;
+      }
+      if (v.isParkingLotCar && !v.persistent && !v.destroyed) {
+        const dLotCar = Math.hypot(v.x - playerState.x, v.z - playerState.z);
+        if (dLotCar > 240) {
+          this.removeVehicle(v);
+        }
         continue;
       }
       if (!v.isAmbientTraffic || v.persistent || v.isPolice || v.isMissionVehicle || v.isMissionTarget) {
@@ -2812,6 +2823,11 @@ export class VehicleManager {
       }
     }
 
+    // Promote any static parked parking-lot car bumped by a moving vehicle before OBB collision resolution
+    if (this.parkingLotMgr) {
+      this.parkingLotMgr.checkVehicleBumps(this.vehicles, this);
+    }
+
     // Vehicle-to-vehicle collisions using 2D Oriented Bounding Box (OBB / SAT)
     // Skip O(N^2) collision pairs when both cars are far beyond 165m from player!
     const vehPairCullSq = 165 * 165;
@@ -2918,6 +2934,9 @@ export class VehicleManager {
 
   resolvePlayerVehicleCollisions(dt, playerState) {
     if (!playerState || playerState.inVehicle || playerState.inAircraft || playerState.isParachuting) return;
+    if (this.parkingLotMgr) {
+      this.parkingLotMgr.resolvePlayerCollision(playerState);
+    }
     const player = playerState.player;
     if (!player || player.inVehicle || player.inAircraft || player.isParachuting) return;
 
@@ -3785,7 +3804,7 @@ export class VehicleManager {
     this.integrateVehicleMotion(v, dt, false, null);
   }
 
-  findNearestJackableVehicle(px, pz, maxDist = 6.2) {
+  findNearestJackableVehicle(px, pz, maxDist = 6.2, { promote = false } = {}) {
     let best = null;
     let bestD = maxDist;
     for (const v of this.vehicles) {
@@ -3794,6 +3813,26 @@ export class VehicleManager {
       if (d < bestD) {
         bestD = d;
         best = v;
+      }
+    }
+
+    // Also check nearby static parked lot cars; promote seamlessly into a real VehicleManager car on entry!
+    if (this.parkingLotMgr) {
+      const stall = this.parkingLotMgr.findNearestStall(px, pz, bestD);
+      if (stall) {
+        const sd = Math.hypot(stall.x - px, stall.z - pz) - Math.max(stall.width, stall.length) * 0.35;
+        if (sd < bestD) {
+          if (promote) {
+            return this.parkingLotMgr.promoteStallToVehicle(stall, this);
+          }
+          return {
+            isStaticParkingStall: true,
+            hasDriver: false,
+            x: stall.x,
+            z: stall.z,
+            spec: { name: stall.paintEntry.label },
+          };
+        }
       }
     }
     return best;

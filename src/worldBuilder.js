@@ -9,6 +9,7 @@ import {
   SIDEWALK_HEIGHT,
 } from './worldData.js';
 import { buildRealisticStreetsAndSigns } from './streetscape.js';
+import { buildAdditionalParkingLotPads3D } from './parkingLots.js';
 import { createTiledPbrMaterial } from './pbrTextures.js';
 import {
   getMasonryMaterial,
@@ -1530,6 +1531,9 @@ export function buildAnnArborWorld(scene) {
     x: 292, z: -522, w: 42, d: 22, h: 18,
     label: 'NCRC Research Complex', minimapColor: '#0369a1',
   });
+
+  // Paved commuter & event parking lot pads + batched white stall striping for ARB Airport, Crisler & North Campus
+  buildAdditionalParkingLotPads3D(worldGroup);
 
   // 9. DECIDUOUS TREES (MICHIGAN OAKS & AUTUMN MAPLES — BATCHED VIA INSTANCEDMESH FOR 5 DRAW CALLS TOTAL!)
   const trunkMat = new THREE.MeshStandardMaterial({ color: 0x4f3623, roughness: 0.94 });
