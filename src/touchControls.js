@@ -19,6 +19,7 @@ export class TouchControls {
     this.visible = false;
     this.inVehicle = false;
     this.hasActiveTask = false;
+    this.hasJetpack = false;
 
     this.root = null;
     this.joyBase = null;
@@ -26,6 +27,8 @@ export class TouchControls {
     this.onFootGroup = null;
     this.inVehicleGroup = null;
     this.cancelBtn = null;
+    this.jumpBtn = null;
+    this.dropJetpackBtn = null;
 
     this.joyPointerId = null;
     this.joyOrigin = { x: 0, y: 0 };
@@ -63,6 +66,7 @@ export class TouchControls {
         <button type="button" class="touch-util-btn" data-tap="map" title="Map">MAP</button>
         <button type="button" class="touch-util-btn" data-tap="shop" title="Shop / Interact">SHOP</button>
         <button type="button" class="touch-util-btn" data-tap="radio" title="Radio">RADIO</button>
+        <button type="button" class="touch-util-btn touch-drop-jp-btn hidden" data-tap="dropJetpack" title="Drop Jetpack">DROP JP</button>
         <button type="button" class="touch-util-btn touch-cancel-btn hidden" data-tap="cancel" title="Cancel">CANCEL</button>
       </div>
 
@@ -99,6 +103,8 @@ export class TouchControls {
     this.onFootGroup = root.querySelector('#touch-onfoot-cluster');
     this.inVehicleGroup = root.querySelector('#touch-vehicle-cluster');
     this.cancelBtn = root.querySelector('.touch-cancel-btn');
+    this.jumpBtn = root.querySelector('#touch-onfoot-cluster [data-hold="jump"]');
+    this.dropJetpackBtn = root.querySelector('.touch-drop-jp-btn');
   }
 
   _bindEvents() {
@@ -290,6 +296,9 @@ export class TouchControls {
       case 'vehicle':
         this.actions.onVehicleToggle?.();
         break;
+      case 'dropJetpack':
+        this.actions.onDropJetpack?.();
+        break;
     }
   }
 
@@ -309,7 +318,7 @@ export class TouchControls {
   /**
    * Sync visibility and context (on-foot vs in-vehicle, modal open/closed).
    */
-  sync({ visible, inVehicle, hasActiveTask }) {
+  sync({ visible, inVehicle, hasActiveTask, hasJetpack = false }) {
     if (!this.enabled || !this.root) return;
 
     const shouldShow = Boolean(visible);
@@ -330,6 +339,17 @@ export class TouchControls {
     if (Boolean(hasActiveTask) !== this.hasActiveTask) {
       this.hasActiveTask = Boolean(hasActiveTask);
       this.cancelBtn.classList.toggle('hidden', !this.hasActiveTask);
+    }
+
+    if (Boolean(hasJetpack) !== this.hasJetpack) {
+      this.hasJetpack = Boolean(hasJetpack);
+      if (this.jumpBtn) {
+        this.jumpBtn.textContent = this.hasJetpack ? 'THRUST' : 'JUMP';
+        this.jumpBtn.classList.toggle('touch-btn-accent', this.hasJetpack);
+      }
+      if (this.dropJetpackBtn) {
+        this.dropJetpackBtn.classList.toggle('hidden', !this.hasJetpack);
+      }
     }
   }
 }

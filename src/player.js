@@ -159,6 +159,9 @@ export class PlayerController {
     this.inVehicle = null;
     this.inAircraft = null;
     this.aircraftMgr = null;
+    this.jetpackMgr = null;
+    this.hasJetpack = false;
+    this.jetpackAirborne = false;
     this.isParachuting = false;
     this.parachuteSpeed = 0;
     this.parachuteMesh = buildParachuteCanopyMesh();
@@ -204,6 +207,9 @@ export class PlayerController {
       this.mesh.add(this.parachuteMesh);
     }
     this.scene.add(this.mesh);
+    if (this.hasJetpack && this.jetpackMgr) {
+      this.jetpackMgr.syncPlayerOutfit(this);
+    }
     this.syncWeaponVisual();
   }
 
@@ -400,11 +406,18 @@ export class PlayerController {
       const dPlane = Math.hypot(nearPlane.x - this.x, nearPlane.z - this.z);
       const dCar = target ? Math.hypot(target.x - this.x, target.z - this.z) : Infinity;
       if (dPlane <= dCar + 2.5) {
+        if (this.hasJetpack && this.jetpackMgr) {
+          this.jetpackMgr.dropJetpack(this, { dropPickup: true, silent: false, reason: 'vehicle' });
+        }
         this.aircraftMgr.boardAircraft(nearPlane, this);
         return;
       }
     }
     if (!target) return;
+
+    if (this.hasJetpack && this.jetpackMgr) {
+      this.jetpackMgr.dropJetpack(this, { dropPickup: true, silent: false, reason: 'vehicle' });
+    }
 
     if (target.hasDriver) {
       const ejectX = target.x - Math.cos(target.heading) * (target.spec.width * 0.5 + 1.4);
@@ -700,6 +713,11 @@ export class PlayerController {
           scaleYInv: 1 / (this.mesh.scale.y || 1),
         });
       }
+      return;
+    }
+
+    if (this.hasJetpack && this.jetpackMgr) {
+      this.jetpackMgr.updateFlight(dt, this, input, cameraYaw, pedMgr, onCrime);
       return;
     }
 

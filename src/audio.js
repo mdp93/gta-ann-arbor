@@ -125,6 +125,13 @@ export class SoundEngine {
     this.propFilter = null;
     this.propGain = null;
 
+    this.jetpackNoiseSrc = null;
+    this.jetpackFilter = null;
+    this.jetpackGain = null;
+    this.jetpackOsc = null;
+    this.jetpackToneFilter = null;
+    this.jetpackToneGain = null;
+
     this.sirenOsc = null;
     this.sirenGain = null;
     this.sirenPhase = 0;
@@ -217,6 +224,34 @@ export class SoundEngine {
     this.propOsc1.start();
     this.propOsc2.start();
     this.propLfo.start();
+
+    // Continuous Jetpack Thruster Whoosh & Turbine Loop
+    this.jetpackNoiseSrc = this.ctx.createBufferSource();
+    this.jetpackNoiseSrc.buffer = this._noiseBuffer;
+    this.jetpackNoiseSrc.loop = true;
+    this.jetpackFilter = this.ctx.createBiquadFilter();
+    this.jetpackFilter.type = 'bandpass';
+    this.jetpackFilter.frequency.value = 420;
+    this.jetpackFilter.Q.value = 1.35;
+    this.jetpackGain = this.ctx.createGain();
+    this.jetpackGain.gain.value = 0;
+    this.jetpackNoiseSrc.connect(this.jetpackFilter);
+    this.jetpackFilter.connect(this.jetpackGain);
+    this.jetpackGain.connect(this.master);
+    this.jetpackNoiseSrc.start();
+
+    this.jetpackOsc = this.ctx.createOscillator();
+    this.jetpackOsc.type = 'sawtooth';
+    this.jetpackOsc.frequency.value = 92;
+    this.jetpackToneFilter = this.ctx.createBiquadFilter();
+    this.jetpackToneFilter.type = 'lowpass';
+    this.jetpackToneFilter.frequency.value = 340;
+    this.jetpackToneGain = this.ctx.createGain();
+    this.jetpackToneGain.gain.value = 0;
+    this.jetpackOsc.connect(this.jetpackToneFilter);
+    this.jetpackToneFilter.connect(this.jetpackToneGain);
+    this.jetpackToneGain.connect(this.master);
+    this.jetpackOsc.start();
 
     // Police Wail Siren Synth
     this.sirenOsc = this.ctx.createOscillator();
@@ -411,7 +446,7 @@ export class SoundEngine {
     };
   }
 
-  update(dt, inVehicle, speedRatio = 0, pitchMult = 1.0, aircraftState = null) {
+  update(dt, inVehicle, speedRatio = 0, pitchMult = 1.0, aircraftState = null, jetpackState = null) {
     if (!this.ready) return;
     const inAircraft = Boolean(aircraftState && aircraftState.active);
     this.inVehicle = Boolean(inVehicle || inAircraft);
@@ -443,6 +478,29 @@ export class SoundEngine {
         this.propFilter.frequency.setTargetAtTime(cutoff, now, 0.07);
       } else {
         this.propGain.gain.setTargetAtTime(0, now, 0.07);
+      }
+    }
+
+    // Procedural Jetpack Thruster Whoosh & Turbine Whine (scaled smoothly by thrust & boost)
+    if (this.jetpackGain && this.jetpackToneGain) {
+      if (jetpackState && jetpackState.active && !inVehicle && !inAircraft) {
+        const thr = Math.max(0, Math.min(1, jetpackState.thrust || 0));
+        const boost = Math.max(0, Math.min(1, jetpackState.boost || 0));
+        const air = Boolean(jetpackState.airborne);
+        const targetNoiseGain = air || thr > 0.05 ? 0.03 + thr * 0.14 + boost * 0.06 : 0.012;
+        const targetToneGain = air || thr > 0.05 ? 0.012 + thr * 0.045 + boost * 0.025 : 0.006;
+        const filterFreq = 340 + thr * 780 + boost * 360;
+        const oscFreq = 86 + thr * 82 + boost * 42;
+        const toneCutoff = 260 + thr * 420 + boost * 220;
+
+        this.jetpackGain.gain.setTargetAtTime(targetNoiseGain, now, 0.05);
+        this.jetpackFilter.frequency.setTargetAtTime(filterFreq, now, 0.05);
+        this.jetpackToneGain.gain.setTargetAtTime(targetToneGain, now, 0.05);
+        this.jetpackOsc.frequency.setTargetAtTime(oscFreq, now, 0.05);
+        this.jetpackToneFilter.frequency.setTargetAtTime(toneCutoff, now, 0.05);
+      } else {
+        this.jetpackGain.gain.setTargetAtTime(0, now, 0.06);
+        this.jetpackToneGain.gain.setTargetAtTime(0, now, 0.06);
       }
     }
 
@@ -706,5 +764,22 @@ export class SoundEngine {
     this.tone(587.33, 0.08, 'sine', 0.18, t0);
     this.tone(783.99, 0.08, 'sine', 0.18, t0 + 0.07);
     this.tone(1046.5, 0.24, 'sine', 0.22, t0 + 0.14);
+  }
+
+  playJetpackEquip() {
+    if (!this.ready) return;
+    const t0 = this.ctx.currentTime;
+    this.tone(330, 0.08, 'triangle', 0.18, t0);
+    this.tone(523.25, 0.1, 'triangle', 0.2, t0 + 0.07);
+    this.tone(783.99, 0.18, 'sine', 0.2, t0 + 0.15);
+    this.noise(0.18, 0.16, 1100, t0 + 0.06);
+  }
+
+  playJetpackDrop() {
+    if (!this.ready) return;
+    const t0 = this.ctx.currentTime;
+    this.tone(420, 0.09, 'triangle', 0.15, t0);
+    this.tone(240, 0.14, 'triangle', 0.14, t0 + 0.07);
+    this.noise(0.1, 0.1, 600, t0);
   }
 }

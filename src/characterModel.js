@@ -744,26 +744,29 @@ export function buildRealisticCharacter({
   }
 
   // Ergonomic Student Backpack with contoured shell, pocket, shoulder straps & side water bottle!
+  let backpackGroup = null;
   if (hasBackpack) {
+    backpackGroup = new THREE.Group();
     const bpMat = getStdMat(backpackColor, 0.72, 0.06);
     const pack = new THREE.Mesh(GEOM.backpackShell, bpMat);
     pack.position.set(0, 0.44, -0.23);
     pack.castShadow = false;
-    spineGroup.add(pack);
+    backpackGroup.add(pack);
 
     const pkt = new THREE.Mesh(GEOM.backpackPocket, accentMat);
     pkt.position.set(0, 0.36, -0.32);
-    spineGroup.add(pkt);
+    backpackGroup.add(pkt);
 
     const bottle = new THREE.Mesh(GEOM.waterBottle, chromeMat);
     bottle.position.set(0.165, 0.35, -0.22);
-    spineGroup.add(bottle);
+    backpackGroup.add(bottle);
 
     for (const sx of [-0.125, 0.125]) {
       const strap = new THREE.Mesh(GEOM.backpackStrap, tacticalBlackMat);
       strap.position.set(sx, 0.47, -0.02);
-      spineGroup.add(strap);
+      backpackGroup.add(strap);
     }
+    spineGroup.add(backpackGroup);
   }
 
   // 3. NECK, SCULPTED HEAD, FACIAL ACCENTS & DIVERSE HAIR / HEADWEAR
@@ -1280,6 +1283,7 @@ export function buildRealisticCharacter({
     weaponProp: weaponGroup,
     weaponVisuals: { smgBody, smgMag, pistolGroup, shotgunGroup, rifleGroup, hockeyGroup, launcherTube },
     carriedPropMode,
+    backpackGroup,
     contactShadow,
     _anim: { moveBlend: 0, sprintBlend: 0, aimBlend: 0 },
   };

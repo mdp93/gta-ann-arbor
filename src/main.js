@@ -12,6 +12,7 @@ import { MinimapRenderer } from './minimap.js';
 import { VehicleManager } from './vehicles.js';
 import { ParkingLotManager } from './parkingLots.js';
 import { AircraftManager, getAircraftGroundElevation } from './aircraft.js';
+import { JetpackManager } from './jetpack.js';
 import { PlayerController, PLAYER_OUTFITS } from './player.js';
 import { PedestrianManager } from './pedestrians.js';
 import { PoliceManager } from './police.js';
@@ -506,8 +507,14 @@ const aircraftMgr = new AircraftManager(scene, world, vehicleMgr, audio, {
   onBanner: showBanner,
 });
 
+const jetpackMgr = new JetpackManager(scene, world, audio, {
+  onToast: showToast,
+  onBanner: showBanner,
+});
+
 const player = new PlayerController(scene, world, vehicleMgr, audio, showToast);
 player.aircraftMgr = aircraftMgr;
+player.jetpackMgr = jetpackMgr;
 const pedMgr = new PedestrianManager(scene, world, audio, showToast);
 pedMgr.cullScale = graphicsQuality === 'low' ? 0.78 : graphicsQuality === 'high' ? 1.15 : 0.95;
 pedMgr.spawnAmbientCrowd();
@@ -1106,7 +1113,11 @@ window.addEventListener('keydown', (e) => {
       input.jump = true;
       break;
     case 'KeyJ':
-      input.attack = true;
+      if (gameStarted && !mapOpen && !player.inVehicle && !player.inAircraft && player.hasJetpack) {
+        if (!e.repeat) jetpackMgr.dropJetpack(player);
+      } else {
+        input.attack = true;
+      }
       break;
     case 'KeyF':
     case 'Enter':
@@ -1150,6 +1161,8 @@ window.addEventListener('keydown', (e) => {
             camPitchTarget = cameraPitch;
             flashTopPill(`✈ ${player.inAircraft.name}`);
           }
+        } else if (player.hasJetpack) {
+          jetpackMgr.dropJetpack(player);
         } else {
           player.cycleWeapon(1);
         }
@@ -1342,6 +1355,11 @@ const touchControls = new TouchControls({
         }
       }
     },
+    onDropJetpack: () => {
+      if (gameStarted && !mapOpen && !shopOpen && !player.inVehicle && !player.inAircraft && player.hasJetpack) {
+        jetpackMgr.dropJetpack(player);
+      }
+    },
   },
 });
 
@@ -1521,6 +1539,9 @@ function triggerRespawn(mode) {
   }
   if (player.isParachuting) {
     player.stopParachute();
+  }
+  if (player.hasJetpack) {
+    jetpackMgr.dropJetpack(player, { dropPickup: false, silent: true, reason: 'respawn' });
   }
   if (player.inVehicle) {
     player.inVehicle.isPlayerControlled = false;
@@ -1891,9 +1912,13 @@ function updateCamera(dt) {
     cameraPitch = Math.max(ON_FOOT_PITCH_MIN, Math.min(ON_FOOT_PITCH_MAX, cameraPitch));
 
     const isClose = cameraModeIdx === 1;
-    targetDist = isClose ? 7.6 : 10.8;
-    targetHeight = (isClose ? 1.8 : 2.3) + cameraPitch * (isClose ? 7.5 : 10.5);
-    camera.fov += (58 - camera.fov) * Math.min(1, 6 * dt);
+    const isJetFlying = Boolean(player.hasJetpack && player.jetpackAirborne);
+    targetDist = isJetFlying
+      ? (isClose ? 9.0 : 12.8)
+      : (isClose ? 7.6 : 10.8);
+    targetHeight = (isClose ? 1.8 : 2.3) + cameraPitch * (isClose ? 7.5 : 10.5) + (isJetFlying ? 1.0 : 0);
+    const targetFov = isJetFlying ? 61 + (jetpackMgr.boostLevel || 0) * 5.5 : 58;
+    camera.fov += (targetFov - camera.fov) * Math.min(1, 6 * dt);
     camera.updateProjectionMatrix();
   }
 
@@ -1989,7 +2014,7 @@ function updateHud(dt, policeStatus) {
   const w = player.currentWeapon;
   weaponNameEl.textContent = w.name;
   weaponAmmoEl.innerHTML = w.infinite ? '&infin;' : String(w.ammo);
-  crosshair.classList.toggle('hidden', Boolean(player.inVehicle || player.inAircraft || player.isParachuting) || w.id === 'fists' || w.id === 'stick');
+  crosshair.classList.toggle('hidden', Boolean(player.inVehicle || player.inAircraft || player.isParachuting || player.jetpackAirborne) || w.id === 'fists' || w.id === 'stick');
 
   campaignTracker.textContent = `MISSIONS: ${missionMgr.completed.size} / ${MISSION_DEFS.length}`;
   packagesTracker.textContent = `PACKAGES: ${collectiblesMgr.collectedPackages.size} / ${collectiblesMgr.totalPackages}`;
@@ -2093,6 +2118,31 @@ function updateHud(dt, policeStatus) {
     vehHpBar.style.width = `${hpPct}%`;
     vehHpBar.style.background = hpPct > 50 ? '#22c55e' : hpPct > 25 ? '#eab308' : '#ef4444';
     vehNosBar.style.width = `${v.nos}%`;
+  } else if (player.hasJetpack) {
+    vehicleHud.classList.add('hidden');
+    flightHud.classList.remove('hidden');
+    const tel = jetpackMgr.getTelemetry(player);
+    if (tel) {
+      flightNameEl.textContent = tel.name;
+      flightPhaseEl.textContent = tel.phaseLabel;
+      flightPhaseEl.className = 'flight-phase-badge'
+        + (tel.phaseLabel === 'BOOST' ? ' rotate' : '')
+        + (tel.warningText ? ' warn' : '');
+
+      if (tel.warningText) {
+        flightWarningEl.textContent = `⚠ ${tel.warningText}`;
+        flightWarningEl.classList.remove('hidden');
+      } else {
+        flightWarningEl.classList.add('hidden');
+      }
+
+      flightSpeedEl.textContent = String(tel.knots);
+      flightAltEl.textContent = String(tel.altitudeFt);
+      flightThrBar.style.width = `${tel.thrustPct}%`;
+      flightHpBar.style.width = `${tel.hpPct}%`;
+      flightHpBar.style.background = tel.hpPct > 50 ? '#22c55e' : tel.hpPct > 25 ? '#eab308' : '#ef4444';
+      flightHintEl.innerHTML = '<kbd>Space</kbd> THRUST &bull; <kbd>Shift</kbd> BOOST &bull; <kbd>E/J</kbd> DROP';
+    }
   } else {
     vehicleHud.classList.add('hidden');
     flightHud.classList.add('hidden');
@@ -2256,6 +2306,7 @@ function animate(now) {
   missionMgr.update(simDt, player);
   sideHustleMgr.update(simDt, player);
   collectiblesMgr.update(simDt, player);
+  jetpackMgr.updateWorldPickups(simDt, player);
   shopsMgr.update(dt);
   weather.update(dt, player.x, player.z);
 
@@ -2272,6 +2323,7 @@ function animate(now) {
     visible: gameStarted && !mapOpen && !shopOpen,
     inVehicle: Boolean(player.inVehicle || player.inAircraft),
     hasActiveTask: Boolean(missionMgr.active || sideHustleMgr.active),
+    hasJetpack: Boolean(player.hasJetpack),
   });
 
   if (player.inAircraft) {
@@ -2281,13 +2333,13 @@ function animate(now) {
       active: true,
       throttle: p.throttle,
       airspeedRatio: airRatio,
-    });
+    }, null);
   } else if (player.inVehicle) {
     const v = player.inVehicle;
     const ratio = Math.min(1.2, Math.abs(v.speed) / v.spec.maxSpeed);
-    audio.update(dt, true, ratio, v.spec.enginePitch || 1);
+    audio.update(dt, true, ratio, v.spec.enginePitch || 1, null, null);
   } else {
-    audio.update(dt, false, 0, 1);
+    audio.update(dt, false, 0, 1, null, jetpackMgr.getAudioState());
   }
 
   renderScene();

@@ -89,6 +89,7 @@ MODULES = [
     'characterModel.js',
     'vehicles.js',
     'aircraft.js',
+    'jetpack.js',
     'player.js',
     'pedestrians.js',
     'police.js',
@@ -815,6 +816,109 @@ assert(costcoStall.occupied === false && testParking.promotedCount >= 2, 'Expect
 promotedCar.isPlayerControlled = false;
 vehicleMgr.parkingLotMgr = null;
 print(`CHECK 8D PASSED: Dynamic Parking Lots verified (${middayStats.totalLots} lots, ${middayStats.totalStalls} stalls, ${middayStats.occupiedStalls} midday / ${nightStats.occupiedStalls} late-night, zero clipping, distance-culled & interactive).`);
+
+// CHECK 8E: 2 Hidden Jetpacks (Clearance, Distance, Instant Equip, Flight, Ceiling/Bounds, Rooftops, Outfit Swap, Vehicle Detach & Drop)
+assert(E.JETPACK_SPAWNS.length === 2, 'Expected exactly 2 hidden jetpacks, got ' + E.JETPACK_SPAWNS.length);
+const jpDist = Math.hypot(
+  E.JETPACK_SPAWNS[0].x - E.JETPACK_SPAWNS[1].x,
+  E.JETPACK_SPAWNS[0].z - E.JETPACK_SPAWNS[1].z
+);
+assert(jpDist >= 1000, `Expected 2 hidden jetpacks far apart (>=1000m), got ${jpDist.toFixed(1)}m`);
+const jetpackMgr = new E.JetpackManager(scene, world, audio, { onToast: showToast, onBanner: showBanner });
+player.jetpackMgr = jetpackMgr;
+
+function distPointToSeg(px, pz, ax, az, bx, bz) {
+  const dx = bx - ax, dz = bz - az;
+  const lenSq = dx * dx + dz * dz || 1;
+  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / lenSq));
+  return Math.hypot(px - (ax + t * dx), pz - (az + t * dz));
+}
+
+for (const sp of E.JETPACK_SPAWNS) {
+  assert(
+    sp.x > E.WORLD_BOUNDS.minX + 10 && sp.x < E.WORLD_BOUNDS.maxX - 10 &&
+    sp.z > E.WORLD_BOUNDS.minZ + 10 && sp.z < E.WORLD_BOUNDS.maxZ - 10,
+    `Jetpack spawn ${sp.id} outside WORLD_BOUNDS`
+  );
+  assert(!E.isInHuronRiver(sp.x, sp.z), `Jetpack spawn ${sp.id} in Huron River!`);
+  for (const c of world.colliders) {
+    assert(
+      !(sp.x + 1.4 > c.minX && sp.x - 1.4 < c.maxX && sp.z + 1.4 > c.minZ && sp.z - 1.4 < c.maxZ),
+      `Jetpack spawn ${sp.id} overlaps collider '${c.label}'`
+    );
+  }
+  for (const r of E.ROADS) {
+    const na = E.NODES[r.a], nb = E.NODES[r.b];
+    const dRoad = distPointToSeg(sp.x, sp.z, na.x, na.z, nb.x, nb.z);
+    assert(dRoad >= E.ROAD_WIDTH * 0.5 + E.SIDEWALK_WIDTH + 1.0, `Jetpack spawn ${sp.id} too close to road '${r.name}' (${dRoad.toFixed(1)}m)`);
+  }
+  for (const s of testParking.allStalls) {
+    assert(Math.hypot(sp.x - s.x, sp.z - s.z) >= 4.0, `Jetpack spawn ${sp.id} overlaps parking stall ${s.id}`);
+  }
+  for (const p of pois) {
+    assert(Math.hypot(sp.x - p.x, sp.z - p.z) >= p.rad + 2.5, `Jetpack spawn ${sp.id} overlaps POI ${p.kind}:${p.id}`);
+  }
+}
+
+// Test instant equip on foot by walking into North Campus hidden jetpack
+const jp0 = E.JETPACK_SPAWNS[0];
+player.inVehicle = null;
+player.inAircraft = null;
+player.x = jp0.x + 0.6;
+player.z = jp0.z + 0.4;
+player.y = E.getSurfaceElevation(player.x, player.z);
+player.vy = 0;
+player.health = 100;
+jetpackMgr.updateWorldPickups(0.05, player);
+assert(player.hasJetpack === true && jetpackMgr.equipped === true && jetpackMgr.wornVisual.root.visible, 'Expected instant jetpack activation when running into pickup');
+
+// Hold Space + Shift + W -> verify smooth climb, boost cruise, thruster flames & exhaust puffs
+const jpThrustIn = { forward: true, backward: false, left: false, right: false, sprint: true, jump: true, attack: false };
+const startZ = player.z;
+for (let step = 0; step < 50; step++) {
+  player.update(0.04, jpThrustIn, 0, pedMgr, () => {});
+  jetpackMgr.updateWorldPickups(0.04, player);
+}
+assert(player.y > 18 && player.z > startZ + 25, `Expected jetpack climb & forward cruise, y=${player.y.toFixed(1)}, dz=${(player.z - startZ).toFixed(1)}`);
+assert(jetpackMgr.wornVisual.flames.every((f) => f.pivot.visible), 'Expected thruster flames visible during thrust');
+assert(jetpackMgr.puffPool.some((p) => p.active), 'Expected exhaust puffs spawning during thrust');
+
+// Verify soft ceiling & world boundary clamp
+player.y = 126;
+player.x = E.WORLD_BOUNDS.maxX + 5;
+for (let step = 0; step < 20; step++) {
+  player.update(0.04, jpThrustIn, Math.PI / 2, pedMgr, () => {});
+}
+assert(player.y <= 128.01 && player.x <= E.WORLD_BOUNDS.maxX - 6.0, `Expected soft ceiling & world boundary clamp, y=${player.y}, x=${player.x}`);
+
+// Verify gentle glide descent & zero fall damage on landing
+player.x = 60; player.z = 58; player.y = 22; player.vy = 0;
+const jpGlideIn = { forward: false, backward: false, left: false, right: false, sprint: false, jump: false, attack: false };
+for (let step = 0; step < 120 && player.y > E.getSurfaceElevation(player.x, player.z) + 0.05; step++) {
+  player.update(0.05, jpGlideIn, 0, pedMgr, () => {});
+}
+assert(player.y <= E.getSurfaceElevation(player.x, player.z) + 0.1 && player.health === 100, `Expected gentle zero-damage landing, y=${player.y}, hp=${player.health}`);
+
+// Verify outfit swap preserves worn jetpack on new rig
+player.applyOutfit('hoodie');
+assert(jetpackMgr.wornVisual.root.parent === player.rig.spineGroup && player.rig.backpackGroup.visible === false, 'Expected jetpack to stay attached after outfit swap');
+
+// Verify entering a vehicle cleanly detaches the jetpack
+const nearCar = vehicleMgr.spawnVehicle('wolverine_gt', player.x + 2.5, player.z, 0, { isParked: true });
+player.tryEnterOrExitVehicle(pedMgr, () => {});
+assert(player.inVehicle === nearCar && player.hasJetpack === false && !jetpackMgr.equipped && jetpackMgr.droppedPickup, 'Expected vehicle entry to cleanly detach jetpack');
+player.tryEnterOrExitVehicle(pedMgr, () => {});
+
+// Verify walking into second hidden jetpack (ARB Airport Solo Hangar) & manual drop
+const jp1 = E.JETPACK_SPAWNS[1];
+player.x = jp1.x;
+player.z = jp1.z;
+player.y = E.getSurfaceElevation(player.x, player.z);
+jetpackMgr.updateWorldPickups(0.05, player);
+assert(player.hasJetpack === true, 'Expected second hidden jetpack at ARB Airport to equip immediately');
+jetpackMgr.dropJetpack(player);
+assert(player.hasJetpack === false && !jetpackMgr.equipped && jetpackMgr.droppedPickup, 'Expected manual drop to detach jetpack and leave pickup');
+print(`CHECK 8E PASSED: 2 Hidden Jetpacks verified (${Math.round(jpDist)}m apart, clear of colliders/roads/river/POIs, instant equip, climb/cruise/glide, ceiling/bounds, outfit swap, vehicle detach & manual drop).`);
 """
 
 DOM_MOCK = r"""
@@ -984,6 +1088,25 @@ if (window.__gtaGraphics.getQuality() !== 'medium' || !window.__gtaGraphics.isBl
   throw new Error('KeyP did not cycle back to medium quality');
 }}
 
+// Verify hidden jetpack instant equip, HUD display, KeySpace flight & KeyJ / KeyE drop in main.js
+const jpSpot = JETPACK_SPAWNS[0];
+player.x = jpSpot.x;
+player.z = jpSpot.z;
+player.y = getSurfaceElevation(player.x, player.z);
+__rafCb(1260);
+if (!player.hasJetpack) throw new Error('Walking into hidden jetpack in main.js did not equip immediately');
+if (__domElements['flight-hud'].classList.contains('hidden')) throw new Error('flight-hud did not appear while wearing jetpack');
+globalThis.window.dispatchKey('keydown', 'Space');
+__rafCb(1300);
+__rafCb(1340);
+globalThis.window.dispatchKey('keyup', 'Space');
+if (!(player.y > getSurfaceElevation(player.x, player.z) + 0.2)) throw new Error('Holding Space with jetpack in main.js did not lift off');
+globalThis.window.dispatchKey('keydown', 'KeyJ');
+globalThis.window.dispatchKey('keyup', 'KeyJ');
+if (player.hasJetpack) throw new Error('KeyJ did not drop equipped jetpack in main.js');
+__rafCb(1380);
+if (!__domElements['flight-hud'].classList.contains('hidden')) throw new Error('flight-hud did not hide after dropping jetpack');
+
 // Verify decoupled WebAudio radio lookahead scheduler (setInterval + audioCtx.currentTime, clean pause/resume on OFF & mute)
 let __mockAudioNow = 10.0;
 let __scheduledOscStarts = [];
@@ -1032,6 +1155,11 @@ testAudio.cycleRadioStation();
 if (!testAudio.isRadioSchedulerActive()) throw new Error('Expected radio scheduler resumed leaving RADIO OFF');
 testAudio.update(0.016, false, 0, 1.0);
 if (testAudio.isRadioSchedulerActive()) throw new Error('Expected radio scheduler stopped after exiting vehicle');
+// Verify jetpack thruster loop & equip/drop SFX execute cleanly on WebAudio
+testAudio.playJetpackEquip();
+testAudio.update(0.016, false, 0, 1.0, null, {{ active: true, thrust: 0.9, boost: 1.0, airborne: true }});
+testAudio.playJetpackDrop();
+testAudio.update(0.016, false, 0, 1.0, null, null);
 
 // Verify contact shadows exist on player, vehicles, and aircraft & fade when airborne
 if (!player.rig?.contactShadow) throw new Error('Missing player contact shadow');

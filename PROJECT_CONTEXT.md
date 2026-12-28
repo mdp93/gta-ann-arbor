@@ -6,7 +6,7 @@ Concise architectural reference for future sessions. Built as a **zero-build nat
 
 ## 1. Folder & File Map
 
-### `src/` (30 modules)
+### `src/` (31 modules)
 - `src/main.js` — App entry point, Three.js renderer/scene setup, main `animate()` loop, input/camera controller (including dynamic aerial chase & cockpit flight cameras), shop/map modal UI, and HUD updates.
 - `src/worldData.js` — Single source of truth for `WORLD_BOUNDS` (`X: -365..435`, `Z: -620..1180`), Huron River bounds, `HIGHWAY_CORRIDOR_BOUNDS` (`Z: 822..928`), UM Golf off-road surface zones, `NODES`, `ROADS`, `ADJACENCY`, districts, elevation lookup, and `computeGpsPath()`.
 - `src/worldBuilder.js` — Assembles terrain, Huron River Quay barriers, streetscape, landmarks, 10 Unique Stunt Jump ramps, destructible props, `colliders`, and `mapBuildings`.
@@ -27,6 +27,7 @@ Concise architectural reference for future sessions. Built as a **zero-build nat
 - `src/vehicles.js` — `VEHICLE_TYPES`, `VehicleManager`, 3D vehicle builders, driving/drift/NOS/stunt physics, custom tuning, dynamic ambient traffic streamer, and AI traffic/police/rival steering.
 - `src/parkingLots.js` — `PARKING_LOT_DEFS`, `LOT_OCCUPANCY_PROFILES`, `getLotOccupancy()`, `ParkingLotManager`, and `buildAdditionalParkingLotPads3D()` for time-of-day dynamic parked cars across Briarwood Mall, Costco, ARB Airport, Revel & Roll, The Kensington Hotel, Boardwalk Office Park, UM Golf Course Clubhouse, Big House / Crisler, and North Campus lots (shared geometries/materials, lot-level distance culling, zero-pop occupancy scaling, and seamless promotion into drivable `VehicleManager` cars on enter/bump).
 - `src/aircraft.js` — `ARB_PLANE_SPAWN`, `buildFlyablePropPlane3D`, and `AircraftManager` for the flyable Wolverine Skyhawk 172 (`N1817M`) single-engine propeller plane at Ann Arbor Municipal Airport (`ARB` Runway 06/24): articulated ailerons/rudder/elevators, spinning propeller + blur disc, twilight/night navigation & strobe lights, ground taxi & takeoff physics, auto-leveling banked flight, soft altitude ceiling & airspace turn-back system, stall/landing/crash recovery, and avionics telemetry.
+- `src/jetpack.js` — `JETPACK_SPAWNS`, `buildJetpackMesh`, and `JetpackManager` for 2 hidden GTA-style wearable 3D jetpacks (North Campus behind Ford Robotics & South Side behind ARB Solo Aviation Hangar): instant on-foot pickup/activation, dual bloom thruster flame cones & pooled exhaust puffs, camera-relative flight/boost/glide physics with soft altitude ceiling, rooftop support & collider safety, clean drop (`E`/`J`) and vehicle-entry detach, and telemetry/audio hooks.
 - `src/pedestrians.js` — `PedestrianManager` ambient crowd spawning, sidewalk wandering, fleeing, and rival NPC combat.
 - `src/police.js` — `PoliceManager` heat/wanted-level escalation, witness checks, pursuit cruiser spawning, evade timer, and bust detection.
 - `src/missions.js` — `MISSION_DEFS` and `MissionManager` (beacons, active mission state machine, GPS route updates, rewards, cleanup).
