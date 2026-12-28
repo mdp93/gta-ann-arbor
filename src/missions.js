@@ -58,7 +58,7 @@ export const MISSION_DEFS = [
     category: 'campus',
     order: 4,
     requires: ['eecs_extraction'],
-    startX: -110,
+    startX: -98,
     startZ: -571,
     reward: 3500,
   },

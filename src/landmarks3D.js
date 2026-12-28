@@ -188,7 +188,7 @@ export function buildBurtonTower3D() {
   copperSpire.position.y = 59.3;
   g.add(upperDeck, setbackAttic, copperSpire);
 
-  return swapWithLandmarkGltf(g, './assets/models/burton_tower.glb', 14.5, 14.5, 61);
+  return g;
 }
 
 // 2. ANGELL HALL — Classical Greek Revival 8-Column Doric Portico, Flanking 3D Limestone Wings & Twin Observatory Domes!
