@@ -3186,7 +3186,7 @@ export function buildBeysterEecs3D(makeSign) {
     x: 11.5, y: 5.2, z: 18.0, rotY: 0, w: 12.5, h: 1.9,
   });
 
-  return swapWithLandmarkGltf(g, './assets/models/beyster_eecs.glb', 44, 26, 24);
+  return g;
 }
 
 // 14. DUDERSTADT CENTER ("THE DUDE") — Double-Height Brick Colonnade Walkway, Precast Bands & Recessed Ribbon Windows!

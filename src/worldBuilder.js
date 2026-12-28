@@ -1241,14 +1241,22 @@ export function buildAnnArborWorld(scene) {
 
   const concourseRoof = new THREE.Mesh(new THREE.CylinderGeometry(25.2, 25.4, 0.7, 32), ARCH_MATS.limestoneLight);
   concourseRoof.position.y = 8.0;
-  const crislerCollar = new THREE.Mesh(new THREE.CylinderGeometry(21.6, 21.8, 2.8, 32), ARCH_MATS.precastWhite);
+  const crislerCollar = new THREE.Mesh(new THREE.CylinderGeometry(21.6, 21.8, 2.8, 36), ARCH_MATS.precastWhite);
   crislerCollar.position.y = 12.2;
   const crislerDome = new THREE.Mesh(
-    new THREE.SphereGeometry(21.7, 28, 12, 0, Math.PI * 2, 0, Math.PI * 0.34),
+    new THREE.SphereGeometry(21.7, 36, 16, 0, Math.PI * 2, 0, Math.PI * 0.5),
     ARCH_MATS.slateRoof
   );
-  crislerDome.position.y = 10.2;
-  crislerGroup.add(concourseRoof, crislerCollar, crislerDome);
+  crislerDome.scale.set(1, 0.42, 1);
+  crislerDome.position.y = 13.5;
+  crislerDome.castShadow = true;
+  crislerDome.receiveShadow = true;
+  const crislerCap = new THREE.Mesh(
+    new THREE.CylinderGeometry(3.2, 3.8, 0.9, 20),
+    ARCH_MATS.precastWhite
+  );
+  crislerCap.position.y = 22.3;
+  crislerGroup.add(concourseRoof, crislerCollar, crislerDome, crislerCap);
 
   const crislerLobby = build3DArchitecturalWing({
     w: 18, d: 7.5, h: 8.2,
