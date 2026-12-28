@@ -122,6 +122,7 @@ import {
   buildCostcoGasStation3D,
 } from './southSide3D.js';
 import { buildSouthUAndBurnsParkDistrict3D } from './burnsPark3D.js';
+import { buildCentralCampusInfill3D } from './centralInfill3D.js';
 
 const labelTexCache = new Map();
 
@@ -721,6 +722,27 @@ export function buildAnnArborWorld(scene) {
   addBusShelter(132, -162, -Math.PI / 2);
   addBusShelter(-132, 626, Math.PI);
 
+  // Shared batched deciduous tree collector (declared up front so Central & North Campus trees batch into 5 global InstancedMeshes!)
+  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x4f3623, roughness: 0.94 });
+  const canopyMats = [
+    new THREE.MeshStandardMaterial({ color: 0x2b6830, roughness: 0.84 }),
+    new THREE.MeshStandardMaterial({ color: 0x3b7d34, roughness: 0.84 }),
+    new THREE.MeshStandardMaterial({ color: 0xc86a19, roughness: 0.82 }),
+    new THREE.MeshStandardMaterial({ color: 0xa83226, roughness: 0.82 }),
+  ];
+
+  const treeInstances = [];
+  function addTree(tx, tz, scale = 1, baseY = 0) {
+    const matIdx = Math.abs(Math.round(tx * 3 + tz * 7)) % canopyMats.length;
+    treeInstances.push({ tx, tz, scale, baseY, matIdx });
+    trees.push({ x: tx, z: tz, r: 2.1 * scale, h: baseY + 7.2 * scale });
+    const trunkR = Math.max(0.36, Math.min(0.64, 0.46 * scale));
+    registerCircleCollider(tx, tz, trunkR, 'Tree Trunk', {
+      height: baseY + 7.2 * scale,
+      kind: 'tree',
+    });
+  }
+
   // 3. CENTRAL CAMPUS — TRUE 3D MULTI-PART ARCHITECTURAL LANDMARKS!
   const diagLawnMat = createTiledPbrMaterial('grass', {
     width: 94,
@@ -774,24 +796,6 @@ export function buildAnnArborWorld(scene) {
   placeLandmark3D(buildHatcherLibrary3D(makeLabelTexture, animated), {
     x: 62, z: 115, w: 38, d: 20, h: 34,
     label: 'Hatcher Library', minimapColor: '#991b1b',
-  });
-
-  add3DBuilding({
-    x: 64, z: -4, w: 34, d: 16, h: 18.5,
-    wallMat: collegiateBrickMat,
-    label: 'Chemistry Bldg',
-    signText: 'UM CHEMISTRY',
-    signFace: 'south',
-    minimapColor: '#7f1d1d',
-  });
-
-  add3DBuilding({
-    x: 98, z: 56, w: 14, d: 44, h: 17.5,
-    wallMat: ARCH_MATS.limestone,
-    label: 'Randall Lab',
-    signText: 'RANDALL PHYSICS',
-    signFace: 'west',
-    minimapColor: '#94a3b8',
   });
 
   placeLandmark3D(buildBurtonTower3D(), {
@@ -915,6 +919,17 @@ export function buildAnnArborWorld(scene) {
   placeLandmark3D(buildYostArena3D(makeLabelTexture), {
     x: -55, z: 192, w: 36, d: 33, h: 23,
     label: 'Yost Ice Arena', minimapColor: '#1e3a8a',
+  });
+
+  // 3B. CENTRAL / MAIN CAMPUS INFILL — MASON/HAVEN & FISHBOWL, CHEMISTRY, KRAUS, RANDALL, DANA (SEAS), CLEMENTS, SHAPIRO,
+  //     MICHIGAN LEAGUE, MLB, INGALLS MALL PROMENADE, MARTHA COOK, LS&A, WEILL HALL (FORD SCHOOL), EAST HALL, SOUTH QUAD & WALKWAYS!
+  buildCentralCampusInfill3D({
+    worldGroup,
+    placeLandmark3D,
+    props,
+    animated,
+    makeLabelTexture,
+    addTree,
   });
 
   // 4. STATE STREET, WALKABLE NICKELS ARCADE, MICHIGAN THEATER, TOWER PLAZA & 18 MAIN STREET ROWHOUSES!
@@ -1714,27 +1729,6 @@ export function buildAnnArborWorld(scene) {
       maxZ: 985.4,
       height: 6.2,
       label: 'Costco Fuel Island',
-    });
-  }
-
-  // Shared batched deciduous tree collector (declared before North Campus so Gerstacker Grove trees batch cleanly!)
-  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x4f3623, roughness: 0.94 });
-  const canopyMats = [
-    new THREE.MeshStandardMaterial({ color: 0x2b6830, roughness: 0.84 }),
-    new THREE.MeshStandardMaterial({ color: 0x3b7d34, roughness: 0.84 }),
-    new THREE.MeshStandardMaterial({ color: 0xc86a19, roughness: 0.82 }),
-    new THREE.MeshStandardMaterial({ color: 0xa83226, roughness: 0.82 }),
-  ];
-
-  const treeInstances = [];
-  function addTree(tx, tz, scale = 1, baseY = 0) {
-    const matIdx = Math.abs(Math.round(tx * 3 + tz * 7)) % canopyMats.length;
-    treeInstances.push({ tx, tz, scale, baseY, matIdx });
-    trees.push({ x: tx, z: tz, r: 2.1 * scale, h: baseY + 7.2 * scale });
-    const trunkR = Math.max(0.36, Math.min(0.64, 0.46 * scale));
-    registerCircleCollider(tx, tz, trunkR, 'Tree Trunk', {
-      height: baseY + 7.2 * scale,
-      kind: 'tree',
     });
   }
 

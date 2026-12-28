@@ -590,35 +590,53 @@ export class PedestrianManager {
       charOpts = preset;
     }
 
-    // Keep spawned pedestrians cleanly clear of solid tree trunks & heavy poles (without pushing into buildings!)
-    if (this.world?.forEachNearbyCircleCollider) {
-      let nudged = false;
-      this.world.forEachNearbyCircleCollider(x, z, 1.4, (c) => {
-        const minD = c.r + 0.55;
-        const dx = x - c.x;
-        const dz = z - c.z;
-        const dSq = dx * dx + dz * dz;
-        if (dSq < minD * minD) {
-          const d = Math.sqrt(dSq) || 0.001;
-          x = c.x + (dx / d) * (minD + 0.05);
-          z = c.z + (dz / d) * (minD + 0.05);
-          nudged = true;
+    // Keep spawned pedestrians cleanly clear of solid tree trunks, twin-post monoliths & building walls
+    if (this.world) {
+      for (let pass = 0; pass < 4; pass++) {
+        let moved = false;
+        if (this.world.forEachNearbyCircleCollider) {
+          this.world.forEachNearbyCircleCollider(x, z, 1.8, (c) => {
+            const minD = c.r + 0.56;
+            const dx = x - c.x;
+            const dz = z - c.z;
+            const dSq = dx * dx + dz * dz;
+            if (dSq < minD * minD) {
+              const d = Math.sqrt(dSq) || 0.001;
+              x = c.x + (dx / d) * (minD + 0.06);
+              z = c.z + (dz / d) * (minD + 0.06);
+              moved = true;
+            }
+          });
         }
-      });
-      if (nudged && this.world?.colliders) {
-        const pr = 0.65;
-        for (const c of this.world.colliders) {
-          const cx = Math.max(c.minX, Math.min(x, c.maxX));
-          const cz = Math.max(c.minZ, Math.min(z, c.maxZ));
-          const dx = x - cx;
-          const dz = z - cz;
-          const dSq = dx * dx + dz * dz;
-          if (dSq < pr * pr) {
-            const d = Math.sqrt(dSq) || 0.001;
-            x = cx + (dx / d) * pr;
-            z = cz + (dz / d) * pr;
+        if (this.world.colliders) {
+          const pr = 0.65;
+          for (const c of this.world.colliders) {
+            const cx = Math.max(c.minX, Math.min(x, c.maxX));
+            const cz = Math.max(c.minZ, Math.min(z, c.maxZ));
+            const dx = x - cx;
+            const dz = z - cz;
+            const dSq = dx * dx + dz * dz;
+            if (dSq < pr * pr) {
+              if (dSq < 1e-6) {
+                const dMinX = Math.abs(x - c.minX);
+                const dMaxX = Math.abs(c.maxX - x);
+                const dMinZ = Math.abs(z - c.minZ);
+                const dMaxZ = Math.abs(c.maxZ - z);
+                const m = Math.min(dMinX, dMaxX, dMinZ, dMaxZ);
+                if (m === dMinX) x = c.minX - pr;
+                else if (m === dMaxX) x = c.maxX + pr;
+                else if (m === dMinZ) z = c.minZ - pr;
+                else z = c.maxZ + pr;
+              } else {
+                const d = Math.sqrt(dSq);
+                x = cx + (dx / d) * pr;
+                z = cz + (dz / d) * pr;
+              }
+              moved = true;
+            }
           }
         }
+        if (!moved) break;
       }
     }
 

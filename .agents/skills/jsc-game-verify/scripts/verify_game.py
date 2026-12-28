@@ -81,6 +81,7 @@ MODULES = [
     'downtownAndAmtrak3D.js',
     'southSide3D.js',
     'burnsPark3D.js',
+    'centralInfill3D.js',
     'streetscape.js',
     'environment.js',
     'parkingLots.js',
