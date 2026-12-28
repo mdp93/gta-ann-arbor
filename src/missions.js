@@ -55,6 +55,28 @@ export const MISSION_DEFS = [
     startZ: -585,
     reward: 3500,
   },
+  {
+    id: 'recital_sabotage',
+    shortLabel: 'O',
+    title: 'Recital Sabotage',
+    category: 'campus',
+    order: 5,
+    requires: ['north_campus_delivery'],
+    startX: -158,
+    startZ: -456,
+    reward: 4200,
+  },
+  {
+    id: 'quad_chaos',
+    shortLabel: 'Q',
+    title: 'Quad Chaos',
+    category: 'campus',
+    order: 6,
+    requires: ['recital_sabotage'],
+    startX: 18,
+    startZ: -445,
+    reward: 4800,
+  },
 
   // --- Act 2 / Downtown & Heist Chain ---
   {
@@ -115,12 +137,23 @@ export const MISSION_DEFS = [
     reward: 4200,
   },
   {
+    id: 'bowling_takedown',
+    shortLabel: 'X',
+    title: 'Bowling Alley Takedown',
+    category: 'south_side',
+    order: 2,
+    requires: ['briarwood_drift'],
+    startX: 22,
+    startZ: 654,
+    reward: 4400,
+  },
+  {
     id: 'costco_run',
     shortLabel: 'C',
     title: 'Costco Run Gone Wrong',
     category: 'south_side',
-    order: 2,
-    requires: ['briarwood_drift'],
+    order: 3,
+    requires: ['bowling_takedown'],
     startX: 184,
     startZ: 980,
     reward: 4600,
@@ -130,30 +163,52 @@ export const MISSION_DEFS = [
     shortLabel: 'L',
     title: 'Sand Trap Sabotage',
     category: 'south_side',
-    order: 3,
+    order: 4,
     requires: ['costco_run'],
     startX: -240,
     startZ: 502,
     reward: 4400,
   },
   {
+    id: 'buhr_stunt_run',
+    shortLabel: 'J',
+    title: 'Buhr Park Sled-Hill Stunt Run',
+    category: 'south_side',
+    order: 5,
+    requires: ['sand_trap_sabotage'],
+    startX: 255,
+    startZ: 662,
+    reward: 4600,
+  },
+  {
     id: 'burns_park_getaway',
     shortLabel: 'P',
     title: 'Burns Park Getaway',
     category: 'south_side',
-    order: 4,
-    requires: ['sand_trap_sabotage'],
+    order: 6,
+    requires: ['buhr_stunt_run'],
     startX: 180,
     startZ: 325,
     reward: 4800,
+  },
+  {
+    id: 'penthouse_express',
+    shortLabel: 'V',
+    title: 'Penthouse Express',
+    category: 'south_side',
+    order: 7,
+    requires: ['burns_park_getaway'],
+    startX: 32,
+    startZ: 696,
+    reward: 5200,
   },
   {
     id: 'aerial_recon_a2',
     shortLabel: 'A',
     title: 'Aerial Recon: Over Ann Arbor',
     category: 'south_side',
-    order: 5,
-    requires: ['burns_park_getaway'],
+    order: 8,
+    requires: ['penthouse_express'],
     startX: -222,
     startZ: 1122,
     reward: 6500,
@@ -251,6 +306,69 @@ function createAerialRingMesh(color = 0x38bdf8, radius = 14) {
   );
   group.add(halo);
 
+  return group;
+}
+
+function createDronePartMesh() {
+  const group = new THREE.Group();
+  const core = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.42, 0),
+    new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+  );
+  core.position.y = 0.95;
+  group.add(core);
+
+  const frame = new THREE.Mesh(
+    new THREE.BoxGeometry(1.15, 0.14, 0.22),
+    new THREE.MeshBasicMaterial({ color: 0xffcb05 })
+  );
+  frame.position.y = 0.95;
+  group.add(frame);
+
+  const cross = new THREE.Mesh(
+    new THREE.BoxGeometry(0.22, 0.14, 1.15),
+    new THREE.MeshBasicMaterial({ color: 0xffcb05 })
+  );
+  cross.position.y = 0.95;
+  group.add(cross);
+
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.75, 1.05, 20),
+    new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide })
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.12;
+  group.add(ring);
+
+  group.userData.spinParts = [core, frame, cross];
+  return group;
+}
+
+function createDuffelBagMesh() {
+  const group = new THREE.Group();
+  const bag = new THREE.Mesh(
+    new THREE.BoxGeometry(1.25, 0.7, 0.65),
+    new THREE.MeshBasicMaterial({ color: 0xdc2626 })
+  );
+  bag.position.y = 0.85;
+  group.add(bag);
+
+  const strap = new THREE.Mesh(
+    new THREE.BoxGeometry(1.3, 0.2, 0.7),
+    new THREE.MeshBasicMaterial({ color: 0xffcb05 })
+  );
+  strap.position.y = 0.85;
+  group.add(strap);
+
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.85, 1.15, 22),
+    new THREE.MeshBasicMaterial({ color: 0xffcb05, side: THREE.DoubleSide })
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.14;
+  group.add(ring);
+
+  group.userData.spinParts = [bag, strap];
   return group;
 }
 
@@ -855,6 +973,172 @@ export class MissionManager {
       this.active.targetPos = plane
         ? { x: plane.x, z: plane.z }
         : { x: ARB_PLANE_SPAWN.x, z: ARB_PLANE_SPAWN.z };
+    } else if (def.id === 'bowling_takedown') {
+      // Rival Buckeye crew & getaway coupe in the Revel & Roll (Colonial Lanes) south drive aisle
+      const rivalCar = this.vehicleMgr.spawnVehicle('buckeye_car', 68, 668.5, Math.PI / 2, {
+        isParked: true,
+        isMissionVehicle: true,
+        maxHp: 240,
+      });
+      this.active.rivalCar = rivalCar;
+      this.active.spawnedVehicles.push(rivalCar);
+
+      const bagPos = { x: 48, z: 668.5 };
+      const bagMesh = createDuffelBagMesh();
+      bagMesh.position.set(bagPos.x, 0, bagPos.z);
+      this.scene.add(bagMesh);
+      this.active.spawnedProps.push(bagMesh);
+      this.active.bagPos = bagPos;
+      this.active.bagMesh = bagMesh;
+
+      const crewSpots = [
+        { x: 45, z: 668.5 },
+        { x: 54, z: 669.5 },
+        { x: 61, z: 668.5 },
+      ];
+      this.active.crew = [];
+      for (const sp of crewSpots) {
+        const g = this.pedMgr.spawnPed(sp.x, sp.z, { role: 'rival', missionTag: def.id });
+        this.active.spawnedPeds.push(g);
+        this.active.crew.push(g);
+      }
+
+      // Drop-off down W Eisenhower Pkwy past Briarwood Mall
+      this.active.dropPos = { x: -288, z: 615 };
+      this.active.timer = 140;
+      this.active.progress = 0;
+      this.active.objective = 'Take down the rival Buckeye crew in the Revel & Roll lot (0 / 3)!';
+      this.active.targetPos = { x: bagPos.x, z: bagPos.z };
+      this.cb.onToast('Rival Buckeye crew spotted outside Revel & Roll! Neutralize them and grab the duffel bag!');
+    } else if (def.id === 'buhr_stunt_run') {
+      const stuntCar = this.vehicleMgr.spawnVehicle('wolverine_gt', 258, 672, 0, {
+        isParked: true,
+        isMissionVehicle: true,
+        maxHp: 290,
+      });
+      this.active.stuntCar = stuntCar;
+      this.active.spawnedVehicles.push(stuntCar);
+
+      this.active.checkpoints = [
+        { x: 262,   z: 738, y: 0,   label: 'Buhr Park West Trail' },
+        { x: 302.5, z: 760, y: 3.9, label: 'Buhr Park Sled Hill Crest' },
+        { x: 332,   z: 688, y: 0,   label: 'Buhr Park East Promenade' },
+        { x: 240,   z: 615, y: 0,   label: 'Eisenhower & Packard Gate' },
+        { x: 240,   z: 510, y: 0,   label: 'Packard & Granger Ave' },
+        { x: 365,   z: 510, y: 0,   label: 'Granger & Baldwin Hairpin' },
+        { x: 365,   z: 325, y: 0,   label: 'Baldwin & Wells Sweeper' },
+        { x: 240,   z: 325, y: 0,   label: 'Burns Park East Gate' },
+        { x: 240,   z: 240, y: 0,   label: 'Cambridge & Hill Finish' },
+      ];
+      this.active.cpIdx = 0;
+      this.active.timer = 100;
+      this.active.progress = 0;
+      this.active.objective = 'Hop in the stunt Wolverine GT at Buhr Park!';
+      this.active.targetPos = { x: stuntCar.x, z: stuntCar.z };
+    } else if (def.id === 'penthouse_express') {
+      // VIP sports car parked under The Kensington Hotel north porte-cochère valet loop
+      const vipCar = this.vehicleMgr.spawnVehicle('wolverine_gt', 60, 693.5, Math.PI / 2, {
+        isParked: true,
+        isMissionVehicle: true,
+        maxHp: 300,
+      });
+      this.vehicleMgr.resprayVehicle(vipCar, 0xf8fafc);
+      this.vehicleMgr.applyTurboUpgrade(vipCar);
+      this.active.vipCar = vipCar;
+      this.active.spawnedVehicles.push(vipCar);
+
+      for (const [gx, gz] of [[50, 693.5], [70, 693.5]]) {
+        const g = this.pedMgr.spawnPed(gx, gz, { role: 'rival', missionTag: def.id });
+        this.active.spawnedPeds.push(g);
+      }
+
+      // Updated Huron Towers Personal Garage Spot from src/shopsAndSafehouses.js
+      this.active.dropPos = { x: 45.5, z: -353.0 };
+      this.active.timer = 185;
+      this.active.progress = 100;
+      this.active.objective = 'Steal the VIP sports car from The Kensington Hotel valet loop!';
+      this.active.targetPos = { x: vipCar.x, z: vipCar.z };
+    } else if (def.id === 'recital_sabotage') {
+      // Fleeing suspect looping around Earl V. Moore School of Music pond & Bursley Hall (updated coordinates!)
+      const thief = this.pedMgr.spawnPed(-130, -428, {
+        role: 'civilian',
+        archetypeKind: 'jogger',
+        missionTag: def.id,
+      });
+      thief.baseSpeed = 6.6;
+      thief.quadWaypoints = [
+        { x: -130, z: -428 },
+        { x: -130, z: -396 },
+        { x: -186, z: -396 },
+        { x: -186, z: -442 },
+        { x: -192, z: -485 },
+        { x: -192, z: -536 },
+        { x: -158, z: -568 },
+        { x: -124, z: -536 },
+        { x: -124, z: -485 },
+      ];
+      thief.quadWpIdx = 1;
+      thief.quadWpDir = 1;
+
+      // Visual gold trophy & pulsing indicator ring on the fleeing thief
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(0.55, 0.82, 18),
+        new THREE.MeshBasicMaterial({ color: 0xffcb05, side: THREE.DoubleSide })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.16;
+      thief.mesh.add(ring);
+
+      const trophy = new THREE.Mesh(
+        new THREE.BoxGeometry(0.45, 0.55, 0.25),
+        new THREE.MeshBasicMaterial({ color: 0xffcb05 })
+      );
+      trophy.position.set(0.35, 1.15, 0.28);
+      thief.mesh.add(trophy);
+
+      this.active.thief = thief;
+      this.active.spawnedPeds.push(thief);
+
+      const accomplice = this.pedMgr.spawnPed(-132, -438, { role: 'rival', missionTag: def.id });
+      this.active.spawnedPeds.push(accomplice);
+
+      this.active.returnPos = { x: -158, z: -456 };
+      this.active.timer = 110;
+      this.active.progress = 0;
+      this.active.objective = 'Intercept the fleeing thief around the Music Pond & Bursley Hall!';
+      this.active.targetPos = { x: thief.x, z: thief.z };
+      this.cb.onToast('A rival stole the recital score & trophy! Chase them down around the pond & Bursley!');
+    } else if (def.id === 'quad_chaos') {
+      // Scattered robotics/drone parts across car-free Gerstacker Grove Quad (clear of colliders & pond!)
+      const partSpots = [
+        { x: -16,  z: -498, label: 'Sand Volleyball Courts' },
+        { x: -16,  z: -483, label: 'Grove Pergola Swings' },
+        { x: 52.5, z: -454, label: 'East Lurie Pergola Swing' },
+        { x: -53,  z: -476, label: 'Stamps Courtyard Walkway' },
+        { x: 38,   z: -514, label: 'Beyster EECS Walkway' },
+        { x: 78,   z: -434, label: 'Reflection Pond Boardwalk' },
+      ];
+      this.active.parts = [];
+      for (const sp of partSpots) {
+        const mesh = createDronePartMesh();
+        mesh.position.set(sp.x, 0, sp.z);
+        this.scene.add(mesh);
+        this.active.spawnedProps.push(mesh);
+        this.active.parts.push({ ...sp, mesh, collected: false });
+      }
+
+      // Light campus security patrol on the walkways
+      for (const [sx, sz] of [[6, -480], [56, -486]]) {
+        const sec = this.pedMgr.spawnPed(sx, sz, { role: 'cop', missionTag: def.id });
+        this.active.spawnedPeds.push(sec);
+      }
+
+      this.active.heatTriggered = false;
+      this.active.timer = 95;
+      this.active.progress = 0;
+      this.active.objective = `Collect all scattered drone parts on Gerstacker Grove (0 / ${partSpots.length})!`;
+      this.active.targetPos = { x: partSpots[0].x, z: partSpots[0].z };
+      this.cb.onToast('Lab drone exploded over Gerstacker Grove! Recover all 6 parts & dodge campus security!');
     }
   }
 
@@ -1299,7 +1583,7 @@ export class MissionManager {
       }
     }
 
-    // Mission 13: Sand Trap Sabotage (South Side Chain #3)
+    // Mission 13: Sand Trap Sabotage (South Side Chain #4)
     else if (m.def.id === 'sand_trap_sabotage') {
       for (const c of m.cases) {
         if (c.collected) continue;
@@ -1464,6 +1748,215 @@ export class MissionManager {
       }
     }
 
+    // Mission 17: Bowling Alley Takedown (South Side Chain #2)
+    else if (m.def.id === 'bowling_takedown') {
+      if (m.bagMesh && m.bagMesh.visible) {
+        for (const sp of m.bagMesh.userData.spinParts || []) {
+          sp.rotation.y = t * 2.2;
+          sp.position.y = 0.85 + Math.sin(t * 2.6) * 0.16;
+        }
+      }
+      if (m.stage === 0) {
+        const aliveCrew = m.crew.filter((p) => !p.dead && p.hp > 0);
+        const down = m.crew.length - aliveCrew.length;
+        m.progress = (down / m.crew.length) * 45;
+        m.objective = `Take down the rival Buckeye crew in the Revel & Roll lot (${down} / ${m.crew.length})!`;
+        if (aliveCrew.length === 0) {
+          m.stage = 1;
+          m.progress = 50;
+          m.objective = 'Grab the Buckeye duffel bag in the Revel & Roll lot!';
+          m.targetPos = m.bagPos;
+          this.gpsTimer = 0;
+          this.cb.onToast('Crew neutralized! Grab the duffel bag before AAPD rolls up!');
+        } else {
+          aliveCrew.sort((a, b) => Math.hypot(a.x - player.x, a.z - player.z) - Math.hypot(b.x - player.x, b.z - player.z));
+          m.targetPos = { x: aliveCrew[0].x, z: aliveCrew[0].z };
+          this.objectiveBeacon.visible = true;
+          this.objectiveBeacon.position.set(aliveCrew[0].x, 0, aliveCrew[0].z);
+        }
+      } else if (m.stage === 1) {
+        m.objective = 'Grab the Buckeye duffel bag in the Revel & Roll lot!';
+        m.targetPos = m.bagPos;
+        this.objectiveBeacon.visible = true;
+        this.objectiveBeacon.position.set(m.bagPos.x, 0, m.bagPos.z);
+        if (Math.hypot(player.x - m.bagPos.x, player.z - m.bagPos.z) < 4.8) {
+          m.stage = 2;
+          m.progress = 75;
+          m.objective = 'Escape AAPD pursuit down Eisenhower Pkwy to the drop-off!';
+          m.targetPos = m.dropPos;
+          this.gpsTimer = 0;
+          if (m.bagMesh) m.bagMesh.visible = false;
+          this.audio.playCash();
+          this.policeMgr.setWantedLevel(player, 2, 'REVEL & ROLL TAKEDOWN — 2 STARS');
+          this.cb.onToast('Duffel bag secured! Blast west down Eisenhower Pkwy to the drop-off!');
+        }
+      } else if (m.stage === 2) {
+        m.objective = 'Escape AAPD pursuit down Eisenhower Pkwy to the drop-off!';
+        m.targetPos = m.dropPos;
+        this.objectiveBeacon.visible = true;
+        this.objectiveBeacon.position.set(m.dropPos.x, 0, m.dropPos.z);
+        if (Math.hypot(player.x - m.dropPos.x, player.z - m.dropPos.z) < 10.0) {
+          this.completeMission(player);
+          return;
+        }
+      }
+    }
+
+    // Mission 18: Buhr Park Sled-Hill Stunt Run (South Side Chain #5)
+    else if (m.def.id === 'buhr_stunt_run') {
+      if (m.stuntCar && m.stuntCar.destroyed) {
+        this.failMission('Your stunt car was wrecked!');
+        return;
+      }
+      if (m.stage === 0) {
+        m.targetPos = { x: m.stuntCar.x, z: m.stuntCar.z };
+        this.objectiveBeacon.visible = true;
+        this.objectiveBeacon.position.set(m.stuntCar.x, 0, m.stuntCar.z);
+        if (player.inVehicle) {
+          m.stage = 1;
+          const cp0 = m.checkpoints[0];
+          m.targetPos = { x: cp0.x, z: cp0.z };
+          m.objective = `Checkpoint 1/${m.checkpoints.length}: ${cp0.label}`;
+          this.gpsTimer = 0;
+          this.cb.onToast('Charge across Buhr Park, crest the Sled Hill & tear north through Burns Park!');
+        }
+      } else if (m.stage === 1) {
+        const cp = m.checkpoints[m.cpIdx];
+        m.targetPos = { x: cp.x, z: cp.z };
+        m.progress = (m.cpIdx / m.checkpoints.length) * 100;
+        m.objective = `Checkpoint ${m.cpIdx + 1}/${m.checkpoints.length}: ${cp.label}`;
+        this.objectiveBeacon.visible = true;
+        this.objectiveBeacon.position.set(cp.x, cp.y || 0, cp.z);
+
+        if (player.inVehicle && Math.hypot(player.x - cp.x, player.z - cp.z) < 11.5) {
+          this.audio.playCash();
+          m.cpIdx++;
+          if (m.cpIdx >= m.checkpoints.length) {
+            const timeBonus = m.timer >= 30 ? 800 : m.timer >= 15 ? 400 : 0;
+            const bonusLabel = timeBonus > 0 ? `+$${timeBonus.toLocaleString()} Speed Run Bonus` : '';
+            this.completeMission(player, timeBonus, bonusLabel);
+            return;
+          }
+          const nxt = m.checkpoints[m.cpIdx];
+          this.cb.onToast(`Checkpoint ${m.cpIdx}/${m.checkpoints.length} cleared! Next: ${nxt.label}`);
+        } else if (!player.inVehicle) {
+          m.objective = `Get back in a vehicle to hit ${cp.label}!`;
+        }
+      }
+    }
+
+    // Mission 19: Penthouse Express (South Side Chain #7 — South Side -> North Campus)
+    else if (m.def.id === 'penthouse_express') {
+      if (m.vipCar.destroyed) {
+        this.failMission('The VIP sports car was wrecked!');
+        return;
+      }
+      const integrityPct = Math.max(0, Math.min(100, Math.round((m.vipCar.hp / m.vipCar.maxHp) * 100)));
+      m.progress = integrityPct;
+      if (m.stage === 0) {
+        m.targetPos = { x: m.vipCar.x, z: m.vipCar.z };
+        this.objectiveBeacon.visible = true;
+        this.objectiveBeacon.position.set(m.vipCar.x, 0, m.vipCar.z);
+        if (player.inVehicle === m.vipCar) {
+          m.stage = 1;
+          m.objective = `Deliver VIP GT to Huron Towers Garage (Integrity: ${integrityPct}%)`;
+          m.targetPos = m.dropPos;
+          this.gpsTimer = 0;
+          this.policeMgr.setWantedLevel(player, 2, 'KENSINGTON VIP CARJACK — 2 STARS');
+          this.cb.onToast('VIP GT stolen! Keep it clean & deliver it to the Huron Towers Garage on North Campus!');
+        }
+      } else if (m.stage === 1) {
+        if (player.inVehicle !== m.vipCar) {
+          m.objective = `Get back inside the VIP sports car! (Integrity: ${integrityPct}%)`;
+          m.targetPos = { x: m.vipCar.x, z: m.vipCar.z };
+          this.objectiveBeacon.visible = true;
+          this.objectiveBeacon.position.set(m.vipCar.x, 0, m.vipCar.z);
+        } else {
+          m.objective = `Deliver VIP GT to Huron Towers Garage (Integrity: ${integrityPct}%)`;
+          m.targetPos = m.dropPos;
+          this.objectiveBeacon.visible = true;
+          this.objectiveBeacon.position.set(m.dropPos.x, 0, m.dropPos.z);
+          if (Math.hypot(player.x - m.dropPos.x, player.z - m.dropPos.z) < 8.5) {
+            const bonus = integrityPct >= 90 ? 1800 : integrityPct >= 75 ? 1000 : integrityPct >= 50 ? 500 : 0;
+            const bonusLabel = bonus > 0 ? `+$${bonus.toLocaleString()} Clean Delivery Bonus (${integrityPct}%)` : '';
+            this.completeMission(player, bonus, bonusLabel);
+            return;
+          }
+        }
+      }
+    }
+
+    // Mission 20: Recital Sabotage (Campus Chain #5 — North Campus)
+    else if (m.def.id === 'recital_sabotage') {
+      if (m.stage === 0) {
+        const thief = m.thief;
+        const dist = Math.hypot(player.x - thief.x, player.z - thief.z);
+        if (thief.dead || thief.hp <= 0 || dist < 4.2) {
+          const idx = this.pedMgr.peds.indexOf(thief);
+          if (idx !== -1) {
+            this.pedMgr.group.remove(thief.mesh);
+            this.pedMgr.peds.splice(idx, 1);
+          }
+          m.stage = 1;
+          m.progress = 55;
+          m.objective = 'Return the stolen sheet music & trophy to the School of Music entrance!';
+          m.targetPos = m.returnPos;
+          this.gpsTimer = 0;
+          this.audio.playCash();
+          this.cb.onToast('Stolen score & trophy recovered! Return to Earl V. Moore School of Music!');
+        } else {
+          m.progress = Math.max(0, Math.min(45, Math.round((1 - Math.min(1, dist / 90)) * 45)));
+          m.objective = 'Intercept the fleeing thief around the Music Pond & Bursley Hall!';
+          m.targetPos = { x: thief.x, z: thief.z };
+          this.objectiveBeacon.visible = true;
+          this.objectiveBeacon.position.set(thief.x, 0, thief.z);
+        }
+      } else if (m.stage === 1) {
+        m.objective = 'Return the stolen sheet music & trophy to the School of Music entrance!';
+        m.targetPos = m.returnPos;
+        this.objectiveBeacon.visible = true;
+        this.objectiveBeacon.position.set(m.returnPos.x, 0, m.returnPos.z);
+        if (Math.hypot(player.x - m.returnPos.x, player.z - m.returnPos.z) < 6.5) {
+          this.completeMission(player);
+          return;
+        }
+      }
+    }
+
+    // Mission 21: Quad Chaos (Campus Chain #6 — North Campus Quad / Gerstacker Grove)
+    else if (m.def.id === 'quad_chaos') {
+      for (const part of m.parts) {
+        if (part.collected) continue;
+        for (const sp of part.mesh.userData.spinParts || []) {
+          sp.rotation.y = t * 2.5;
+          sp.position.y = 0.95 + Math.sin(t * 2.8 + part.x) * 0.18;
+        }
+        if (Math.hypot(player.x - part.x, player.z - part.z) < 4.8) {
+          part.collected = true;
+          part.mesh.visible = false;
+          this.audio.playCash();
+          this.cb.onToast(`Recovered drone part near ${part.label}!`);
+          if (!m.heatTriggered) {
+            m.heatTriggered = true;
+            this.policeMgr.setWantedLevel(player, 1, 'QUAD SECURITY ALERT — 1 STAR');
+          }
+        }
+      }
+      const left = m.parts.filter((p) => !p.collected);
+      const got = m.parts.length - left.length;
+      m.progress = (got / m.parts.length) * 100;
+      m.objective = `Collect scattered drone parts on Gerstacker Grove (${got} / ${m.parts.length})!`;
+
+      if (left.length === 0) {
+        this.completeMission(player);
+        return;
+      }
+      left.sort((a, b) => Math.hypot(a.x - player.x, a.z - player.z) - Math.hypot(b.x - player.x, b.z - player.z));
+      m.targetPos = { x: left[0].x, z: left[0].z };
+      this.objectiveBeacon.visible = true;
+      this.objectiveBeacon.position.set(left[0].x, 0, left[0].z);
+    }
+
     // Recompute GPS path along Ann Arbor roads every 0.35s (skip road routing during aerial recon)
     if (m.def.id === 'aerial_recon_a2' && m.stage >= 1) {
       this.gpsPath = [];
@@ -1503,6 +1996,46 @@ export class MissionManager {
             markerType: 'objective',
             missionId: this.active.def.id,
           }));
+      }
+      if (this.active.def.id === 'quad_chaos' && this.active.parts) {
+        return this.active.parts
+          .filter((p) => !p.collected)
+          .map((p) => ({
+            x: p.x,
+            z: p.z,
+            color: '#38bdf8',
+            shortLabel: '!',
+            title: `Drone Part (${p.label})`,
+            markerType: 'objective',
+            missionId: this.active.def.id,
+          }));
+      }
+      if (this.active.def.id === 'bowling_takedown' && this.active.stage === 0 && this.active.crew) {
+        const alive = this.active.crew.filter((p) => !p.dead && p.hp > 0);
+        if (alive.length) {
+          return alive.map((p) => ({
+            x: p.x,
+            z: p.z,
+            color: '#ef4444',
+            shortLabel: '!',
+            title: 'Rival Buckeye Crew',
+            markerType: 'objective',
+            missionId: this.active.def.id,
+          }));
+        }
+      }
+      if (this.active.def.id === 'recital_sabotage' && this.active.stage === 0 && this.active.thief) {
+        return [
+          {
+            x: this.active.thief.x,
+            z: this.active.thief.z,
+            color: '#ef4444',
+            shortLabel: '!',
+            title: 'Fleeing Recital Thief',
+            markerType: 'objective',
+            missionId: this.active.def.id,
+          },
+        ];
       }
       if (!this.active.targetPos) return [];
       return [
