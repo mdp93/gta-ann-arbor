@@ -13,7 +13,16 @@ import {
 } from './worldData.js';
 import { makeLabelTexture } from './worldBuilder.js';
 import { createContactShadowMesh, updateContactShadow } from './environment.js';
-import { buildRealisticCharacter } from './characterModel.js';
+import { buildRealisticCharacter, applyMotorcycleRiderPose } from './characterModel.js';
+
+const SCOOTER_RIDER_PRESETS = [
+  { archetype: 'um_student', shirtColor: 0x00274c, sleeveColor: 0x00274c, trimColor: 0xffcb05, pantsColor: 0x1e293b, shoeColor: 0x111827, hairStyle: 'winged_helmet', hasBackpack: true, backpackColor: 0x0f172a },
+  { archetype: 'townie', shirtColor: 0x1e293b, sleeveColor: 0x0f172a, trimColor: 0xff5a1f, pantsColor: 0x334155, shoeColor: 0x111827, hairStyle: 'cap', hasSunglasses: true, hasBackpack: false },
+  { archetype: 'um_student', shirtColor: 0xffcb05, sleeveColor: 0x00274c, trimColor: 0x00274c, pantsColor: 0x0f172a, shoeColor: 0xf8fafc, hairStyle: 'beanie', hasSunglasses: true, hasBackpack: true, backpackColor: 0x00274c },
+  { archetype: 'jogger', shirtColor: 0xea580c, sleeveColor: 0x1e293b, trimColor: 0xf8fafc, pantsColor: 0x0f172a, shoeColor: 0x111827, hairStyle: 'short', hasVisor: true, hasBackpack: false },
+  { archetype: 'varsity', shirtColor: 0x00274c, sleeveColor: 0xfef08a, trimColor: 0xffcb05, pantsColor: 0x111827, shoeColor: 0xf8fafc, hairStyle: 'winged_helmet', hasBackpack: false },
+  { archetype: 'hacker', shirtColor: 0x334155, sleeveColor: 0x1e293b, trimColor: 0x38bdf8, pantsColor: 0x0f172a, shoeColor: 0x111827, hairStyle: 'cap', hasHeadphones: true, hasBackpack: true, backpackColor: 0x1e293b },
+];
 
 const CYCLIST_PRESETS = [
   { archetype: 'um_student', shirtColor: 0x00274c, sleeveColor: 0x00274c, trimColor: 0xffcb05, pantsColor: 0x1e293b, shoeColor: 0xf8fafc, hairStyle: 'cap', hasBackpack: true, backpackColor: 0x0f172a },
@@ -2095,6 +2104,8 @@ export class VehicleManager {
 
     if (typeId === 'bicycle' && v.hasDriver && !v.isParked && !v.isPlayerControlled) {
       this.attachBicycleRider(v);
+    } else if (typeId === 'scooter' && v.hasDriver && !v.isParked && !v.isPlayerControlled) {
+      this.attachScooterRider(v);
     }
 
     this.vehicles.push(v);
@@ -2123,6 +2134,26 @@ export class VehicleManager {
       v.riderRig.group.parent.remove(v.riderRig.group);
     }
     v.riderRig = null;
+  }
+
+  attachScooterRider(v) {
+    if (!v || v.typeId !== 'scooter' || v.riderRig || !v.bodyGroup) return;
+    const preset = SCOOTER_RIDER_PRESETS[Math.floor(Math.random() * SCOOTER_RIDER_PRESETS.length)];
+    const rig = buildRealisticCharacter({
+      ...preset,
+      heightScale: 0.97 + Math.random() * 0.06,
+      buildScale: 0.96 + Math.random() * 0.08,
+      includeContactShadow: false,
+    });
+    rig.group.scale.set(0.94, 0.94, 0.94);
+    rig.group.position.set(0, 0.14, -0.26);
+    applyMotorcycleRiderPose(rig, v.steerSmooth || 0, v.bodyRoll || 0);
+    v.bodyGroup.add(rig.group);
+    v.riderRig = rig;
+  }
+
+  detachScooterRider(v) {
+    this.detachBicycleRider(v);
   }
 
   // Maize 'n' Spray Custom Tuning Helpers (Persisted in Safehouse Garages!)
@@ -2570,7 +2601,7 @@ export class VehicleManager {
         }
       }
 
-      // Guarantee every active moving ambient bicycle has an articulated NPC rider seated & pedaling
+      // Guarantee every active moving ambient bicycle & scooter/motorcycle has an articulated NPC rider
       if (v.typeId === 'bicycle') {
         const shouldHaveNpcRider = Boolean(v.hasDriver && !v.isParked && !v.isPlayerControlled && !v.destroyed);
         if (shouldHaveNpcRider) {
@@ -2579,6 +2610,14 @@ export class VehicleManager {
           applyBicycleRiderPose(v.riderRig, v.pedalPhase, v.steerSmooth || 0);
         } else if (v.riderRig) {
           this.detachBicycleRider(v);
+        }
+      } else if (v.typeId === 'scooter') {
+        const shouldHaveNpcRider = Boolean(v.hasDriver && !v.isParked && !v.isPlayerControlled && !v.destroyed);
+        if (shouldHaveNpcRider) {
+          if (!v.riderRig) this.attachScooterRider(v);
+          applyMotorcycleRiderPose(v.riderRig, v.steerSmooth || 0, v.bodyRoll || 0);
+        } else if (v.riderRig) {
+          this.detachScooterRider(v);
         }
       }
 

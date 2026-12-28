@@ -1524,3 +1524,61 @@ export function animateCharacterRig(rig, {
   rig.elbowR.rotation.x = dampAngle(rig.elbowR.rotation.x, elbRX, armAlpha);
   rig.elbowR.rotation.z = dampAngle(rig.elbowR.rotation.z, elbRZ, armAlpha);
 }
+
+/**
+ * Poses an articulated character rig seated straddling a scooter/motorcycle,
+ * leaning slightly forward with both hands gripping the handlebars.
+ */
+export function applyMotorcycleRiderPose(rig, steerSmooth = 0, leanAngle = 0) {
+  if (!rig) return;
+  if (rig.bodyRoot) rig.bodyRoot.position.set(0, 0, 0);
+  if (rig.pelvisGroup) {
+    rig.pelvisGroup.rotation.set(0.08, 0, leanAngle * 0.25);
+  }
+  if (rig.spineGroup) {
+    rig.spineGroup.rotation.set(0.32, -steerSmooth * 0.08, -steerSmooth * 0.06 + leanAngle * 0.35);
+  }
+  if (rig.headGroup) {
+    rig.headGroup.rotation.set(-0.24, steerSmooth * 0.22, -leanAngle * 0.2);
+  }
+
+  // Arms reaching forward onto the scooter/motorcycle handlebars
+  if (rig.armL) rig.armL.rotation.set(-0.98 + steerSmooth * 0.14, 0, -0.14);
+  if (rig.elbowL) rig.elbowL.rotation.set(-0.32, 0, 0);
+  if (rig.armR) rig.armR.rotation.set(-0.98 - steerSmooth * 0.14, 0, 0.14);
+  if (rig.elbowR) rig.elbowR.rotation.set(-0.32, 0, 0);
+
+  // Legs seated straddling the saddle with knees bent and feet on the deck/pegs
+  if (rig.legL) {
+    rig.legL.rotation.set(-1.12, 0, -0.20);
+  }
+  if (rig.kneeL) rig.kneeL.rotation.set(1.22, 0, 0);
+  if (rig.ankleL) rig.ankleL.rotation.set(-0.14, 0, 0);
+
+  if (rig.legR) {
+    rig.legR.rotation.set(-1.12, 0, 0.20);
+  }
+  if (rig.kneeR) rig.kneeR.rotation.set(1.22, 0, 0);
+  if (rig.ankleR) rig.ankleR.rotation.set(-0.14, 0, 0);
+}
+
+/**
+ * Resets an articulated character rig back to a clean neutral standing posture.
+ */
+export function resetCharacterPose(rig) {
+  if (!rig) return;
+  if (rig.bodyRoot) rig.bodyRoot.position.set(0, 0, 0);
+  if (rig.pelvisGroup) rig.pelvisGroup.rotation.set(0, 0, 0);
+  if (rig.spineGroup) rig.spineGroup.rotation.set(0, 0, 0);
+  if (rig.headGroup) rig.headGroup.rotation.set(0, 0, 0);
+  if (rig.armL) rig.armL.rotation.set(0, 0, 0);
+  if (rig.elbowL) rig.elbowL.rotation.set(0, 0, 0);
+  if (rig.armR) rig.armR.rotation.set(0, 0, 0);
+  if (rig.elbowR) rig.elbowR.rotation.set(0, 0, 0);
+  if (rig.legL) rig.legL.rotation.set(0, 0, 0);
+  if (rig.kneeL) rig.kneeL.rotation.set(0, 0, 0);
+  if (rig.ankleL) rig.ankleL.rotation.set(0, 0, 0);
+  if (rig.legR) rig.legR.rotation.set(0, 0, 0);
+  if (rig.kneeR) rig.kneeR.rotation.set(0, 0, 0);
+  if (rig.ankleR) rig.ankleR.rotation.set(0, 0, 0);
+}

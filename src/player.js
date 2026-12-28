@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RIVER_Z, RIVER_HALF_WIDTH, isInHuronRiver, getSurfaceElevation } from './worldData.js';
 import { updateContactShadow } from './environment.js';
-import { buildRealisticCharacter, animateCharacterRig } from './characterModel.js';
+import { buildRealisticCharacter, animateCharacterRig, applyMotorcycleRiderPose, resetCharacterPose } from './characterModel.js';
 
 // Classic GTA Arsenal: Player starts UNARMED (Fists only)!
 // All melee weapons and firearms must be discovered & picked up around Ann Arbor!
@@ -379,8 +379,15 @@ export class PlayerController {
       this.knockbackVx = 0;
       this.knockbackVz = 0;
       this.setVehicleGrace(1.35, v);
+      if (this.mesh.parent !== this.scene) {
+        this.scene.add(this.mesh);
+      }
+      if (this.rig?.contactShadow) this.rig.contactShadow.visible = true;
+      resetCharacterPose(this.rig);
       this.mesh.visible = true;
       this.mesh.position.set(this.x, this.y, this.z);
+      this.mesh.rotation.set(0, this.heading, 0);
+      this.syncWeaponVisual();
       this.audio.playDoor();
       return;
     }
@@ -405,6 +412,8 @@ export class PlayerController {
 
       if (target.typeId === 'bicycle' && this.vehicleMgr.detachBicycleRider) {
         this.vehicleMgr.detachBicycleRider(target);
+      } else if (target.typeId === 'scooter' && this.vehicleMgr.detachScooterRider) {
+        this.vehicleMgr.detachScooterRider(target);
       }
 
       if (pedMgr) {
@@ -433,7 +442,20 @@ export class PlayerController {
     this.inVehicle = target;
     this.knockbackVx = 0;
     this.knockbackVz = 0;
-    this.mesh.visible = false;
+    if (target.typeId === 'scooter' || target.typeId === 'bicycle') {
+      // Keep player visible & seated on open two-wheelers
+      if (target.bodyGroup) {
+        target.bodyGroup.add(this.mesh);
+        this.mesh.position.set(0, target.typeId === 'scooter' ? 0.14 : 0.08, target.typeId === 'scooter' ? -0.26 : -0.30);
+        this.mesh.rotation.set(0, 0, 0);
+      }
+      if (this.rig?.contactShadow) this.rig.contactShadow.visible = false;
+      if (this.rig?.weaponProp) this.rig.weaponProp.visible = false;
+      applyMotorcycleRiderPose(this.rig, target.steerSmooth || 0, target.bodyRoll || 0);
+      this.mesh.visible = true;
+    } else {
+      this.mesh.visible = false;
+    }
     this.audio.playDoor();
   }
 
@@ -441,6 +463,12 @@ export class PlayerController {
     if (this.inVehicle === v) {
       v.isPlayerControlled = false;
       this.inVehicle = null;
+      if (this.mesh.parent !== this.scene) {
+        this.scene.add(this.mesh);
+      }
+      if (this.rig?.contactShadow) this.rig.contactShadow.visible = true;
+      resetCharacterPose(this.rig);
+      this.syncWeaponVisual();
       this.mesh.visible = true;
     }
     this.vehicleMgr.removeVehicle(v);
@@ -613,6 +641,17 @@ export class PlayerController {
       this.y = this.inVehicle.y;
       this.z = this.inVehicle.z;
       this.heading = this.inVehicle.heading;
+      if (this.inVehicle.typeId === 'scooter' || this.inVehicle.typeId === 'bicycle') {
+        if (this.inVehicle.bodyGroup && this.mesh.parent !== this.inVehicle.bodyGroup) {
+          this.inVehicle.bodyGroup.add(this.mesh);
+          this.mesh.position.set(0, this.inVehicle.typeId === 'scooter' ? 0.14 : 0.08, this.inVehicle.typeId === 'scooter' ? -0.26 : -0.30);
+          this.mesh.rotation.set(0, 0, 0);
+        }
+        if (this.rig?.contactShadow) this.rig.contactShadow.visible = false;
+        if (this.rig?.weaponProp) this.rig.weaponProp.visible = false;
+        this.mesh.visible = true;
+        applyMotorcycleRiderPose(this.rig, this.inVehicle.steerSmooth || 0, this.inVehicle.bodyRoll || 0);
+      }
       return;
     }
 
