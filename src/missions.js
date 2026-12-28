@@ -2,11 +2,18 @@ import * as THREE from 'three';
 import { computeGpsPath, BIG_HOUSE, MAIZE_N_SPRAY, UM_GOLF_SAND_ZONES } from './worldData.js';
 import { ARB_PLANE_SPAWN, isOnArbAirfieldPavement } from './aircraft.js';
 
+export const MISSION_CATEGORY_COLORS = {
+  campus: '#ffcb05',     // Maize Gold
+  heist: '#f97316',      // Amber / Orange
+  south_side: '#06b6d4', // Cyan / Teal
+  rivalry: '#ef4444',    // Crimson / Red
+};
+
 export const MISSION_CATEGORIES = {
-  campus: { label: 'Campus Chain', color: '#ffcb05' },
-  heist: { label: 'Downtown / Heist Chain', color: '#ffcb05' },
-  south_side: { label: 'South Side Chain', color: '#ffcb05' },
-  rivalry: { label: 'Rivalry & Finale', color: '#ffcb05' },
+  campus: { label: 'Campus Chain', color: MISSION_CATEGORY_COLORS.campus },
+  heist: { label: 'Downtown / Heist Chain', color: MISSION_CATEGORY_COLORS.heist },
+  south_side: { label: 'South Side Chain', color: MISSION_CATEGORY_COLORS.south_side },
+  rivalry: { label: 'Rivalry & Finale', color: MISSION_CATEGORY_COLORS.rivalry },
 };
 
 export const MISSION_DEFS = [
@@ -52,7 +59,7 @@ export const MISSION_DEFS = [
     order: 4,
     requires: ['eecs_extraction'],
     startX: -110,
-    startZ: -585,
+    startZ: -571,
     reward: 3500,
   },
   {
@@ -97,8 +104,8 @@ export const MISSION_DEFS = [
     category: 'heist',
     order: 2,
     requires: ['zingermans_heist'],
-    startX: 0,
-    startZ: -30,
+    startX: 14,
+    startZ: -16,
     reward: 4200,
   },
   {
@@ -120,7 +127,7 @@ export const MISSION_DEFS = [
     order: 4,
     requires: ['michigan_theater_heist'],
     startX: 132,
-    startZ: 145,
+    startZ: 159,
     reward: 4600,
   },
 
@@ -133,7 +140,7 @@ export const MISSION_DEFS = [
     order: 1,
     requires: [],
     startX: -150,
-    startZ: 615,
+    startZ: 634,
     reward: 4200,
   },
   {
@@ -233,7 +240,7 @@ export const MISSION_DEFS = [
     category: 'rivalry',
     order: 2,
     requires: ['buckeye_sabotage'],
-    startX: 240,
+    startX: 254,
     startZ: -30,
     reward: 5000,
   },
@@ -245,7 +252,7 @@ export const MISSION_DEFS = [
     order: 3,
     requires: ['north_campus_delivery', 'michigan_theater_heist', 'arboretum_street_race'],
     startX: -56,
-    startZ: -40,
+    startZ: -44,
     reward: 7500,
   },
 ];
@@ -447,7 +454,9 @@ export class MissionManager {
     if (this.isAllCompleted()) {
       const replayDef = MISSION_DEFS.find((d) => d.id === this.replayMissionId) || MISSION_DEFS[MISSION_DEFS.length - 1];
       if (replayDef) {
-        const mesh = createBeaconMesh(0xffcb05, 4.0);
+        const cat = MISSION_CATEGORIES[replayDef.category];
+        const colorHex = cat ? parseInt(cat.color.slice(1), 16) : 0xffcb05;
+        const mesh = createBeaconMesh(colorHex, 4.0);
         mesh.position.set(replayDef.startX, 0, replayDef.startZ);
         this.beaconGroup.add(mesh);
         this.startBeacons.push({ def: replayDef, mesh, isReplay: true });
@@ -457,7 +466,9 @@ export class MissionManager {
 
     const available = this.getUnlockedUncompleted();
     for (const def of available) {
-      const mesh = createBeaconMesh(0xffcb05, 4.0);
+      const cat = MISSION_CATEGORIES[def.category];
+      const colorHex = cat ? parseInt(cat.color.slice(1), 16) : 0xffcb05;
+      const mesh = createBeaconMesh(colorHex, 4.0);
       mesh.position.set(def.startX, 0, def.startZ);
       this.beaconGroup.add(mesh);
       this.startBeacons.push({ def, mesh, isReplay: false });
@@ -2055,7 +2066,7 @@ export class MissionManager {
       return {
         x: b.def.startX,
         z: b.def.startZ,
-        color: '#ffcb05',
+        color: cat ? cat.color : '#ffcb05',
         shortLabel: b.def.shortLabel,
         title: b.isReplay ? `[REPLAY] ${b.def.title}` : `[${b.def.shortLabel}] ${b.def.title}`,
         markerType: 'story',

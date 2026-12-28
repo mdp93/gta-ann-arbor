@@ -6,42 +6,42 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <title>Grand Theft Auto: Ann Arbor</title>
-  <link rel="stylesheet" href="./styles.css?v=56" />
+  <link rel="stylesheet" href="./styles.css?v=57" />
   <script type="importmap">
     {
       "imports": {
         "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js",
         "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
-        "./src/worldData.js": "./src/worldData.js?v=56",
-        "./src/pbrTextures.js": "./src/pbrTextures.js?v=56",
-        "./src/photoTextures.js": "./src/photoTextures.js?v=56",
-        "./src/architecture3D.js": "./src/architecture3D.js?v=56",
-        "./src/landmarks3D.js": "./src/landmarks3D.js?v=56",
-        "./src/kerrytown3D.js": "./src/kerrytown3D.js?v=56",
-        "./src/stateStreet3D.js": "./src/stateStreet3D.js?v=56",
-        "./src/medicalAndArb3D.js": "./src/medicalAndArb3D.js?v=56",
-        "./src/northCampus3D.js": "./src/northCampus3D.js?v=56",
-        "./src/downtownAndAmtrak3D.js": "./src/downtownAndAmtrak3D.js?v=56",
-        "./src/southSide3D.js": "./src/southSide3D.js?v=56",
-        "./src/burnsPark3D.js": "./src/burnsPark3D.js?v=56",
-        "./src/streetscape.js": "./src/streetscape.js?v=56",
-        "./src/parkingLots.js": "./src/parkingLots.js?v=56",
-        "./src/worldBuilder.js": "./src/worldBuilder.js?v=56",
-        "./src/environment.js": "./src/environment.js?v=56",
-        "./src/weather.js": "./src/weather.js?v=56",
-        "./src/minimap.js": "./src/minimap.js?v=56",
-        "./src/vehicles.js": "./src/vehicles.js?v=56",
-        "./src/aircraft.js": "./src/aircraft.js?v=56",
-        "./src/characterModel.js": "./src/characterModel.js?v=56",
-        "./src/player.js": "./src/player.js?v=56",
-        "./src/pedestrians.js": "./src/pedestrians.js?v=56",
-        "./src/police.js": "./src/police.js?v=56",
-        "./src/missions.js": "./src/missions.js?v=56",
-        "./src/collectibles.js": "./src/collectibles.js?v=56",
-        "./src/shopsAndSafehouses.js": "./src/shopsAndSafehouses.js?v=56",
-        "./src/sideHustles.js": "./src/sideHustles.js?v=56",
-        "./src/touchControls.js": "./src/touchControls.js?v=56",
-        "./src/audio.js": "./src/audio.js?v=56"
+        "./src/worldData.js": "./src/worldData.js?v=57",
+        "./src/pbrTextures.js": "./src/pbrTextures.js?v=57",
+        "./src/photoTextures.js": "./src/photoTextures.js?v=57",
+        "./src/architecture3D.js": "./src/architecture3D.js?v=57",
+        "./src/landmarks3D.js": "./src/landmarks3D.js?v=57",
+        "./src/kerrytown3D.js": "./src/kerrytown3D.js?v=57",
+        "./src/stateStreet3D.js": "./src/stateStreet3D.js?v=57",
+        "./src/medicalAndArb3D.js": "./src/medicalAndArb3D.js?v=57",
+        "./src/northCampus3D.js": "./src/northCampus3D.js?v=57",
+        "./src/downtownAndAmtrak3D.js": "./src/downtownAndAmtrak3D.js?v=57",
+        "./src/southSide3D.js": "./src/southSide3D.js?v=57",
+        "./src/burnsPark3D.js": "./src/burnsPark3D.js?v=57",
+        "./src/streetscape.js": "./src/streetscape.js?v=57",
+        "./src/parkingLots.js": "./src/parkingLots.js?v=57",
+        "./src/worldBuilder.js": "./src/worldBuilder.js?v=57",
+        "./src/environment.js": "./src/environment.js?v=57",
+        "./src/weather.js": "./src/weather.js?v=57",
+        "./src/minimap.js": "./src/minimap.js?v=57",
+        "./src/vehicles.js": "./src/vehicles.js?v=57",
+        "./src/aircraft.js": "./src/aircraft.js?v=57",
+        "./src/characterModel.js": "./src/characterModel.js?v=57",
+        "./src/player.js": "./src/player.js?v=57",
+        "./src/pedestrians.js": "./src/pedestrians.js?v=57",
+        "./src/police.js": "./src/police.js?v=57",
+        "./src/missions.js": "./src/missions.js?v=57",
+        "./src/collectibles.js": "./src/collectibles.js?v=57",
+        "./src/shopsAndSafehouses.js": "./src/shopsAndSafehouses.js?v=57",
+        "./src/sideHustles.js": "./src/sideHustles.js?v=57",
+        "./src/touchControls.js": "./src/touchControls.js?v=57",
+        "./src/audio.js": "./src/audio.js?v=57"
       }
     }
   </script>
@@ -139,7 +139,10 @@
         </div>
         <div class="map-legend">
           <span><i class="dot player"></i> You</span>
-          <span><i class="dot mission"></i> Story Mission</span>
+          <span><i class="dot cat-campus"></i> Campus</span>
+          <span><i class="dot cat-heist"></i> Heist</span>
+          <span><i class="dot cat-south"></i> South Side</span>
+          <span><i class="dot cat-rivalry"></i> Rivalry/Finale</span>
           <span><i class="dot hustle"></i> Side Hustle [V]</span>
           <span><i class="dot completed"></i> Completed</span>
           <span><i class="dot safehouse"></i> Safehouse / Shop [G]</span>
@@ -274,6 +277,6 @@
   <!-- Toast Feed (Carjack alerts, police chatter, stunts) -->
   <div id="toast-feed"></div>
 
-  <script type="module" src="./src/main.js?v=56"></script>
+  <script type="module" src="./src/main.js?v=57"></script>
 </body>
 </html>

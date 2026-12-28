@@ -522,6 +522,10 @@ kbd {
 }
 .dot.player { background: #ffffff; border: 2px solid #00274c; }
 .dot.mission { background: #ffcb05; }
+.dot.cat-campus { background: #ffcb05; }
+.dot.cat-heist { background: #f97316; }
+.dot.cat-south { background: #06b6d4; }
+.dot.cat-rivalry { background: #ef4444; }
 .dot.hustle { background: #60a5fa; border-radius: 2px; transform: rotate(45deg) scale(0.82); }
 .dot.completed { background: #64748b; border: 1px solid #cbd5e1; }
 .dot.target { background: #d946ef; }

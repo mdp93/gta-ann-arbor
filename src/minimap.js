@@ -257,7 +257,7 @@ export class MinimapRenderer {
           badge,
           color: m.color || '#ffcb05',
           title: m.title || 'Active Mission Objective',
-          detail: `${district} • Drive into yellow beacon to start`,
+          detail: `${district} • Approach or drive into beacon to start`,
           wx: m.x,
           wz: m.z,
           missionId: m.missionId,
@@ -995,9 +995,9 @@ export class MinimapRenderer {
       if (!m.title || m.isSideHustle || m.isCompleted) continue;
       tryDrawPillLabel(m.title, sx, sy, {
         font: '800 10.5px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
-        fg: '#fef08a',
+        fg: m.color || '#fef08a',
         bg: 'rgba(15, 23, 42, 0.92)',
-        border: 'rgba(255, 203, 5, 0.65)',
+        border: m.color ? `${m.color}b8` : 'rgba(255, 203, 5, 0.65)',
         margin: 4,
         offsets: cardinalOffsets(9),
       });
