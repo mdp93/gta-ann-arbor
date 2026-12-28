@@ -385,8 +385,8 @@ export class PedestrianManager {
     spawnSocialPed(281.5, -72.0, Math.PI / 2, 'jogger');
     spawnSocialPed(284.0, -72.0, -Math.PI / 2, 'townie');
     spawnSocialPed(341.0, 118.0, Math.PI * 0.4, 'jogger');
-    spawnSocialPed(-49.0, -363.5, 0, 'um_student');
-    spawnSocialPed(-46.5, -363.5, -Math.PI / 2, 'professor');
+    spawnSocialPed(75.0, -363.5, 0, 'um_student');
+    spawnSocialPed(77.5, -363.5, -Math.PI / 2, 'professor');
     spawnSocialPed(284.5, -421.5, 0, 'um_student');
     spawnSocialPed(286.8, -421.5, -Math.PI / 2, 'professor');
     spawnSocialPed(-156.8, -571.8, Math.PI, 'um_student');

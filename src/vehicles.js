@@ -2316,7 +2316,7 @@ export class VehicleManager {
     this.spawnVehicle('scooter', 252, -66, 0, { isParked: true, persistent: true });                // Nichols Arboretum Peony Garden Entrance
     this.spawnVehicle('blue_bus', -18, -386.8, Math.PI / 2, { isParked: true, persistent: true });   // Pierpont & Duderstadt / Bonisteel Blvd
     this.spawnVehicle('blue_bus', -158, -577.5, Math.PI / 2, { isParked: true, persistent: true });  // Bursley Hall / Plymouth Rd
-    this.spawnVehicle('wolverine_gt', -46, -373, Math.PI / 2, { isParked: true, persistent: true }); // Huron Towers Bonisteel Blvd
+    this.spawnVehicle('wolverine_gt', 78, -373, Math.PI / 2, { isParked: true, persistent: true }); // Huron Towers Bonisteel Blvd
     this.spawnVehicle('deli_van', -148, -196, Math.PI / 2, { isParked: true, persistent: true });   // Zingerman's Deli
     this.spawnVehicle('student_car', -148, -227.2, Math.PI / 2, { isParked: true, persistent: true }); // Ann Arbor Amtrak Station
     this.spawnVehicle('wolverine_gt', -292.8, -18, 0, { isParked: true, persistent: true });        // Ashley St by Fleetwood Diner

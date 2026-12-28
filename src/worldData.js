@@ -424,7 +424,9 @@ export const BIG_HOUSE = {
 export const DIAG_CENTER = { x: 60, z: 58 };
 
 export const DISTRICTS = [
-  { name: 'HURON TOWERS RIVERFRONT',           minX: -102, maxX: 15,  minZ: -372, maxZ: -335 },
+  { name: 'MITCHELL FIELD RIVERFRONT',           minX: -102, maxX: 35,  minZ: -372, maxZ: -335 },
+  { name: 'HURON TOWERS RIVERFRONT',           minX: 35,   maxX: 118, minZ: -372, maxZ: -335 },
+  { name: 'GALLUP PARK & RIVER TRAILS',        minX: 118,  maxX: 230, minZ: -372, maxZ: -335 },
   { name: 'FULLER COURT & FORD ROBOTICS',      minX: 250,  maxX: 435, minZ: -440, maxZ: -335 },
   { name: 'NORTH CAMPUS — GERSTACKER GROVE',   minX: -115, maxX: 168, minZ: -595, maxZ: -375 },
   { name: 'NORTH CAMPUS — LURIE, EECS & ROBO', minX: -265, maxX: 435, minZ: -625, maxZ: -335 },

@@ -217,15 +217,14 @@ export const PARKING_LOT_DEFS = [
   },
   {
     id: 'north_campus_eecs',
-    name: 'North Campus Hayward / Beal Lot',
+    name: 'Huron High / North Campus Lot',
     lotType: 'campus',
     centerX: 201,
-    centerZ: -432,
-    radius: 46,
+    centerZ: -409.5,
+    radius: 36,
     rows: [
-      // Paved commuter lot between Hayward St (-485) and Bonisteel Blvd (-380), east of Beal Ave (162)
-      { axis: 'x', z: -444.0, x0: 183.4, x1: 218.6, spacing: 4.4, heading: 0 },
-      { axis: 'x', z: -420.0, x0: 183.4, x1: 218.6, spacing: 4.4, heading: Math.PI },
+      // Paved school/commuter lot south of Huron High School (-444), north of Bonisteel Blvd (-380)
+      { axis: 'x', z: -409.5, x0: 184.0, x1: 218.0, spacing: 4.4, heading: 0 },
     ],
   },
   {
@@ -256,13 +255,13 @@ export const PARKING_LOT_DEFS = [
     id: 'huron_towers_residential',
     name: 'Huron Towers Resident Lot',
     lotType: 'residential',
-    centerX: -46,
+    centerX: 78,
     centerZ: -366.5,
     radius: 34,
     rows: [
-      // Resident parking strip north of Huron Towers (-351), clear of persistent wolverine_gt at (-46, -373)
-      { axis: 'x', z: -366.0, x0: -70, x1: -53, spacing: 4.3, heading: 0 },
-      { axis: 'x', z: -366.0, x0: -39, x1: -22, spacing: 4.3, heading: 0 },
+      // Resident parking strip north of Huron Towers (-351), clear of persistent wolverine_gt at (78, -373)
+      { axis: 'x', z: -366.0, x0: 54, x1: 71, spacing: 4.3, heading: 0 },
+      { axis: 'x', z: -366.0, x0: 85, x1: 102, spacing: 4.3, heading: 0 },
     ],
   },
 ];
@@ -900,10 +899,10 @@ export function buildAdditionalParkingLotPads3D(worldGroup) {
     { x: -42, z: 274,   w: 54, d: 32 },
     { x: -42, z: 378,   w: 54, d: 32 },
     // North Campus Commuter & Dorm Lots (Hayward/Beal, Bursley Hall, Ford Robotics/NCRC, Huron Towers)
-    { x: 201,  z: -432.0, w: 44, d: 40 },
+    { x: 201,  z: -409.5, w: 42, d: 14 },
     { x: -158, z: -509.5, w: 52, d: 14 },
     { x: 292,  z: -461.0, w: 56, d: 14 },
-    { x: -46,  z: -366.0, w: 56, d: 10 },
+    { x: 78,   z: -366.0, w: 56, d: 10 },
   ];
 
   for (const pad of pads) {

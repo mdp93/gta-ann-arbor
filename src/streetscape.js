@@ -1012,7 +1012,7 @@ export function buildRealisticStreetsAndSigns(worldGroup, colliders, props = [])
   addCampusMonolithSign(12.2, -108, -Math.PI / 2, 'NORTH QUAD & RACKHAM', 'INGALLS MALL • GRADUATE LIBRARY');
   addCampusMonolithSign(134, -133, Math.PI, 'MICHIGAN MEDICINE', 'MOTT CHILDREN • CVC • ROGEL CANCER');
   addCampusMonolithSign(253, -72, -Math.PI / 2, 'NICHOLS ARBORETUM', 'PEONY GARDEN • HURON RIVER TRAILS');
-  addCampusMonolithSign(-82, -368, 0, 'HURON TOWERS', 'BONISTEEL BLVD • RIVERFRONT APARTMENTS');
+  addCampusMonolithSign(38, -368, 0, 'HURON TOWERS', 'BONISTEEL BLVD • RIVERFRONT APARTMENTS');
 
   // Green Roadside District Guide Signs
   function addDistrictGuideSign(x, z, rotY, line1, line2) {

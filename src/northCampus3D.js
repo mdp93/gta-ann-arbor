@@ -1111,3 +1111,346 @@ export function buildGerstackerGroveQuad3D({
 
   return quadGroup;
 }
+
+// 9. MITCHELL FIELD (UM Intramural & Varsity Athletic Turf Fields — West Riverfront along Bonisteel Blvd!)
+export function buildMitchellField3D(makeSign) {
+  const g = new THREE.Group();
+
+  const fieldMat = createTiledPbrMaterial('grass', {
+    color: 0x2f7d32,
+    roughness: 0.92,
+    repeatX: 10,
+    repeatY: 4,
+  });
+  const stripeMat = new THREE.MeshStandardMaterial({ color: 0x3b8f3e, roughness: 0.92 });
+  const lineMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc, side: THREE.DoubleSide });
+  const aluminumMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.38, metalness: 0.65 });
+  const darkMetalMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.7 });
+  const lightGlowMat = new THREE.MeshStandardMaterial({
+    color: 0xfff8dc,
+    emissive: 0xffe49c,
+    emissiveIntensity: 0.9,
+    roughness: 0.25,
+  });
+
+  // Base manicured turf field (84m x 28m)
+  const turf = new THREE.Mesh(new THREE.BoxGeometry(84, 0.14, 28), fieldMat);
+  turf.position.y = 0.04;
+  turf.receiveShadow = true;
+  g.add(turf);
+
+  // Subtle mowed alternating turf stripes
+  for (let i = -3; i <= 3; i += 2) {
+    const band = new THREE.Mesh(new THREE.PlaneGeometry(10.5, 25.4), stripeMat);
+    band.rotation.x = -Math.PI / 2;
+    band.position.set(i * 10.5, 0.125, 0.4);
+    band.receiveShadow = true;
+    g.add(band);
+  }
+
+  // White soccer / athletic field boundary & midfield lines
+  const lines = [
+    { x: 0, z: -11.2, w: 72, d: 0.28 },
+    { x: 0, z: 11.8,  w: 72, d: 0.28 },
+    { x: -36, z: 0.3, w: 0.28, d: 23.2 },
+    { x: 36,  z: 0.3, w: 0.28, d: 23.2 },
+    { x: 0,   z: 0.3, w: 0.28, d: 23.2 },
+    // Penalty boxes
+    { x: -29.5, z: 0.3, w: 13, d: 0.22 },
+    { x: -29.5, z: -5.2, w: 13, d: 0.22 },
+    { x: -29.5, z: 5.8, w: 13, d: 0.22 },
+    { x: -23.0, z: 0.3, w: 0.22, d: 11.0 },
+    { x: 29.5,  z: -5.2, w: 13, d: 0.22 },
+    { x: 29.5,  z: 5.8, w: 13, d: 0.22 },
+    { x: 23.0,  z: 0.3, w: 0.22, d: 11.0 },
+  ];
+  for (const ln of lines) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(ln.w, ln.d), lineMat);
+    m.rotation.x = -Math.PI / 2;
+    m.position.set(ln.x, 0.132, ln.z);
+    g.add(m);
+  }
+  const centerCircle = new THREE.Mesh(new THREE.RingGeometry(4.0, 4.28, 32), lineMat);
+  centerCircle.rotation.x = -Math.PI / 2;
+  centerCircle.position.set(0, 0.132, 0.3);
+  g.add(centerCircle);
+
+  // Twin soccer goals at West & East ends
+  for (const side of [-1, 1]) {
+    const gx = side * 36.2;
+    const goal = new THREE.Group();
+    const postL = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 2.6, 8), lineMat);
+    postL.position.set(0, 1.3, -3.1);
+    const postR = postL.clone();
+    postR.position.z = 3.1;
+    const crossbar = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 6.2, 8), lineMat);
+    crossbar.rotation.x = Math.PI / 2;
+    crossbar.position.set(0, 2.6, 0);
+    goal.add(postL, postR, crossbar);
+    goal.position.set(gx, 0.1, 0.3);
+    g.add(goal);
+  }
+
+  // Low perimeter chain-link style fence posts along north/south edges (leaving wide entry gaps)
+  for (const fx of [-38, -26, -14, 14, 26, 38]) {
+    const fPost = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 1.4, 6), darkMetalMat);
+    fPost.position.set(fx, 0.7, -13.5);
+    g.add(fPost);
+  }
+
+  // 3-tier aluminum spectator bleachers flanking north sideline (facing field)
+  for (const bx of [-18, 18]) {
+    const stand = new THREE.Group();
+    stand.position.set(bx, 0.1, -12.6);
+    for (let t = 0; t < 3; t++) {
+      const bench = new THREE.Mesh(new THREE.BoxGeometry(10.5, 0.24, 0.55), aluminumMat);
+      bench.position.set(0, 0.55 + t * 0.52, -t * 0.65);
+      bench.castShadow = true;
+      stand.add(bench);
+    }
+    for (const sx of [-4.6, 0, 4.6]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.65, 1.8), darkMetalMat);
+      leg.position.set(sx, 0.8, -0.65);
+      stand.add(leg);
+    }
+    g.add(stand);
+  }
+
+  // 4 Corner Stadium Floodlight Towers
+  for (const lx of [-39.5, 39.5]) {
+    for (const lz of [-12.2, 12.2]) {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.3, 14.5, 8), aluminumMat);
+      pole.position.set(lx, 7.25, lz);
+      pole.castShadow = true;
+      const head = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.85, 0.55), darkMetalMat);
+      head.position.set(lx, 14.5, lz);
+      head.lookAt(lx * 0.2, 0, 0);
+      const bulb = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 0.58), lightGlowMat);
+      bulb.position.set(0, 0, 0.29);
+      head.add(bulb);
+      g.add(pole, head);
+    }
+  }
+
+  // Bonisteel Blvd Facing Mitchell Field Entry Sign
+  addSignRig(g, makeSign, 'MITCHELL FIELD • ATHLETICS', {
+    x: 0, y: 3.1, z: -13.6, rotY: Math.PI, w: 14.5, h: 1.85, bg: '#00274c', fg: '#ffcb05',
+    subText: 'UM INTRAMURAL & VARSITY TURF FIELDS',
+  });
+
+  return g;
+}
+
+// 10. GALLUP PARK (Iconic Ann Arbor Riverfront Park — Border-to-Border Trail, Pavilion, Canoe Dock & Playground!)
+export function buildGallupPark3D(makeSign, addTree) {
+  const g = new THREE.Group();
+
+  const lawnMat = createTiledPbrMaterial('grass', {
+    color: 0x3b8a3f,
+    roughness: 0.94,
+    repeatX: 12,
+    repeatY: 4,
+  });
+  const pathMat = new THREE.MeshStandardMaterial({ color: 0xc2b9a7, roughness: 0.88 });
+  const cedarMat = new THREE.MeshStandardMaterial({ color: 0x7c4d2b, roughness: 0.82 });
+  const darkWoodMat = new THREE.MeshStandardMaterial({ color: 0x4b2e19, roughness: 0.85 });
+  const roofMat = new THREE.MeshStandardMaterial({ color: 0x2f4f3f, roughness: 0.72 });
+
+  // Manicured riverfront park lawn pad (96m x 28m)
+  const lawn = new THREE.Mesh(new THREE.BoxGeometry(96, 0.14, 28), lawnMat);
+  lawn.position.y = 0.03;
+  lawn.receiveShadow = true;
+  g.add(lawn);
+
+  // Curved Border-to-Border Trail walking/biking path spanning the park
+  const segs = 28;
+  for (let i = 0; i < segs; i++) {
+    const t0 = i / segs;
+    const t1 = (i + 1) / segs;
+    const x0 = -46 + t0 * 92;
+    const z0 = Math.sin(t0 * Math.PI * 3.0) * 3.1;
+    const x1 = -46 + t1 * 92;
+    const z1 = Math.sin(t1 * Math.PI * 3.0) * 3.1;
+    const len = Math.hypot(x1 - x0, z1 - z0) + 0.45;
+    const ang = Math.atan2(x1 - x0, z1 - z0);
+    const seg = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.05, len), pathMat);
+    seg.position.set((x0 + x1) * 0.5, 0.11, (z0 + z1) * 0.5);
+    seg.rotation.y = ang;
+    seg.receiveShadow = true;
+    g.add(seg);
+  }
+
+  // Iconic Wooden Covered Picnic Pavilion (West-Center)
+  const pav = new THREE.Group();
+  pav.position.set(-16, 0.1, -3.5);
+  const slab = new THREE.Mesh(new THREE.BoxGeometry(13.0, 0.22, 7.6), ARCH_MATS.limestoneLight);
+  slab.position.y = 0.11;
+  slab.receiveShadow = true;
+  pav.add(slab);
+  for (const px of [-5.6, 0, 5.6]) {
+    for (const pz of [-3.1, 3.1]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.32, 3.8, 0.32), darkWoodMat);
+      post.position.set(px, 2.0, pz);
+      post.castShadow = true;
+      pav.add(post);
+    }
+  }
+  const pavRoof = createPitchedRoofMesh(14.2, 8.8, 2.5, roofMat, false);
+  pavRoof.position.y = 3.9;
+  pavRoof.castShadow = true;
+  pav.add(pavRoof);
+  // 2 Picnic tables inside the pavilion
+  for (const tx of [-2.8, 2.8]) {
+    const top = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.12, 1.0), cedarMat);
+    top.position.set(tx, 0.92, 0);
+    const benchL = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.08, 0.32), cedarMat);
+    benchL.position.set(tx, 0.56, -0.78);
+    const benchR = benchL.clone();
+    benchR.position.z = 0.78;
+    pav.add(top, benchL, benchR);
+  }
+  g.add(pav);
+
+  // Wooden Canoe & Kayak Livery Dock on the Riverfront Edge (+Z)
+  const dock = new THREE.Group();
+  dock.position.set(8, 0.12, 11.8);
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(11.5, 0.26, 4.4), cedarMat);
+  deck.position.y = 0.13;
+  deck.receiveShadow = true;
+  dock.add(deck);
+  for (const px of [-5.2, 0, 5.2]) {
+    const piling = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.2, 1.4, 8), darkWoodMat);
+    piling.position.set(px, 0.55, 2.0);
+    dock.add(piling);
+  }
+  // 2 Brightly colored parked canoes/kayaks resting on the dock rack
+  const kayakColors = [0xf59e0b, 0x0ea5e9];
+  kayakColors.forEach((col, i) => {
+    const kayak = new THREE.Mesh(
+      new THREE.CapsuleGeometry(0.32, 2.8, 6, 10),
+      new THREE.MeshStandardMaterial({ color: col, roughness: 0.35, metalness: 0.15 })
+    );
+    kayak.rotation.z = Math.PI / 2;
+    kayak.position.set(-2.6 + i * 5.2, 0.48, -0.9);
+    dock.add(kayak);
+  });
+  g.add(dock);
+
+  // Small Playground Swing Frame (East Lawn)
+  const pg = new THREE.Group();
+  pg.position.set(28, 0.1, -4.5);
+  const mulch = new THREE.Mesh(new THREE.BoxGeometry(9.0, 0.08, 6.2), new THREE.MeshStandardMaterial({ color: 0x92623a, roughness: 0.95 }));
+  mulch.position.y = 0.04;
+  pg.add(mulch);
+  const swingBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 5.4, 8), new THREE.MeshStandardMaterial({ color: 0x047857, roughness: 0.4 }));
+  swingBeam.rotation.z = Math.PI / 2;
+  swingBeam.position.y = 2.8;
+  pg.add(swingBeam);
+  for (const sx of [-2.4, 2.4]) {
+    for (const ang of [-0.28, 0.28]) {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 3.0, 6), new THREE.MeshStandardMaterial({ color: 0x047857, roughness: 0.4 }));
+      leg.position.set(sx, 1.4, Math.sin(ang) * 0.95);
+      leg.rotation.x = ang;
+      pg.add(leg);
+    }
+  }
+  g.add(pg);
+
+  // Park benches along the trail
+  for (const [bx, bz, rotY] of [[-34, 4.5, 0], [4, -4.5, Math.PI], [22, 6.0, 0]]) {
+    const bench = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.52, 0.65), cedarMat);
+    bench.position.set(bx, 0.34, bz);
+    bench.rotation.y = rotY;
+    bench.castShadow = true;
+    g.add(bench);
+  }
+
+  // Park perimeter shade trees (passed world coords relative to center 168, -350.5)
+  if (addTree) {
+    const parkTrees = [
+      [126, -358, 1.05], [134, -343, 0.95], [156, -360, 1.1],
+      [188, -359, 1.0],  [208, -356, 1.15], [210, -342, 0.95],
+    ];
+    for (const [tx, tz, sc] of parkTrees) addTree(tx, tz, sc);
+  }
+
+  // Gallup Park Entry Monument Sign facing Bonisteel Blvd (-Z)
+  addSignRig(g, makeSign, 'GALLUP PARK', {
+    x: 0, y: 3.1, z: -13.2, rotY: Math.PI, w: 12.5, h: 1.85, bg: '#14532d', fg: '#fde047',
+    subText: 'HURON RIVER TRAILS • CANOE LIVERY',
+  });
+
+  return g;
+}
+
+// 11. ANN ARBOR HURON HIGH SCHOOL (2727 Fuller Rd — Home of the River Rats, Forest Green & Gold Civic Campus!)
+export function buildHuronHighSchool3D(makeSign) {
+  const g = new THREE.Group();
+
+  const huronBrick = getMasonryMaterial('#7f3f30', '#54261c', { style: 'brick', repeatX: 4, repeatY: 2 });
+  const riverRatGreen = 0x14532d;
+  const goldMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.35, metalness: 0.3 });
+
+  // Main 2-Story Classroom Wing along the North Side (-Z)
+  const mainWing = build3DArchitecturalWing({
+    w: 36, d: 14.5, h: 10.6,
+    wallMat: huronBrick,
+    trimMat: ARCH_MATS.limestoneLight,
+    glassMat: ARCH_MATS.darkGlass,
+    baysX: 8, baysZ: 3, stories: 2,
+    groundHeight: 4.0,
+    roofType: 'flat_cornice',
+    rooftopUnits: true,
+  });
+  mainWing.position.set(0, 0, -6.2);
+  g.add(mainWing);
+
+  // Meyers Fieldhouse / Gymnasium Tall Brick Volume (Northeast Corner)
+  const gymWing = build3DArchitecturalWing({
+    w: 14.5, d: 13.0, h: 13.8,
+    wallMat: huronBrick,
+    trimMat: ARCH_MATS.limestone,
+    glassMat: ARCH_MATS.blueCurtainGlass,
+    baysX: 3, baysZ: 3, stories: 1,
+    groundHeight: 6.0,
+    roofType: 'flat_cornice',
+  });
+  gymWing.position.set(10.8, 0, 5.2);
+  g.add(gymWing);
+
+  // Projecting Front Entry Lobby Atrium & Forest-Green Canopy (Southwest Front Facing Lot & Bonisteel)
+  const entryAtrium = build3DArchitecturalWing({
+    w: 17.5, d: 11.2, h: 9.2,
+    wallMat: ARCH_MATS.limestoneLight,
+    trimMat: ARCH_MATS.steelMullion,
+    glassMat: ARCH_MATS.warmWindowGlass,
+    baysX: 4, baysZ: 2, stories: 2,
+    groundHeight: 4.2,
+    hasStorefront: true,
+    awningColor: riverRatGreen,
+    awningFaces: ['south'],
+    roofType: 'flat_cornice',
+  });
+  entryAtrium.position.set(-6.8, 0, 6.2);
+  g.add(entryAtrium);
+
+  // School Flagpole & Gold Finial in front plaza
+  const flagpole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 11.5, 8), ARCH_MATS.steelMullion);
+  flagpole.position.set(-16.5, 5.75, 11.5);
+  const finial = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), goldMat);
+  finial.position.set(-16.5, 11.6, 11.5);
+  const flag = new THREE.Mesh(
+    new THREE.BoxGeometry(2.2, 1.2, 0.06),
+    new THREE.MeshStandardMaterial({ color: riverRatGreen, roughness: 0.7 })
+  );
+  flag.position.set(-15.3, 10.6, 11.5);
+  g.add(flagpole, finial, flag);
+
+  // Prominent Front Sign Facing South (+Z) toward Bonisteel Blvd & Parking Lot
+  addSignRig(g, makeSign, 'HURON HIGH SCHOOL', {
+    x: -6.8, y: 5.5, z: 12.1, rotY: 0, w: 14.8, h: 1.9, bg: '#14532d', fg: '#fde047',
+    subText: '2727 FULLER RD • HOME OF THE RIVER RATS',
+  });
+
+  return g;
+}

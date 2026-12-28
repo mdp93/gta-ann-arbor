@@ -73,6 +73,9 @@ import {
 } from './medicalAndArb3D.js';
 import {
   buildHuronTowers3D,
+  buildMitchellField3D,
+  buildGallupPark3D,
+  buildHuronHighSchool3D,
   buildEarlVMooreMusic3D,
   buildNorthCampusMusicPond3D,
   buildStampsAndTaubman3D,
@@ -1547,7 +1550,7 @@ export function buildAnnArborWorld(scene) {
     label: 'NCRC Research Complex', minimapColor: '#0369a1',
   });
 
-  // Coherently Outside Core Quad: Bursley Hall (NW Duffield Loop), Earl V. Moore Music & Pond (South of Bursley), Huron Towers (Bonisteel Riverfront)
+  // Coherently Outside Core Quad: Bursley Hall (NW Duffield Loop), Earl V. Moore Music & Pond (South of Bursley)
   placeLandmark3D(buildBursleyHall3D(makeLabelTexture), {
     x: -158, z: -542, w: 40, d: 24, h: 19,
     label: 'Bursley Hall', minimapColor: '#b45309',
@@ -1559,10 +1562,27 @@ export function buildAnnArborWorld(scene) {
   });
   buildNorthCampusMusicPond3D(worldGroup);
 
+  // Huron High School (North of Gallup Park, east of Gerstacker Grove across Beal Ave)
+  placeLandmark3D(buildHuronHighSchool3D(makeLabelTexture), {
+    x: 201, z: -444, w: 38, d: 28, h: 14.5,
+    label: 'Huron High School', minimapColor: '#15803d', plazaPad: 2.0,
+  });
+
+  // North of Huron Riverfront (West -> East): Mitchell Field, Huron Towers, Gallup Park
+  const mitchellField = buildMitchellField3D(makeLabelTexture);
+  mitchellField.position.set(-38, 0, -350.5);
+  worldGroup.add(mitchellField);
+  mapBuildings.push({ x: -38, z: -350.5, w: 84, d: 28, color: '#15803d', label: 'Mitchell Field' });
+
   placeLandmark3D(buildHuronTowers3D(makeLabelTexture), {
-    x: -46, z: -351, w: 50, d: 16, h: 46,
+    x: 78, z: -351, w: 50, d: 16, h: 46,
     label: 'Huron Towers', minimapColor: '#e2e8f0',
   });
+
+  const gallupPark = buildGallupPark3D(makeLabelTexture, addTree);
+  gallupPark.position.set(168, 0, -350.5);
+  worldGroup.add(gallupPark);
+  mapBuildings.push({ x: 168, z: -350.5, w: 96, d: 28, color: '#166534', label: 'Gallup Park' });
 
   // Paved commuter & event parking lot pads + batched white stall striping for ARB Airport, Crisler & North Campus
   buildAdditionalParkingLotPads3D(worldGroup);
