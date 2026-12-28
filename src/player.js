@@ -72,7 +72,7 @@ export const PLAYER_OUTFITS = [
     desc: 'Midnight black-tie gala blazer, crisp dress shirt & gold trim',
     rigOpts: {
       archetype: 'professor', shirtColor: 0x090d16, sleeveColor: 0x090d16, trimColor: 0xffcb05,
-      pantsColor: 0x090d16, shoeColor: 0x111827, hairStyle: 'short', hasGlasses: false, hasBackpack: false, heightScale: 1.04,
+      pantsColor: 0x090d16, shoeColor: 0x111827, hairStyle: 'short', hasSunglasses: true, hasGlasses: false, hasBackpack: false, heightScale: 1.04,
     },
   },
 ];
@@ -187,7 +187,7 @@ export class PlayerController {
     if (this.mesh) {
       this.scene.remove(this.mesh);
     }
-    this.rig = buildRealisticCharacter(found.rigOpts);
+    this.rig = buildRealisticCharacter({ ...found.rigOpts, isPlayer: true });
     this.mesh = this.rig.group;
     this.mesh.visible = wasVisible;
     this.mesh.position.set(this.x, this.y, this.z);
@@ -574,6 +574,7 @@ export class PlayerController {
         speed: 0,
         isSprinting: false,
         isArmed: false,
+        weaponId: 'fists',
         attackOverride: false,
         idleTime: this.idleClock,
       });
@@ -644,6 +645,7 @@ export class PlayerController {
       speed: currentSpeed,
       isSprinting: Boolean(input.sprint && currentSpeed > 0),
       isArmed: isGun,
+      weaponId: w.id,
       attackOverride: this.attackTimer > 0,
       idleTime: this.idleClock,
     });
