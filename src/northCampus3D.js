@@ -392,6 +392,9 @@ export function buildNcrcComplex3D(makeSign) {
   addSignRig(g, makeSign, 'NORTH CAMPUS RESEARCH COMPLEX (NCRC)', {
     x: 0, y: 5.4, z: 11.4, rotY: 0, w: 22, h: 2.0, bg: '#00274c', fg: '#38bdf8',
   });
+  addSignRig(g, makeSign, 'NORTH CAMPUS RESEARCH COMPLEX • 2800 PLYMOUTH', {
+    x: 0, y: 5.4, z: -11.4, rotY: Math.PI, w: 23, h: 2.0, bg: '#00274c', fg: '#38bdf8',
+  });
 
   return g;
 }

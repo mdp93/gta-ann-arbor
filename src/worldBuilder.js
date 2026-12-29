@@ -648,8 +648,8 @@ export function createAnnArborWorldBuilder(scene) {
   const quaySpans = [
     [WORLD_BOUNDS.minX - 15, -121.2], // West of Broadway Bridge (Amtrak, Argo, West North Campus)
     [-98.8,  10.0],                   // Broadway Bridge to Huron River Stunt Ramp gap
-    [26.0,   228.8],                  // Huron River Stunt Ramp gap to Fuller Rd Bridge (Gandy Dancer, Kellogg Eye, Medical Bluff)
-    [251.2,  WORLD_BOUNDS.maxX + 15], // East of Fuller Rd Bridge (Huron Towers, Mcity Bluff & Nichols Arboretum)
+    [26.0,   228.8],                  // Huron River Stunt Ramp gap to Fuller Rd Bridge (Gandy Dancer, Medical Bluff)
+    [251.2,  WORLD_BOUNDS.maxX + 15], // East of Fuller Rd Bridge (Huron Towers, Gallup Park & Nichols Arboretum)
   ];
 
   for (const bankDir of [-1, 1]) {
@@ -1836,7 +1836,7 @@ export function createAnnArborWorldBuilder(scene) {
     label: 'G.G. Brown MechE', minimapColor: '#c2410c', plazaPad: 2.6,
   });
 
-  // East / Northeast Engineering & Research Perimeter: FXB Aerospace, Ford Robotics & NCRC
+  // East Engineering Block (West of Huron Pkwy, between Beal Ave, Hubbard Rd & Hayward St): FXB Aerospace + Ford Robotics!
   add3DBuilding({
     x: 201, z: -536, w: 36, d: 22, h: 18.5,
     wallMat: ARCH_MATS.precastWhite,
@@ -1848,12 +1848,13 @@ export function createAnnArborWorldBuilder(scene) {
   });
 
   placeLandmark3D(buildFordRobotics3D(makeLabelTexture), {
-    x: 292, z: -436, w: 32, d: 22, h: 21,
+    x: 266, z: -536, w: 32, d: 22, h: 21,
     label: 'Ford Robotics Bldg', minimapColor: '#0284c7',
   });
 
+  // NCRC Research Complex (2800 Plymouth Rd — West of Huron Pkwy, sharing the Plymouth-Baxter-Huron Pkwy block with UMTRI!)
   placeLandmark3D(buildNcrcComplex3D(makeLabelTexture), {
-    x: 292, z: -536, w: 42, d: 22, h: 18,
+    x: 320, z: -678, w: 42, d: 22, h: 18,
     label: 'NCRC Research Complex', minimapColor: '#0369a1',
   });
 
@@ -1978,7 +1979,7 @@ export function createAnnArborWorldBuilder(scene) {
     if (Math.abs(tx - (-110)) < 22 || Math.abs(tx - 240) < 22) continue;
     const skipNorthBank = (tx > -68 && tx < 40) || (tx > 258 && tx < 328);
     if (!skipNorthBank) addTree(tx, RIVER_Z - 44, 1.1);
-    const skipSouthBank = (tx > -46 && tx < 216) || (tx > 316 && tx < 340);
+    const skipSouthBank = (tx > -46 && tx < 10) || (tx > 316 && tx < 340);
     if (!skipSouthBank) addTree(tx, RIVER_Z + 44, 1.1);
   }
 

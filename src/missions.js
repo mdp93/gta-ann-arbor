@@ -755,14 +755,14 @@ export class MissionManager {
       this.active.van = van;
       this.active.spawnedVehicles.push(van);
       this.active.stops = [
-        { x: 162, z: -585, label: 'Plymouth & Beal (EECS Gate)' },
-        { x: 345, z: -485, label: 'Hubbard & Huron Pkwy (Robotics)' },
+        { x: 162, z: -585, label: 'Hubbard & Beal (EECS / Northwood)' },
+        { x: 240, z: -485, label: 'Hayward St (FXB & Ford Robotics)' },
         { x: 162, z: -380, label: 'Bonisteel & Beal (Quad South)' },
       ];
       this.active.stopIdx = 0;
       this.active.timer = 115;
       this.active.progress = 0;
-      this.active.objective = 'Hop into the Midnight Delivery Van on Plymouth Rd!';
+      this.active.objective = 'Hop into the Midnight Delivery Van on Hubbard Rd!';
       this.active.targetPos = { x: van.x, z: van.z };
     } else if (def.id === 'state_street_getaway') {
       const gt = this.vehicleMgr.spawnVehicle('wolverine_gt', 0, -14, 0, {

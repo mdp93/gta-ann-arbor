@@ -27,7 +27,7 @@ const TIER1_LANDMARK_PATTERNS = [
   'Bursley Hall',
   'Mcity Test Facility',
   'UMTRI',
-  'Kellogg Eye Center',
+  'NCRC Research',
   'Kroger',
   'Plum Market',
   'Lucky Kitchen',
@@ -1056,9 +1056,10 @@ export class MinimapRenderer {
 
     // Priority 3: Clean District Headers (soft gold-blue cartographic headers)
     const districtAnchors = [
-      { name: 'PLYMOUTH RD CORRIDOR', wx: 26, wz: -628 },
-      { name: 'NORTHWOOD HOUSING', wx: -205, wz: -715 },
-      { name: 'MCITY & UMTRI', wx: 430, wz: -432 },
+      { name: 'PLYMOUTH RD CORRIDOR', wx: 186, wz: -770 },
+      { name: 'NORTHWOOD I–V', wx: 72, wz: -650 },
+      { name: 'NCRC & UMTRI', wx: 338, wz: -647 },
+      { name: 'MCITY', wx: 491, wz: -649.5 },
       { name: 'NORTH CAMPUS', wx: 32, wz: -472 },
       { name: 'HURON RIVER', wx: 65, wz: RIVER_Z },
       { name: 'KERRYTOWN & DEPOT', wx: -120, wz: -222 },
@@ -1090,10 +1091,11 @@ export class MinimapRenderer {
 
     // Priority 4: Major Street Corridor Labels (progressive with zoom)
     const streetCorridors = [
-      { name: 'TRAVERWOOD DR', wx: 25, wz: -755, minZoom: 1.4 },
-      { name: 'PLYMOUTH RD', wx: 25, wz: -585, minZoom: 1.0 },
-      { name: 'GREEN RD', wx: 515, wz: -535, minZoom: 1.35 },
-      { name: 'BAXTER / HUBBARD RD', wx: 430, wz: -380, minZoom: 1.45 },
+      { name: 'PLYMOUTH RD', wx: 95, wz: -715, minZoom: 1.0 },
+      { name: 'HUBBARD / BAXTER RD', wx: 110, wz: -585, minZoom: 1.3 },
+      { name: 'NIXON RD', wx: 258, wz: -785, minZoom: 1.5 },
+      { name: 'HURON PKWY', wx: 415, wz: -585, minZoom: 1.25 },
+      { name: 'GREEN RD', wx: 565, wz: -650, minZoom: 1.35 },
       { name: 'BONISTEEL BLVD', wx: 35, wz: -380, minZoom: 1.45 },
       { name: 'BEAL AVE', wx: 162, wz: -485, minZoom: 1.6 },
       { name: 'E HURON ST', wx: -95, wz: -120, minZoom: 1.15 },
@@ -1198,10 +1200,9 @@ export class MinimapRenderer {
     ctx.fillStyle = '#254f2c';
     ctx.fillRect(10 * scale, -18 * scale, 100 * scale, 150 * scale);
     ctx.fillRect(-95 * scale, -569 * scale, 242 * scale, 173 * scale); // North Campus Quad / Gerstacker Grove
-    ctx.fillRect(-298 * scale, -568 * scale, 76 * scale, 176 * scale); // Northwood I & II Wooded Courtyards
-    ctx.fillRect(177 * scale, -694 * scale, 48 * scale, 88 * scale);   // Northwood III Courtyard
-    ctx.fillRect(-288 * scale, -740 * scale, 164 * scale, 62 * scale); // Northwood IV Wooded Enclave
-    ctx.fillRect(176 * scale, -816 * scale, 156 * scale, 48 * scale);  // Northwood V Wooded Enclave
+    ctx.fillRect(-94 * scale, -698 * scale, 338 * scale, 96 * scale);  // Northwood I–IV Cram Circle & McIntyre Belt
+    ctx.fillRect(308 * scale, -568 * scale, 92 * scale, 66 * scale);   // Northwood V Upper Stone Rd Woods
+    ctx.fillRect(260 * scale, -468 * scale, 140 * scale, 70 * scale);  // Northwood V Lower Stone Rd Woods
     ctx.fillRect(134 * scale, 254 * scale, 92 * scale, 142 * scale); // Burns Park
     ctx.fillRect(254 * scale, 629 * scale, 97 * scale, 162 * scale); // Buhr Park
     ctx.fillRect(379 * scale, 631 * scale, 50 * scale, 158 * scale); // Buhr Park East Meadow
@@ -1326,11 +1327,12 @@ export class MinimapRenderer {
 
     // Briarwood Mall Ring Road / Parking Expanse, East Eisenhower Lots, Costco Parking Lot, ARB Airport, Plymouth Plazas & Mcity Track!
     ctx.fillStyle = detailed ? '#262f3d' : '#2d3644';
-    ctx.fillRect(-22 * scale, -655 * scale, 96 * scale, 53 * scale);   // Kroger Plymouth Rd Lot
-    ctx.fillRect(-186 * scale, -625 * scale, 57 * scale, 24 * scale);  // Lucky Kitchen & No Thai! Lot
-    ctx.fillRect(258 * scale, -627 * scale, 68 * scale, 26 * scale);   // Plum Market Lot
-    ctx.fillRect(364 * scale, -639 * scale, 132 * scale, 38 * scale);  // DoubleTree & Red Roof Inn Lots
-    ctx.fillRect(360 * scale, -470 * scale, 140 * scale, 76 * scale);  // Mcity Test Track Compound
+    ctx.fillRect(140 * scale, -781.5 * scale, 92 * scale, 51 * scale); // Kroger Traver Village Lot
+    ctx.fillRect(-185.5 * scale, -753.5 * scale, 56 * scale, 23 * scale); // Lucky Kitchen & No Thai! Lot
+    ctx.fillRect(292 * scale, -753.5 * scale, 76 * scale, 23 * scale); // Rappourt & Evergreen Lot
+    ctx.fillRect(581 * scale, -751.5 * scale, 95 * scale, 21 * scale); // Plum Market & Panera Lots
+    ctx.fillRect(597 * scale, -699 * scale, 66 * scale, 50 * scale);   // DoubleTree South Plymouth Lot
+    ctx.fillRect(431 * scale, -700 * scale, 120 * scale, 101 * scale); // Mcity Test Track Compound
     ctx.fillRect(-285 * scale, 630 * scale, 270 * scale, 160 * scale); // Briarwood Ring Road & Lots
     ctx.fillRect(14 * scale, 630 * scale, 92 * scale, 160 * scale);    // Revel & Roll, Kensington & Victors Way Lots
     ctx.fillRect(134 * scale, 630 * scale, 92 * scale, 160 * scale);   // Boardwalk Office Park Lots
@@ -1347,9 +1349,9 @@ export class MinimapRenderer {
       ctx.strokeRect(-262 * scale, 648 * scale, 224 * scale, 124 * scale);
       // Mcity 4-lane mini highway loop & central roundabout outline on Full Map
       ctx.strokeStyle = 'rgba(56, 189, 248, 0.48)';
-      ctx.strokeRect(367.5 * scale, -462.5 * scale, 125 * scale, 61 * scale);
+      ctx.strokeRect(438.5 * scale, -692.5 * scale, 105 * scale, 86 * scale);
       ctx.beginPath();
-      ctx.arc(428 * scale, -432 * scale, 13.5 * scale, 0, Math.PI * 2);
+      ctx.arc(491 * scale, -649.5 * scale, 14.0 * scale, 0, Math.PI * 2);
       ctx.stroke();
     }
 

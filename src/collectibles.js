@@ -28,7 +28,7 @@ export const WEAPON_SPAWNS = [
   // Assault Carbine (M4)
   { weaponId: 'rifle',    x: 78.0,   z: -339.5, location: 'Huron Towers Riverfront Pool' },
   { weaponId: 'rifle',    x: 56.0,   z: 182.0,  location: 'Michigan Law Quad Cloister' },
-  { weaponId: 'rifle',    x: 277.0,  z: -421.0, location: 'Ford Robotics Test Pad' },
+  { weaponId: 'rifle',    x: 253.0,  z: -519.5, location: 'Ford Robotics Test Pad' },
 
   // Rocket Launcher
   { weaponId: 'launcher', x: -135.0, z: 276.0,  location: 'Big House North Tunnel' },
@@ -55,7 +55,7 @@ export const HIDDEN_PACKAGE_SPOTS = [
   { id: 16, x: 342.0,  z: -72.0,  hint: 'Deep Nichols Arboretum Trail' },
   { id: 17, x: 365.0,  z: -259.0, hint: 'East Huron River Bank Edge' },
   { id: 18, x: -42.0,  z: 357.0,  hint: 'Rear of Crisler Center' },
-  { id: 19, x: 320.0,  z: -536.0, hint: 'Behind NCRC Research Complex' },
+  { id: 19, x: 290.0,  z: -678.0, hint: 'Behind NCRC Research Complex' },
   { id: 20, x: -84.5,  z: -520.0, hint: 'Stamps Studio North Courtyard Edge' },
 ];
 

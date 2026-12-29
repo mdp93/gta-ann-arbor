@@ -150,7 +150,6 @@ function addGlowingSignRig(parent, makeSign, text, {
     fontSize,
     subText,
   });
-  // MeshBasicMaterial stays bright & legible through Golden Hour and Twilight Neon (bloom-friendly!)
   const front = new THREE.Mesh(
     new THREE.PlaneGeometry(w, h),
     new THREE.MeshBasicMaterial({ map: tex })
@@ -163,12 +162,12 @@ function addGlowingSignRig(parent, makeSign, text, {
 }
 
 // ============================================================================
-// 1. MCITY (UM AUTONOMOUS VEHICLE TEST FACILITY — BAXTER RD & HUBBARD RD)
+// 1. MCITY (2905 BAXTER RD — EAST OF HURON PKWY, FRAMED BY BAXTER & GREEN RD)
 // ============================================================================
-// Miniature, 100% drivable mock city block (X: 360..500, Z: -470..-394, 140m x 76m)
-// featuring a 4-lane mini highway loop, central roundabout, T-intersections,
-// working traffic signals, zebra crosswalks, flush mock railroad crossing,
-// Hollywood-style steel-braced movable/painted building facades, and knockable test cones!
+// Miniature, 100% drivable mock city block (X: 431..551, Z: -700..-599, 120m x 101m)
+// directly east across Huron Pkwy (415) from UMTRI & NCRC, featuring a 4-lane mini
+// highway loop, central roundabout, 4 T-intersections, traffic signals, crosswalks,
+// flush mock railroad crossing, steel-braced movable facades, and knockable test cones!
 function buildMcityFacility3D({
   worldGroup,
   colliders,
@@ -181,22 +180,25 @@ function buildMcityFacility3D({
   const mcity = new THREE.Group();
   worldGroup.add(mcity);
 
-  // --- (A) Unified Non-Overlapping Drivable Asphalt Roadbed (y = 0.065) ---
+  const CX = 491.0;
+  const CZ = -649.5;
+
+  // --- (A) Unified Non-Overlapping Drivable Asphalt Roadbed (y_top = 0.065) ---
   const asphaltRects = [
-    // 3 Wide Open Gateway Aprons connecting seamlessly to Huron Pkwy (345), Hubbard (-485) & Baxter (-380)
-    { x: 357.5, z: -432.0, w: 9.0,  d: 14.0 }, // West Gate apron to Huron Pkwy
-    { x: 428.0, z: -473.5, w: 14.0, d: 9.0 },  // North Gate apron to Hubbard Rd
-    { x: 428.0, z: -390.5, w: 14.0, d: 9.0 },  // South Gate apron to Baxter Rd
+    // 3 Wide Open 16m Gateway Aprons connecting to Huron Pkwy (415), Baxter Rd (-585) & Green Rd (565)
+    { x: 427.5, z: CZ,     w: 9.0,   d: 14.0 }, // West Gate apron to Huron Pkwy
+    { x: CX,    z: -595.5, w: 14.0,  d: 9.0 },  // South Gate apron to Baxter Rd
+    { x: 554.5, z: CZ,     w: 9.0,   d: 14.0 }, // East Gate apron to Green Rd
     // 4-Lane Mini Highway Perimeter Loop (11m wide)
-    { x: 430.0, z: -462.5, w: 136.0, d: 11.0 }, // North Highway Straight (z = -468..-457)
-    { x: 430.0, z: -401.5, w: 136.0, d: 11.0 }, // South Highway Straight (z = -407..-396)
-    { x: 367.5, z: -432.0, w: 11.0,  d: 50.0 }, // West Loop Straight (x = 362..373, z = -457..-407)
-    { x: 492.5, z: -432.0, w: 11.0,  d: 50.0 }, // East Highway Straight (x = 487..498, z = -457..-407)
+    { x: CX,    z: -692.5, w: 116.0, d: 11.0 }, // North Highway Straight (x = 433..549, z = -698..-687)
+    { x: CX,    z: -606.5, w: 116.0, d: 11.0 }, // South Highway Straight (x = 433..549, z = -612..-601)
+    { x: 438.5, z: CZ,     w: 11.0,  d: 75.0 }, // West Loop Straight (x = 433..444, z = -687..-612)
+    { x: 543.5, z: CZ,     w: 11.0,  d: 75.0 }, // East Highway Straight (x = 538..549, z = -687..-612)
     // Internal Urban Cross Streets (10m wide) forming 4 T-Intersections + Roundabout Approaches
-    { x: 394.0, z: -432.0, w: 42.0,  d: 10.0 }, // West E-W Street (x = 373..415)
-    { x: 464.0, z: -432.0, w: 46.0,  d: 10.0 }, // East E-W Street across Mock Railroad (x = 441..487)
-    { x: 428.0, z: -451.0, w: 10.0,  d: 12.0 }, // North N-S T-Stem (z = -457..-445)
-    { x: 428.0, z: -413.0, w: 10.0,  d: 12.0 }, // South N-S T-Stem (z = -419..-407)
+    { x: 461.0, z: CZ,     w: 34.0,  d: 10.0 }, // West E-W Street (x = 444..478)
+    { x: 521.0, z: CZ,     w: 34.0,  d: 10.0 }, // East E-W Street across Mock Railroad (x = 504..538)
+    { x: CX,    z: -675.0, w: 10.0,  d: 24.0 }, // North N-S T-Stem (z = -687..-663)
+    { x: CX,    z: -624.0, w: 10.0,  d: 24.0 }, // South N-S T-Stem (z = -636..-612)
   ];
 
   const asphaltBoxes = asphaltRects.map((r) => ({
@@ -208,12 +210,12 @@ function buildMcityFacility3D({
   });
   if (asphaltInst) mcity.add(asphaltInst);
 
-  // Central Drivable Roundabout Apron at (428, -432) (y_top = 0.072, zero Z-fight!)
+  // Central Drivable Roundabout Apron at (491, -649.5) (y_top = 0.072)
   const roundaboutPad = new THREE.Mesh(
     new THREE.CylinderGeometry(14.2, 14.4, 0.072, 32),
     mats.asphalt
   );
-  roundaboutPad.position.set(428, 0.036, -432);
+  roundaboutPad.position.set(CX, 0.036, CZ);
   roundaboutPad.receiveShadow = true;
   mcity.add(roundaboutPad);
 
@@ -222,26 +224,26 @@ function buildMcityFacility3D({
     new THREE.CylinderGeometry(5.2, 5.4, 0.05, 24),
     NW_RED_BRICK
   );
-  brickApron.position.set(428, 0.09, -432); // top y = 0.115
+  brickApron.position.set(CX, 0.09, CZ);
   const centerIsland = new THREE.Mesh(
     new THREE.CylinderGeometry(2.8, 3.1, 0.16, 24),
     ARCH_MATS.limestoneLight
   );
-  centerIsland.position.set(428, 0.16, -432); // top y = 0.24
+  centerIsland.position.set(CX, 0.16, CZ);
   const v2xMast = new THREE.Mesh(
     new THREE.CylinderGeometry(0.18, 0.24, 6.2, 10),
     ARCH_MATS.steelMullion
   );
-  v2xMast.position.set(428, 3.3, -432);
+  v2xMast.position.set(CX, 3.3, CZ);
   const v2xDome = new THREE.Mesh(
     new THREE.CylinderGeometry(0.42, 0.42, 0.36, 12),
     mats.playMaize
   );
-  v2xDome.position.set(428, 6.45, -432);
+  v2xDome.position.set(CX, 6.45, CZ);
   mcity.add(brickApron, centerIsland, v2xMast, v2xDome);
 
   if (registerCircleCollider) {
-    registerCircleCollider(428, -432, 0.48, 'Mcity V2X Sensor Mast', {
+    registerCircleCollider(CX, CZ, 0.48, 'Mcity V2X Sensor Mast', {
       height: 6.8,
       kind: 'pillar',
       skipSafety: true,
@@ -252,26 +254,24 @@ function buildMcityFacility3D({
   const yellowBoxes = [];
   const whiteBoxes = [];
 
-  // North & South 4-lane mini highway double-yellow centerlines + dashed white multi-lane dividers
-  for (const hz of [-462.5, -401.5]) {
+  for (const hz of [-692.5, -606.5]) {
     yellowBoxes.push(
-      { x: 430, y: 0.088, z: hz - 0.22, w: 122, h: 0.04, d: 0.14 },
-      { x: 430, y: 0.088, z: hz + 0.22, w: 122, h: 0.04, d: 0.14 }
+      { x: CX, y: 0.088, z: hz - 0.22, w: 102, h: 0.04, d: 0.14 },
+      { x: CX, y: 0.088, z: hz + 0.22, w: 102, h: 0.04, d: 0.14 }
     );
-    for (let lx = 374; lx <= 486; lx += 7.5) {
+    for (let lx = 445; lx <= 537; lx += 7.5) {
       whiteBoxes.push(
         { x: lx, y: 0.088, z: hz - 2.75, w: 3.4, h: 0.04, d: 0.14 },
         { x: lx, y: 0.088, z: hz + 2.75, w: 3.4, h: 0.04, d: 0.14 }
       );
     }
   }
-  // West & East loop double-yellow centerlines + dashed lane dividers
-  for (const hx of [367.5, 492.5]) {
+  for (const hx of [438.5, 543.5]) {
     yellowBoxes.push(
-      { x: hx - 0.22, y: 0.088, z: -432, w: 0.14, h: 0.04, d: 46 },
-      { x: hx + 0.22, y: 0.088, z: -432, w: 0.14, h: 0.04, d: 46 }
+      { x: hx - 0.22, y: 0.088, z: CZ, w: 0.14, h: 0.04, d: 70 },
+      { x: hx + 0.22, y: 0.088, z: CZ, w: 0.14, h: 0.04, d: 70 }
     );
-    for (let lz = -452; lz <= -412; lz += 7.5) {
+    for (let lz = -681; lz <= -618; lz += 7.5) {
       whiteBoxes.push(
         { x: hx - 2.75, y: 0.088, z: lz, w: 0.14, h: 0.04, d: 3.2 },
         { x: hx + 2.75, y: 0.088, z: lz, w: 0.14, h: 0.04, d: 3.2 }
@@ -281,40 +281,28 @@ function buildMcityFacility3D({
 
   // Internal E-W & N-S cross-street yellow centerlines
   yellowBoxes.push(
-    { x: 393, y: 0.088, z: -432, w: 34, h: 0.04, d: 0.16 },
-    { x: 451, y: 0.088, z: -432, w: 16, h: 0.04, d: 0.16 },
-    { x: 476, y: 0.088, z: -432, w: 16, h: 0.04, d: 0.16 },
-    { x: 428, y: 0.088, z: -451, w: 0.16, h: 0.04, d: 8.5 },
-    { x: 428, y: 0.088, z: -413, w: 0.16, h: 0.04, d: 8.5 }
+    { x: 461, y: 0.088, z: CZ, w: 28, h: 0.04, d: 0.16 },
+    { x: 511, y: 0.088, z: CZ, w: 12, h: 0.04, d: 0.16 },
+    { x: 531, y: 0.088, z: CZ, w: 12, h: 0.04, d: 0.16 },
+    { x: CX,  y: 0.088, z: -675, w: 0.16, h: 0.04, d: 18 },
+    { x: CX,  y: 0.088, z: -624, w: 0.16, h: 0.04, d: 18 }
   );
 
-  // Zebra Crosswalks & Stop Bars at the 4 T-Intersections & Roundabout Entries!
-  const xwalkHoriz = [
-    [428, -456.2], // North T-Intersection
-    [428, -407.8], // South T-Intersection
-    [428, -445.5], // Roundabout North
-    [428, -418.5], // Roundabout South
-  ];
-  for (const [cx, cz] of xwalkHoriz) {
+  // Zebra Crosswalks at 4 T-Intersections & Roundabout Entries
+  for (const [cx, cz] of [[CX, -686.2], [CX, -612.8], [CX, -663.2], [CX, -635.8]]) {
     for (let dx = -3.8; dx <= 3.81; dx += 1.25) {
       whiteBoxes.push({ x: cx + dx, y: 0.089, z: cz, w: 0.55, h: 0.04, d: 2.2 });
     }
   }
-  const xwalkVert = [
-    [374.2, -432], // West T-Intersection
-    [485.8, -432], // East T-Intersection
-    [414.5, -432], // Roundabout West
-    [441.5, -432], // Roundabout East
-  ];
-  for (const [cx, cz] of xwalkVert) {
+  for (const [cx, cz] of [[445.0, CZ], [537.0, CZ], [477.5, CZ], [504.5, CZ]]) {
     for (let dz = -3.8; dz <= 3.81; dz += 1.25) {
       whiteBoxes.push({ x: cx, y: 0.089, z: cz + dz, w: 2.2, h: 0.04, d: 0.55 });
     }
   }
-  // Railroad Crossing Stop Bars flanking X = 464
+  // Railroad Crossing Stop Bars flanking X = 521
   whiteBoxes.push(
-    { x: 460.2, y: 0.089, z: -432, w: 0.55, h: 0.04, d: 9.2 },
-    { x: 467.8, y: 0.089, z: -432, w: 0.55, h: 0.04, d: 9.2 }
+    { x: 517.4, y: 0.089, z: CZ, w: 0.55, h: 0.04, d: 9.2 },
+    { x: 524.6, y: 0.089, z: CZ, w: 0.55, h: 0.04, d: 9.2 }
   );
 
   const yellowInst = createBatchedBoxInstances(yellowBoxes, mats.yellowStripe, { castShadow: false, receiveShadow: false });
@@ -324,10 +312,10 @@ function buildMcityFacility3D({
 
   // --- (C) 4 Overhead Cantilever Traffic Signals at Mcity T-Intersections ---
   const signalSpecs = [
-    { x: 421.8, z: -455.8, rotY: 0 },
-    { x: 434.2, z: -408.2, rotY: Math.PI },
-    { x: 374.5, z: -425.8, rotY: Math.PI / 2 },
-    { x: 485.5, z: -438.2, rotY: -Math.PI / 2 },
+    { x: CX - 6.2, z: -685.8, rotY: 0 },
+    { x: CX + 6.2, z: -613.2, rotY: Math.PI },
+    { x: 445.4,    z: CZ + 6.2, rotY: Math.PI / 2 },
+    { x: 536.6,    z: CZ - 6.2, rotY: -Math.PI / 2 },
   ];
   const sigPoleGeo = new THREE.CylinderGeometry(0.12, 0.16, 5.6, 8);
   const sigArmGeo = new THREE.BoxGeometry(4.6, 0.14, 0.14);
@@ -364,16 +352,16 @@ function buildMcityFacility3D({
     mcity.add(rig);
   }
 
-  // Overhead Mini-Highway Sign Gantry on East 4-Lane Test Loop (x = 492.5, z = -446, 5.4m clearance!)
+  // Overhead Mini-Highway Sign Gantry on East 4-Lane Test Loop (x = 543.5, z = -670)
   const gantry = new THREE.Group();
-  gantry.position.set(492.5, 0, -446);
-  for (const gx of [-6.2, 6.2]) {
+  gantry.position.set(543.5, 0, -670);
+  for (const gx of [-6.1, 6.1]) {
     const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 5.8, 8), ARCH_MATS.steelMullion);
     leg.position.set(gx, 2.9, 0);
     leg.castShadow = false;
     gantry.add(leg);
   }
-  const truss = new THREE.Mesh(new THREE.BoxGeometry(12.8, 0.36, 0.36), ARCH_MATS.steelMullion);
+  const truss = new THREE.Mesh(new THREE.BoxGeometry(12.6, 0.36, 0.36), ARCH_MATS.steelMullion);
   truss.position.y = 5.65;
   truss.castShadow = false;
   gantry.add(truss);
@@ -383,12 +371,13 @@ function buildMcityFacility3D({
   });
   mcity.add(gantry);
 
-  // --- (D) Flush Drivable Mock Railroad Crossing at (x = 464, z = -455..-409) ---
-  for (const [z0, z1] of [[-455.5, -437.4], [-426.6, -408.5]]) {
+  // --- (D) Flush Drivable Mock Railroad Crossing at (x = 521, z = -682..-617) ---
+  const RR_X = 521.0;
+  for (const [z0, z1] of [[-682.0, -654.8], [-644.2, -617.0]]) {
     const len = z1 - z0;
     const midZ = (z0 + z1) * 0.5;
     const ballast = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.12, len), mats.ballastMat);
-    ballast.position.set(464, 0.06, midZ);
+    ballast.position.set(RR_X, 0.06, midZ);
     ballast.receiveShadow = true;
     mcity.add(ballast);
   }
@@ -396,27 +385,27 @@ function buildMcityFacility3D({
     new THREE.BoxGeometry(3.8, 0.04, 10.4),
     ARCH_MATS.charcoalMetal
   );
-  rrDeck.position.set(464, 0.082, -432); // flush y_top = 0.102
+  rrDeck.position.set(RR_X, 0.082, CZ);
   mcity.add(rrDeck);
 
-  for (const rx of [463.2, 464.8]) {
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.06, 47.0), ARCH_MATS.steelMullion);
-    rail.position.set(rx, 0.115, -432);
+  for (const rx of [RR_X - 0.8, RR_X + 0.8]) {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.06, 65.0), ARCH_MATS.steelMullion);
+    rail.position.set(rx, 0.115, CZ);
     rail.castShadow = false;
     mcity.add(rail);
   }
   const rrTies = [];
-  for (let tz = -454.5; tz <= -409.5; tz += 1.5) {
-    if (tz > -437.2 && tz < -426.8) continue;
-    rrTies.push({ x: 464, y: 0.11, z: tz, w: 2.5, h: 0.05, d: 0.28 });
+  for (let tz = -681.0; tz <= -618.0; tz += 1.5) {
+    if (tz > -654.8 && tz < -644.2) continue;
+    rrTies.push({ x: RR_X, y: 0.11, z: tz, w: 2.5, h: 0.05, d: 0.28 });
   }
   const rrTieInst = createBatchedBoxInstances(rrTies, ARCH_MATS.mahoganyWood, { castShadow: false, receiveShadow: false });
   if (rrTieInst) mcity.add(rrTieInst);
 
-  // Twin Mock Railroad Crossbucks + Raised Striped Gate Arms (safely off road edges at z = -438.4 & -425.6)
+  // Twin Mock Railroad Crossbucks + Raised Striped Gate Arms (safely off road edges)
   for (const side of [-1, 1]) {
     const xing = new THREE.Group();
-    xing.position.set(464 + side * 3.2, 0.06, -432 + side * 6.4);
+    xing.position.set(RR_X + side * 3.0, 0.06, CZ + side * 6.4);
     xing.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2;
 
     const post = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 3.8, 8), ARCH_MATS.steelMullion);
@@ -432,17 +421,15 @@ function buildMcityFacility3D({
       xing.add(blade);
     }
 
-    // Alternating red flasher lamps
     const lampL = new THREE.Mesh(sigLensGeo, mats.rrFlashLeftMat);
     lampL.position.set(-0.36, 2.58, 0.14);
     const lampR = new THREE.Mesh(sigLensGeo, mats.rrFlashRightMat);
     lampR.position.set(0.36, 2.58, 0.14);
     xing.add(lampL, lampR);
 
-    // Raised red-and-white striped crossing gate arm (tilted up so vehicles never snag!)
     const armPivot = new THREE.Group();
     armPivot.position.set(0, 1.35, 0);
-    armPivot.rotation.z = 1.18; // raised 68 degrees clear!
+    armPivot.rotation.z = 1.18;
     const armBar = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.14, 0.08), mats.redSafety);
     armBar.position.set(2.2, 0, 0);
     armBar.castShadow = false;
@@ -457,27 +444,26 @@ function buildMcityFacility3D({
   }
 
   // --- (E) Stylized Movable / Painted Hollywood-Style False-Front Building Facades ---
-  // Thin 2.8m-deep painted architectural facades with rear steel A-frame scaffold bracing & caster rails!
   const mockFacadeSpecs = [
     {
-      x: 394, z: -448.0, w: 22, d: 3.0, h: 8.6,
+      x: 463, z: -672.0, w: 20, d: 3.0, h: 8.6,
       mat: NW_RED_BRICK, awning: 0x0d9488, face: 'south',
       title: 'MCITY URBAN CAFE', sub: 'MOVABLE TEST FACADE A-1', color: '#dc2626',
     },
     {
-      x: 394, z: -416.0, w: 22, d: 3.0, h: 9.2,
+      x: 463, z: -627.0, w: 20, d: 3.0, h: 9.2,
       mat: ARCH_MATS.limestone, awning: 0x1d4ed8, face: 'north',
       title: 'WOLVERINE V2X BANK', sub: 'MOVABLE TEST FACADE A-2', color: '#cbd5e1',
     },
     {
-      x: 451, z: -448.0, w: 14, d: 3.0, h: 8.4,
+      x: 509, z: -672.0, w: 11, d: 3.0, h: 8.4,
       mat: NW_TAN_BRICK, awning: 0xd97706, face: 'south',
-      title: 'CAV HARDWARE & LOFTS', sub: 'RECONFIGURABLE MODULE B-1', color: '#d97706',
+      title: 'CAV HARDWARE', sub: 'MODULE B-1', color: '#d97706',
     },
     {
-      x: 451, z: -416.0, w: 14, d: 3.0, h: 8.8,
+      x: 509, z: -627.0, w: 11, d: 3.0, h: 8.8,
       mat: PLAZA_CREAM_STUCCO, awning: 0x15803d, face: 'north',
-      title: 'MOCK STATE PHARMACY', sub: 'RECONFIGURABLE MODULE B-2', color: '#16a34a',
+      title: 'MOCK PHARMACY', sub: 'MODULE B-2', color: '#16a34a',
     },
   ];
 
@@ -486,13 +472,11 @@ function buildMcityFacility3D({
     const fg = new THREE.Group();
     fg.position.set(mf.x, 0, mf.z);
 
-    // Concrete test island pad beneath movable facade (y_top = 0.16)
-    const pad = new THREE.Mesh(new THREE.BoxGeometry(mf.w + 2.4, 0.16, mf.d + 2.6), mats.concrete);
+    const pad = new THREE.Mesh(new THREE.BoxGeometry(mf.w + 2.0, 0.16, mf.d + 2.4), mats.concrete);
     pad.position.y = 0.08;
     pad.receiveShadow = true;
     fg.add(pad);
 
-    // Thin painted 1.1m architectural false-front wall + punched glowing windows + parapet cap
     const frontSignDir = mf.face === 'south' ? 1 : -1;
     const wallZ = frontSignDir * 0.75;
     const wall = new THREE.Mesh(new THREE.BoxGeometry(mf.w, mf.h, 1.1), mf.mat);
@@ -504,8 +488,7 @@ function buildMcityFacility3D({
     cap.castShadow = false;
     fg.add(wall, cap);
 
-    // Painted/recessed upper & ground-floor window panels + storefront awning
-    const cols = Math.max(3, Math.floor(mf.w / 4.2));
+    const cols = Math.max(2, Math.floor(mf.w / 4.2));
     const stepX = mf.w / cols;
     for (let c = 0; c < cols; c++) {
       const wx = -mf.w / 2 + stepX * (c + 0.5);
@@ -537,14 +520,13 @@ function buildMcityFacility3D({
       y: mf.h - 0.95,
       z: wallZ + frontSignDir * 0.62,
       rotY: frontSignDir > 0 ? 0 : Math.PI,
-      w: Math.min(mf.w - 1.2, 15.5),
+      w: Math.min(mf.w - 1.0, 15.0),
       h: 1.45,
       bg: '#0f172a',
       fg: '#ffcb05',
       subText: mf.sub,
     });
 
-    // Rear steel caster rails & A-frame diagonal struts (batched into 1 InstancedMesh!)
     const rearZ = mf.z - frontSignDir * 0.85;
     for (let bx = -mf.w / 2 + 1.8; bx <= mf.w / 2 - 1.7; bx += 4.2) {
       braceBoxes.push(
@@ -578,9 +560,9 @@ function buildMcityFacility3D({
   });
   if (braceInst) mcity.add(braceInst);
 
-  // Mcity Telemetry & Observation Control Building at (476, -448, w=12, d=6.5, h=7.8)
+  // Mcity Telemetry & Observation Control Building at (531, -672, w=10, d=6.5, h=7.6)
   const ctrlWing = build3DArchitecturalWing({
-    w: 12,
+    w: 10,
     d: 6.5,
     h: 7.6,
     wallMat: ARCH_MATS.charcoalMetal,
@@ -593,37 +575,37 @@ function buildMcityFacility3D({
     hasStorefront: true,
     roofType: 'flat_cornice',
   });
-  ctrlWing.position.set(476, 0, -448);
+  ctrlWing.position.set(531, 0, -672);
   addGlowingSignRig(ctrlWing, makeSign, 'MCITY CONTROL', {
-    x: 0, y: 6.4, z: 3.45, rotY: 0, w: 9.8, h: 1.35,
-    bg: '#00274c', fg: '#38bdf8', subText: 'AUTONOMOUS TELEMETRY',
+    x: 0, y: 6.4, z: 3.45, rotY: 0, w: 8.8, h: 1.35,
+    bg: '#00274c', fg: '#38bdf8', subText: 'CAV TELEMETRY',
   });
   mcity.add(ctrlWing);
   colliders.push({
-    minX: 470, maxX: 482, minZ: -451.25, maxZ: -444.75, height: 10, label: 'Mcity Control Building',
+    minX: 526, maxX: 536, minZ: -675.25, maxZ: -668.75, height: 10, label: 'Mcity Control Building',
   });
   mapBuildings.push({
-    x: 476, z: -448, w: 12, d: 6.5, color: '#0284c7', label: '',
+    x: 531, z: -672, w: 10, d: 6.5, color: '#0284c7', label: '',
   });
 
-  // Primary clickable map landmark label centered on Mcity
+  // Primary clickable map landmark label centered on Mcity Roundabout
   mapBuildings.push({
-    x: 428, z: -432, w: 13.5, d: 13.5, color: '#0ea5e9', label: 'Mcity Test Facility',
+    x: CX, z: CZ, w: 14.0, d: 14.0, color: '#0ea5e9', label: 'Mcity Test Facility',
   });
 
-  // --- (F) Low Perimeter Security Fence (1.75m high, batched) + 3 Open Gate Portals ---
+  // --- (F) Low Perimeter Security Fence (1.75m high, batched) + 3 Open 16m Gate Portals ---
   const fenceSegs = [
-    // North perimeter (z = -470) with 16m open North Gate at x = 420..436
-    { x0: 360, z0: -470, x1: 420, z1: -470 },
-    { x0: 436, z0: -470, x1: 500, z1: -470 },
-    // South perimeter (z = -394) with 16m open South Gate at x = 420..436
-    { x0: 360, z0: -394, x1: 420, z1: -394 },
-    { x0: 436, z0: -394, x1: 500, z1: -394 },
-    // West perimeter (x = 360) with 16m open West Gate at z = -440..-424
-    { x0: 360, z0: -470, x1: 360, z1: -440 },
-    { x0: 360, z0: -424, x1: 360, z1: -394 },
-    // East perimeter (x = 500)
-    { x0: 500, z0: -470, x1: 500, z1: -394 },
+    // North perimeter (z = -700)
+    { x0: 431, z0: -700, x1: 551, z1: -700 },
+    // South perimeter (z = -599) with 16m open South Gate onto Baxter Rd at x = 483..499
+    { x0: 431, z0: -599, x1: 483, z1: -599 },
+    { x0: 499, z0: -599, x1: 551, z1: -599 },
+    // West perimeter (x = 431) with 16m open West Gate onto Huron Pkwy at z = -657.5..-641.5
+    { x0: 431, z0: -700,   x1: 431, z1: -657.5 },
+    { x0: 431, z0: -641.5, x1: 431, z1: -599 },
+    // East perimeter (x = 551) with 16m open East Gate onto Green Rd at z = -657.5..-641.5
+    { x0: 551, z0: -700,   x1: 551, z1: -657.5 },
+    { x0: 551, z0: -641.5, x1: 551, z1: -599 },
   ];
 
   const fenceBoxes = [];
@@ -668,8 +650,8 @@ function buildMcityFacility3D({
 
   // Overhead Drive-Through Mcity Arch Portals at West Gate (Huron Pkwy) & South Gate (Baxter Rd)
   const gatePortals = [
-    { x: 360, z: -432, rotY: -Math.PI / 2, text: 'MCITY • AUTONOMOUS VEHICLE TEST FACILITY' },
-    { x: 428, z: -394, rotY: 0,            text: 'MCITY TEST TRACK • BAXTER RD GATE' },
+    { x: 431, z: CZ,   rotY: -Math.PI / 2, text: 'MCITY • AUTONOMOUS VEHICLE TEST FACILITY' },
+    { x: CX,  z: -599, rotY: 0,            text: 'MCITY TEST TRACK • 2905 BAXTER RD' },
   ];
   for (const gp of gatePortals) {
     const portal = new THREE.Group();
@@ -699,10 +681,9 @@ function buildMcityFacility3D({
     const stripeGeo = new THREE.CylinderGeometry(0.34, 0.35, 0.24, 10);
 
     const coneSpots = [
-      // Chicane slalom along South-West test shoulder & East test island
-      [382, -453], [388, -453], [394, -453], [400, -453],
-      [382, -411], [388, -411], [394, -411], [400, -411],
-      [474, -419], [478, -419], [482, -419],
+      [451, -681], [457, -681], [463, -681], [469, -681],
+      [451, -618], [457, -618], [463, -618], [469, -618],
+      [528, -634], [532, -634], [535, -634],
     ];
     for (const [cx, cz] of coneSpots) {
       const g = new THREE.Group();
@@ -723,8 +704,8 @@ function buildMcityFacility3D({
     }
 
     const barrelSpots = [
-      [444, -453], [450, -453], [456, -453],
-      [444, -411], [450, -411], [456, -411],
+      [504, -681], [509, -681], [514, -681],
+      [504, -618], [509, -618], [514, -618],
     ];
     for (const [bx, bz] of barrelSpots) {
       const g = new THREE.Group();
@@ -750,13 +731,13 @@ function buildMcityFacility3D({
 }
 
 // ============================================================================
-// 2. UMTRI (UM TRANSPORTATION RESEARCH INSTITUTE — HURON PKWY & BAXTER/HUBBARD)
+// 2. UMTRI (2901 BAXTER RD — IN THE SAME BLOCK AS NCRC, WEST OF HURON PKWY!)
 // ============================================================================
 function buildUmtriComplex3D(makeSign) {
   const mats = getSharedExpansionMats();
   const g = new THREE.Group();
 
-  // Main 3-story low-slung modernist brick & horizontal ribbon-glass research wing (w = 36, d = 21, h = 12.8)
+  // Main 3-story low-slung modernist brick & horizontal ribbon-glass research wing
   const mainWing = build3DArchitecturalWing({
     w: 36,
     d: 21,
@@ -776,7 +757,7 @@ function buildUmtriComplex3D(makeSign) {
   mainWing.position.x = -9.0;
   g.add(mainWing);
 
-  // Signature Continuous Precast Horizontal Spandrel Window Bands across North & South elevations
+  // Continuous Precast Horizontal Spandrel Window Bands across North & South elevations
   const bandBoxes = [];
   for (const sy of [4.2, 8.3, 12.2]) {
     for (const sz of [-10.72, 10.72]) {
@@ -784,7 +765,7 @@ function buildUmtriComplex3D(makeSign) {
     }
   }
 
-  // East High-Bay Vehicle Dynamics & Crash Sled Test Wing (w = 18, d = 20, h = 10.2)
+  // East High-Bay Vehicle Dynamics & Crash Sled Test Wing (facing Huron Pkwy & Baxter Rd)
   const bayWing = new THREE.Mesh(new THREE.BoxGeometry(18, 10.2, 20), UMTRI_MOD_BRICK);
   bayWing.position.set(18.0, 5.1, 0);
   bayWing.castShadow = true;
@@ -794,7 +775,7 @@ function buildUmtriComplex3D(makeSign) {
   bayCap.castShadow = false;
   g.add(bayWing, bayCap);
 
-  // 3 Industrial Rolled-Steel Vehicle Test Bay Garage Doors on East/South Test Apron
+  // 3 Industrial Rolled-Steel Vehicle Test Bay Garage Doors
   for (const gx of [12.2, 18.0, 23.8]) {
     const frame = new THREE.Mesh(new THREE.BoxGeometry(4.4, 4.4, 0.35), ARCH_MATS.charcoalMetal);
     frame.position.set(gx, 2.3, 10.05);
@@ -807,7 +788,6 @@ function buildUmtriComplex3D(makeSign) {
     transom.castShadow = false;
     g.add(frame, door, transom);
 
-    // Horizontal overhead door slats
     for (let dy = 0.7; dy <= 2.9; dy += 0.55) {
       bandBoxes.push({ x: gx, y: dy, z: 10.3, w: 3.8, h: 0.06, d: 0.08 });
     }
@@ -819,7 +799,7 @@ function buildUmtriComplex3D(makeSign) {
   });
   if (bandInst) g.add(bandInst);
 
-  // Cantilevered Modernist Entrance Canopy facing Huron Pkwy (west) & Hubbard/Mcity (south)
+  // Cantilevered Modernist Entrance Canopy facing Baxter Rd (south)
   const canopy = new THREE.Mesh(new THREE.BoxGeometry(11.5, 0.38, 3.2), ARCH_MATS.charcoalMetal);
   canopy.position.set(-14.0, 4.15, 11.8);
   canopy.castShadow = false;
@@ -828,10 +808,10 @@ function buildUmtriComplex3D(makeSign) {
   addGlowingSignRig(g, makeSign, 'UMTRI', {
     x: -10.5, y: 10.6, z: 10.95, rotY: 0, w: 16.5, h: 2.15,
     bg: '#00274c', fg: '#ffcb05',
-    subText: 'UM TRANSPORTATION RESEARCH INSTITUTE',
+    subText: 'UM TRANSPORTATION RESEARCH INSTITUTE • 2901 BAXTER',
   });
   addGlowingSignRig(g, makeSign, 'UMTRI • VEHICLE SYSTEMS LAB', {
-    x: -27.2, y: 9.8, z: 0, rotY: -Math.PI / 2, w: 15.0, h: 1.9,
+    x: 27.2, y: 8.6, z: 0, rotY: Math.PI / 2, w: 15.0, h: 1.9,
     bg: '#00274c', fg: '#ffcb05',
   });
 
@@ -839,178 +819,14 @@ function buildUmtriComplex3D(makeSign) {
 }
 
 // ============================================================================
-// 3. W.K. KELLOGG EYE CENTER & PARKING STRUCTURE (WALL ST / BROADWAY / RIVER)
+// 3. NORTHWOOD I–V STUDENT APARTMENTS & WOODED TOWNHOMES
 // ============================================================================
-function buildKelloggEyeCenter3D(makeSign) {
-  const mats = getSharedExpansionMats();
-  const g = new THREE.Group();
-
-  // Stepped 3-Story Indiana Limestone & Curtain-Glass Clinical Podium (w = 46, d = 16, h = 11.6)
-  const podium = build3DArchitecturalWing({
-    w: 46,
-    d: 16,
-    h: 11.6,
-    wallMat: ARCH_MATS.limestoneLight,
-    trimMat: ARCH_MATS.limestone,
-    glassMat: ARCH_MATS.blueCurtainGlass,
-    mullionMat: ARCH_MATS.steelMullion,
-    baysX: 10,
-    baysZ: 4,
-    stories: 3,
-    groundHeight: 4.4,
-    hasStorefront: true,
-    roofType: 'flat_cornice',
-  });
-  g.add(podium);
-
-  // Soaring 8-Story Curved/Stepped Blue Curtain-Wall & Limestone Medical Tower (w = 32, d = 13.4, h = 34.5)
-  const towerCore = new THREE.Mesh(
-    new THREE.BoxGeometry(31.2, 22.8, 13.0),
-    ARCH_MATS.blueCurtainGlass
-  );
-  towerCore.position.set(-2.5, 23.0, 0);
-  towerCore.castShadow = true;
-  towerCore.receiveShadow = true;
-  g.add(towerCore);
-
-  // Curved Semi-Cylindrical Glass Atrium Prou facing East/River Valley!
-  const curvedProw = new THREE.Mesh(
-    new THREE.CylinderGeometry(6.2, 6.2, 33.4, 20),
-    ARCH_MATS.blueCurtainGlass
-  );
-  curvedProw.position.set(13.2, 16.8, 0);
-  curvedProw.castShadow = true;
-  const prowCrown = new THREE.Mesh(
-    new THREE.CylinderGeometry(6.55, 6.55, 1.1, 20),
-    ARCH_MATS.limestoneLight
-  );
-  prowCrown.position.set(13.2, 33.9, 0);
-  prowCrown.castShadow = false;
-  g.add(curvedProw, prowCrown);
-
-  // Warm interior glowing clinical bands + batched limestone piers & aluminum mullions
-  const trimBoxes = [];
-  for (let fl = 0; fl < 6; fl++) {
-    const fy = 13.6 + fl * 3.6;
-    trimBoxes.push(
-      { x: -2.5, y: fy, z: 6.58, w: 31.6, h: 0.42, d: 0.25 },
-      { x: -2.5, y: fy, z: -6.58, w: 31.6, h: 0.42, d: 0.25 }
-    );
-    if (fl % 2 === 0) {
-      const glow = new THREE.Mesh(
-        new THREE.BoxGeometry(12.0, 2.1, 13.18),
-        mats.storefrontGlowMat
-      );
-      glow.position.set(-6.0 + (fl % 3) * 4.5, fy + 1.6, 0);
-      glow.castShadow = false;
-      g.add(glow);
-    }
-  }
-  // West Bookend Indiana Limestone Shear-Wall Pier + Rooftop Crown Cornice
-  const westPier = new THREE.Mesh(new THREE.BoxGeometry(3.2, 34.0, 13.6), ARCH_MATS.limestoneLight);
-  westPier.position.set(-18.2, 17.0, 0);
-  g.add(westPier);
-  const crown = new THREE.Mesh(new THREE.BoxGeometry(32.4, 1.15, 13.8), ARCH_MATS.limestoneLight);
-  crown.position.set(-2.5, 34.2, 0);
-  const mech = new THREE.Mesh(new THREE.BoxGeometry(16.0, 2.8, 7.6), ARCH_MATS.precastWhite);
-  mech.position.set(-3.0, 36.1, 0);
-  g.add(crown, mech);
-
-  const trimInst = createBatchedBoxInstances(trimBoxes, ARCH_MATS.limestoneLight, {
-    castShadow: false,
-    receiveShadow: false,
-  });
-  if (trimInst) g.add(trimInst);
-
-  // Covered Patient Drop-Off Canopy (Porte-Cochere) extending toward South-East Drop-Off Plaza
-  const dropCanopy = new THREE.Mesh(new THREE.BoxGeometry(15.5, 0.46, 4.6), ARCH_MATS.precastWhite);
-  dropCanopy.position.set(11.0, 4.35, 9.8);
-  dropCanopy.castShadow = false;
-  const canopyGlow = new THREE.Mesh(new THREE.BoxGeometry(13.5, 0.12, 3.4), mats.storefrontGlowMat);
-  canopyGlow.position.set(11.0, 4.08, 9.8);
-  canopyGlow.castShadow = false;
-  g.add(dropCanopy, canopyGlow);
-
-  for (const cx of [4.2, 17.8]) {
-    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 4.2, 10), ARCH_MATS.limestone);
-    col.position.set(cx, 2.1, 11.4);
-    col.castShadow = false;
-    g.add(col);
-  }
-
-  // Dual North (Huron River / North Campus) & South (Fuller Rd / Medical Center) Signage
-  addGlowingSignRig(g, makeSign, 'KELLOGG EYE CENTER', {
-    x: -2.5, y: 32.2, z: 6.82, rotY: 0, w: 22.5, h: 2.35,
-    bg: '#00274c', fg: '#ffcb05',
-    subText: 'MICHIGAN MEDICINE • WALL ST OPHTHALMOLOGY TOWER',
-  });
-  addGlowingSignRig(g, makeSign, 'W.K. KELLOGG EYE CENTER', {
-    x: -2.5, y: 32.2, z: -6.82, rotY: Math.PI, w: 22.5, h: 2.35,
-    bg: '#00274c', fg: '#ffcb05',
-  });
-
-  return g;
-}
-
-function buildKelloggParkingStructure3D(makeSign) {
-  const g = new THREE.Group();
-  const W = 40;
-  const D = 15.5;
-  const H = 15.2;
-
-  // Dark recessed interior shadow core
-  const core = new THREE.Mesh(new THREE.BoxGeometry(W - 1.4, H - 0.6, D - 1.4), ARCH_MATS.graniteDark);
-  core.position.y = (H - 0.6) * 0.5;
-  core.castShadow = true;
-  g.add(core);
-
-  // 4 Open Precast Concrete Parking Deck Spandrel Bands + Brick Structural Piers
-  const spandrels = [];
-  for (let lv = 0; lv < 4; lv++) {
-    const ly = 1.6 + lv * 3.6;
-    spandrels.push(
-      { x: 0, y: ly, z: D / 2 - 0.3, w: W, h: 1.25, d: 0.6 },
-      { x: 0, y: ly, z: -D / 2 + 0.3, w: W, h: 1.25, d: 0.6 },
-      { x: -W / 2 + 0.3, y: ly, z: 0, w: 0.6, h: 1.25, d: D },
-      { x: W / 2 - 0.3, y: ly, z: 0, w: 0.6, h: 1.25, d: D }
-    );
-  }
-  const spandrelInst = createBatchedBoxInstances(spandrels, ARCH_MATS.precastWhite, {
-    castShadow: false,
-    receiveShadow: true,
-  });
-  if (spandrelInst) g.add(spandrelInst);
-
-  const piers = [];
-  for (let px = -18; px <= 18; px += 9) {
-    piers.push(
-      { x: px, y: H / 2, z: D / 2 - 0.35, w: 1.3, h: H, d: 0.8 },
-      { x: px, y: H / 2, z: -D / 2 + 0.35, w: 1.3, h: H, d: 0.8 }
-    );
-  }
-  const pierInst = createBatchedBoxInstances(piers, NW_RED_BRICK, {
-    castShadow: false,
-    receiveShadow: true,
-  });
-  if (pierInst) g.add(pierInst);
-
-  // Corner Glazed Stair & Elevator Tower facing Patient Drop-Off Loop
-  const stair = new THREE.Mesh(new THREE.BoxGeometry(5.2, H + 2.0, 5.2), ARCH_MATS.blueCurtainGlass);
-  stair.position.set(-W / 2 + 2.4, (H + 2.0) * 0.5, D / 2 - 2.2);
-  g.add(stair);
-
-  addGlowingSignRig(g, makeSign, 'P • KELLOGG EYE PARKING', {
-    x: 2.5, y: 13.4, z: D / 2 + 0.25, rotY: 0, w: 18.0, h: 1.9,
-    bg: '#00274c', fg: '#38bdf8',
-    subText: 'PATIENT & VISITOR STRUCTURE • WALL ST',
-  });
-
-  return g;
-}
-
-// ============================================================================
-// 4. NORTHWOOD I–V STUDENT APARTMENTS & WOODED TOWNHOMES
-// ============================================================================
+// Consolidated in their real-world UM North Campus belt SOUTH of Plymouth Rd (-715),
+// EAST of Murfin Ave (-110), and WEST of Huron Pkwy (415):
+// - Northwood III (1586 Murfin): Murfin Ave & Hubbard Rd
+// - Northwood I & II (Cram Circle & Bishop St): Between Murfin & Beal, north of Hubbard/Quad
+// - Northwood IV (1000 McIntyre Dr): Between Beal/Bishop & McIntyre Dr, north of Hubbard
+// - Northwood V (2100–2250 Stone Rd): South of Hubbard Rd & West of Huron Pkwy along Stone Rd!
 function buildNorthwoodHousing3D({
   worldGroup,
   colliders,
@@ -1047,7 +863,6 @@ function buildNorthwoodHousing3D({
     roof.position.y = h;
     bar.add(roof);
 
-    // Punched 2-story apartment windows + glowing entry stoops (batched!)
     const span = alongX ? w : d;
     const depth = alongX ? d : w;
     const cols = Math.max(3, Math.floor(span / 4.2));
@@ -1071,7 +886,6 @@ function buildNorthwoodHousing3D({
           });
         }
       }
-      // Entry porch canopy & warm porch lantern every 3rd bay
       if (i % 3 === 1) {
         const px = alongX ? x + off : x + (depth * 0.5 + 0.65);
         const pz = alongX ? z + (depth * 0.5 + 0.65) : z + off;
@@ -1102,7 +916,6 @@ function buildNorthwoodHousing3D({
     const blk = new THREE.Group();
     blk.position.set(x, 0, z);
 
-    // Lower brick masonry base + upper cedar wood-trimmed clapboard story
     const lower = new THREE.Mesh(new THREE.BoxGeometry(w, h * 0.52, d), brickMat);
     lower.position.y = h * 0.26;
     lower.castShadow = true;
@@ -1134,7 +947,6 @@ function buildNorthwoodHousing3D({
         );
       }
 
-      // Covered townhome stoop + warm evening porch light!
       const faceDir = (Math.round(x + z) % 2 === 0) ? 1 : -1;
       const sx = alongX ? x + off : x + faceDir * (depth * 0.5 + 0.75);
       const sz = alongX ? z + faceDir * (depth * 0.5 + 0.75) : z + off;
@@ -1159,7 +971,6 @@ function buildNorthwoodHousing3D({
     mapBuildings.push({ x, z, w, d, color: mapColor, label });
   }
 
-  // Helper: UM Brick & Limestone Northwood Monument Sign
   function addNorthwoodMonument(x, z, rotY, title, subText) {
     const mon = new THREE.Group();
     mon.position.set(x, 0, z);
@@ -1178,18 +989,15 @@ function buildNorthwoodHousing3D({
     nwGroup.add(mon);
   }
 
-  // Helper: Playground & Picnic Area for Northwood IV & V family/graduate townhomes
   function addPlaygroundAndPicnic(cx, cz) {
     const pg = new THREE.Group();
     pg.position.set(cx, 0, cz);
 
-    // Mulch/sand safety border
-    const pad = new THREE.Mesh(new THREE.BoxGeometry(11.5, 0.1, 8.5), NW_CEDAR_SIDING);
+    const pad = new THREE.Mesh(new THREE.BoxGeometry(11.0, 0.1, 8.0), NW_CEDAR_SIDING);
     pad.position.y = 0.05;
     pad.receiveShadow = true;
     pg.add(pad);
 
-    // Climbing play tower + maize canopy + blue slide
     const deck = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.16, 2.4), ARCH_MATS.mahoganyWood);
     deck.position.set(-2.2, 1.55, 0);
     const roof = new THREE.Mesh(new THREE.ConeGeometry(1.95, 1.15, 4), mats.playMaize);
@@ -1208,7 +1016,6 @@ function buildNorthwoodHousing3D({
       }
     }
 
-    // Swing-set A-frame + twin picnic tables
     const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 3.8, 6), mats.redSafety);
     bar.rotation.z = Math.PI / 2;
     bar.position.set(2.8, 2.25, -0.6);
@@ -1219,113 +1026,102 @@ function buildNorthwoodHousing3D({
       pg.add(leg);
     }
 
-    for (const tx of [-3.2, 3.2]) {
+    for (const tx of [-3.0, 3.0]) {
       woodTrimBoxes.push(
-        { x: cx + tx, y: 0.78, z: cz + 5.8, w: 2.2, h: 0.09, d: 1.0 },
-        { x: cx + tx, y: 0.46, z: cz + 5.0, w: 2.2, h: 0.07, d: 0.34 },
-        { x: cx + tx, y: 0.46, z: cz + 6.6, w: 2.2, h: 0.07, d: 0.34 }
+        { x: cx + tx, y: 0.78, z: cz + 5.4, w: 2.2, h: 0.09, d: 1.0 },
+        { x: cx + tx, y: 0.46, z: cz + 4.6, w: 2.2, h: 0.07, d: 0.34 },
+        { x: cx + tx, y: 0.46, z: cz + 6.2, w: 2.2, h: 0.07, d: 0.34 }
       );
     }
     nwGroup.add(pg);
   }
 
-  // --- (1) NORTHWOOD I (West North Campus Woods off Duffield St: X = -294..-222, Z = -466..-396) ---
-  const nw1Lawn = new THREE.Mesh(new THREE.PlaneGeometry(58, 56), mats.courtyardGrass);
-  nw1Lawn.rotation.x = -Math.PI / 2;
-  nw1Lawn.position.set(-264, 0.042, -431);
-  nw1Lawn.receiveShadow = true;
-  nwGroup.add(nw1Lawn);
+  // --- (A) NORTHWOOD III, I & II (Murfin -110 to Beal 162, South of Plymouth -715, North of Hubbard -585) ---
+  const cramLawn = new THREE.Mesh(new THREE.PlaneGeometry(240, 96), mats.courtyardGrass);
+  cramLawn.rotation.x = -Math.PI / 2;
+  cramLawn.position.set(26, 0.042, -650);
+  cramLawn.receiveShadow = true;
+  nwGroup.add(cramLawn);
 
-  addGardenApartmentBar({ x: -262, z: -456, w: 38, d: 10.5, brickMat: NW_RED_BRICK, label: 'Northwood I' });
-  addGardenApartmentBar({ x: -286, z: -431, w: 10.5, d: 34, brickMat: NW_TAN_BRICK });
-  addGardenApartmentBar({ x: -262, z: -406, w: 38, d: 10.5, brickMat: NW_RED_BRICK });
-
-  // Drivable parking bay off Duffield St (-205) + courtyard sidewalks
-  asphaltDriveBoxes.push({ x: -229, y: 0.0325, z: -431, w: 20, h: 0.065, d: 24 });
-  for (let sz = -440; sz <= -422; sz += 4.2) {
-    stripeBoxes.push({ x: -233, y: 0.088, z: sz, w: 4.8, h: 0.03, d: 0.14 });
+  // 1. Northwood III (1586 Murfin Ave — Corner of Murfin Ave & Hubbard Rd: X = -92..-24)
+  addGardenApartmentBar({ x: -58, z: -684, w: 36, d: 10.5, brickMat: NW_RED_BRICK, label: 'Northwood III' });
+  addGardenApartmentBar({ x: -84, z: -650, w: 10.5, d: 34, brickMat: NW_TAN_BRICK });
+  addGardenApartmentBar({ x: -58, z: -616, w: 36, d: 10.5, brickMat: NW_RED_BRICK });
+  asphaltDriveBoxes.push({ x: -31, y: 0.0325, z: -632, w: 14, h: 0.065, d: 58 });
+  for (let sz = -654; sz <= -618; sz += 4.5) {
+    stripeBoxes.push({ x: -35, y: 0.088, z: sz, w: 4.5, h: 0.03, d: 0.14 });
   }
-  walkwayBoxes.push(
-    { x: -260, y: 0.07, z: -431, w: 34, h: 0.14, d: 2.6 },
-    { x: -262, y: 0.07, z: -431, w: 2.6, h: 0.14, d: 36 }
-  );
-  addNorthwoodMonument(-223, -446, Math.PI / 2, 'NORTHWOOD I', 'UM STUDENT APARTMENTS');
+  walkwayBoxes.push({ x: -58, y: 0.07, z: -650, w: 32, h: 0.14, d: 2.5 });
+  addNorthwoodMonument(-82, -601.5, 0, 'NORTHWOOD III', '1586 MURFIN AVE • UM HOUSING');
 
-  // --- (2) NORTHWOOD II (Northwest Woods off Duffield St & Plymouth Rd: X = -294..-222, Z = -566..-500) ---
-  const nw2Lawn = new THREE.Mesh(new THREE.PlaneGeometry(58, 54), mats.courtyardGrass);
-  nw2Lawn.rotation.x = -Math.PI / 2;
-  nw2Lawn.position.set(-264, 0.042, -533);
-  nw2Lawn.receiveShadow = true;
-  nwGroup.add(nw2Lawn);
-
-  addGardenApartmentBar({ x: -262, z: -557, w: 38, d: 10.5, brickMat: NW_TAN_BRICK, label: 'Northwood II', mapColor: '#b45309' });
-  addGardenApartmentBar({ x: -286, z: -533, w: 10.5, d: 32, brickMat: NW_RED_BRICK, mapColor: '#b45309' });
-  addGardenApartmentBar({ x: -262, z: -509, w: 38, d: 10.5, brickMat: NW_TAN_BRICK, mapColor: '#b45309' });
-
-  asphaltDriveBoxes.push({ x: -229, y: 0.0325, z: -533, w: 20, h: 0.065, d: 24 });
-  for (let sz = -542; sz <= -524; sz += 4.2) {
-    stripeBoxes.push({ x: -233, y: 0.088, z: sz, w: 4.8, h: 0.03, d: 0.14 });
+  // 2. Northwood I (Cram Circle West/Central: X = -8..+64)
+  addGardenApartmentBar({ x: 28, z: -684, w: 40, d: 10.5, brickMat: NW_TAN_BRICK, label: 'Northwood I' });
+  addGardenApartmentBar({ x: 2,  z: -650, w: 10.5, d: 34, brickMat: NW_RED_BRICK });
+  addGardenApartmentBar({ x: 28, z: -616, w: 40, d: 10.5, brickMat: NW_TAN_BRICK });
+  asphaltDriveBoxes.push({ x: 56, y: 0.0325, z: -632, w: 14, h: 0.065, d: 58 });
+  for (let sz = -654; sz <= -618; sz += 4.5) {
+    stripeBoxes.push({ x: 52, y: 0.088, z: sz, w: 4.5, h: 0.03, d: 0.14 });
   }
-  walkwayBoxes.push(
-    { x: -260, y: 0.07, z: -533, w: 34, h: 0.14, d: 2.6 },
-    { x: -262, y: 0.07, z: -533, w: 2.6, h: 0.14, d: 34 }
-  );
-  addNorthwoodMonument(-223, -548, Math.PI / 2, 'NORTHWOOD II', 'COURTYARD RESIDENCES');
+  walkwayBoxes.push({ x: 28, y: 0.07, z: -650, w: 34, h: 0.14, d: 2.5 });
+  addNorthwoodMonument(28, -601.5, 0, 'NORTHWOOD I', 'CRAM CIRCLE APARTMENTS');
 
-  // --- (3) NORTHWOOD III (Beal Ave / Bishop St & Plymouth Rd: X = 178..224, Z = -694..-604) ---
-  const nw3Lawn = new THREE.Mesh(new THREE.PlaneGeometry(44, 78), mats.courtyardGrass);
-  nw3Lawn.rotation.x = -Math.PI / 2;
-  nw3Lawn.position.set(201, 0.042, -650);
-  nw3Lawn.receiveShadow = true;
-  nwGroup.add(nw3Lawn);
-
-  addGardenApartmentBar({ x: 201, z: -684, w: 34, d: 10.5, brickMat: NW_RED_BRICK, label: 'Northwood III' });
-  addGardenApartmentBar({ x: 185.5, z: -652, w: 10.0, d: 34, brickMat: NW_TAN_BRICK });
-  addGardenApartmentBar({ x: 216.5, z: -652, w: 10.0, d: 34, brickMat: NW_RED_BRICK });
-
-  // Drivable South Resident Parking Bay off Plymouth Rd (-585)
-  asphaltDriveBoxes.push({ x: 201, y: 0.0325, z: -613, w: 34, h: 0.065, d: 18 });
-  for (let sx = 188; sx <= 214; sx += 4.3) {
-    stripeBoxes.push({ x: sx, y: 0.088, z: -618, w: 0.14, h: 0.03, d: 4.8 });
+  // 3. Northwood II (Cram Circle East / Bishop St: X = +74..+146)
+  addGardenApartmentBar({ x: 110, z: -684, w: 40, d: 10.5, brickMat: NW_RED_BRICK, label: 'Northwood II', mapColor: '#b45309' });
+  addGardenApartmentBar({ x: 136, z: -650, w: 10.5, d: 34, brickMat: NW_TAN_BRICK, mapColor: '#b45309' });
+  addGardenApartmentBar({ x: 110, z: -616, w: 40, d: 10.5, brickMat: NW_RED_BRICK, mapColor: '#b45309' });
+  asphaltDriveBoxes.push({ x: 82, y: 0.0325, z: -632, w: 14, h: 0.065, d: 58 });
+  for (let sz = -654; sz <= -618; sz += 4.5) {
+    stripeBoxes.push({ x: 86, y: 0.088, z: sz, w: 4.5, h: 0.03, d: 0.14 });
   }
-  walkwayBoxes.push({ x: 201, y: 0.07, z: -652, w: 2.6, h: 0.14, d: 46 });
-  addNorthwoodMonument(201, -603.5, 0, 'NORTHWOOD III', 'BEAL & PLYMOUTH APARTMENTS');
+  walkwayBoxes.push({ x: 110, y: 0.07, z: -650, w: 34, h: 0.14, d: 2.5 });
+  addNorthwoodMonument(110, -601.5, 0, 'NORTHWOOD II', 'CRAM PLACE & BISHOP ST');
 
-  // --- (4) NORTHWOOD IV (Wood-Trimmed/Brick Townhomes along Upland & Traverwood: X = -284..-126, Z = -738..-674) ---
-  // Curved / angled drivable asphalt access loops off Traverwood Dr (Z = -755) & Upland Dr (X = -205)
+  // --- (B) NORTHWOOD IV (1000 McIntyre Dr — Bishop/Beal 162 to McIntyre 258, Plymouth -715 to Hubbard -585) ---
+  const nw4Lawn = new THREE.Mesh(new THREE.PlaneGeometry(66, 96), mats.courtyardGrass);
+  nw4Lawn.rotation.x = -Math.PI / 2;
+  nw4Lawn.position.set(210, 0.042, -650);
+  nw4Lawn.receiveShadow = true;
+  nwGroup.add(nw4Lawn);
+
   asphaltDriveBoxes.push(
-    { x: -252, y: 0.0325, z: -708, w: 54, h: 0.065, d: 8.2 },
-    { x: -252, y: 0.0325, z: -728, w: 8.2, h: 0.065, d: 28 },
-    { x: -157.5, y: 0.0325, z: -708, w: 54, h: 0.065, d: 8.2 },
-    { x: -157.5, y: 0.0325, z: -728, w: 8.2, h: 0.065, d: 28 }
+    { x: 210, y: 0.0325, z: -668, w: 46, h: 0.065, d: 7.8 },
+    { x: 210, y: 0.0325, z: -630, w: 46, h: 0.065, d: 7.8 },
+    { x: 244, y: 0.0325, z: -649, w: 12, h: 0.065, d: 8.0 }
   );
-  addTownhomeClusterBlock({ x: -269, z: -724, w: 22, d: 10.5, brickMat: NW_RED_BRICK, label: 'Northwood IV' });
-  addTownhomeClusterBlock({ x: -235, z: -724, w: 22, d: 10.5, brickMat: NW_TAN_BRICK });
-  addTownhomeClusterBlock({ x: -252, z: -691, w: 38, d: 10.5, brickMat: NW_RED_BRICK });
+  addTownhomeClusterBlock({ x: 210, z: -686, w: 40, d: 10.5, brickMat: NW_RED_BRICK, label: 'Northwood IV' });
+  addTownhomeClusterBlock({ x: 184, z: -649, w: 10.0, d: 26, brickMat: NW_TAN_BRICK });
+  addTownhomeClusterBlock({ x: 210, z: -613, w: 38, d: 10.5, brickMat: NW_RED_BRICK });
+  addPlaygroundAndPicnic(212, -650);
+  addNorthwoodMonument(210, -601.5, 0, 'NORTHWOOD IV', '1000 MCINTYRE DR TOWNHOMES');
 
-  addTownhomeClusterBlock({ x: -174, z: -724, w: 21, d: 10.5, brickMat: NW_TAN_BRICK });
-  addTownhomeClusterBlock({ x: -141, z: -724, w: 21, d: 10.5, brickMat: NW_RED_BRICK });
-  addTownhomeClusterBlock({ x: -165, z: -691, w: 28, d: 10.5, brickMat: NW_TAN_BRICK });
-  addPlaygroundAndPicnic(-138, -691);
-  addNorthwoodMonument(-236, -739.2, Math.PI, 'NORTHWOOD IV', 'WOODED TOWNHOMES');
+  // --- (C) NORTHWOOD V (2100–2250 Stone Rd — SOUTH of Hubbard Rd -585 & WEST of Huron Pkwy 415!) ---
+  const nw5UpperLawn = new THREE.Mesh(new THREE.PlaneGeometry(88, 66), mats.courtyardGrass);
+  nw5UpperLawn.rotation.x = -Math.PI / 2;
+  nw5UpperLawn.position.set(354, 0.042, -535);
+  nw5UpperLawn.receiveShadow = true;
+  const nw5LowerLawn = new THREE.Mesh(new THREE.PlaneGeometry(138, 70), mats.courtyardGrass);
+  nw5LowerLawn.rotation.x = -Math.PI / 2;
+  nw5LowerLawn.position.set(330, 0.042, -433);
+  nw5LowerLawn.receiveShadow = true;
+  nwGroup.add(nw5UpperLawn, nw5LowerLawn);
 
-  // --- (5) NORTHWOOD V (Northeast Wooded Townhomes along Stone Rd / Nixon / Traverwood: X = 178..330, Z = -814..-686) ---
-  // Curved / looped drivable access drive entering north from Stone Rd / Nixon intersection (240, -755)
+  // Drivable Stone Rd residential access loops connecting Hubbard Rd (-585) & Hayward St (-485)
   asphaltDriveBoxes.push(
-    { x: 240, y: 0.0325, z: -782, w: 9.0, h: 0.065, d: 26 },
-    { x: 254, y: 0.0325, z: -792, w: 136, h: 0.065, d: 8.2 },
-    { x: 292, y: 0.0325, z: -726, w: 8.5, h: 0.065, d: 28 },
-    { x: 292, y: 0.0325, z: -712, w: 58, h: 0.065, d: 8.2 }
+    { x: 354, y: 0.0325, z: -535, w: 72, h: 0.065, d: 8.2 },
+    { x: 318, y: 0.0325, z: -556, w: 8.2, h: 0.065, d: 28 },
+    { x: 330, y: 0.0325, z: -433, w: 120, h: 0.065, d: 8.2 },
+    { x: 330, y: 0.0325, z: -456, w: 8.2, h: 0.065, d: 30 }
   );
-  addTownhomeClusterBlock({ x: 204, z: -806, w: 36, d: 10.5, brickMat: NW_RED_BRICK, label: 'Northwood V' });
-  addTownhomeClusterBlock({ x: 204, z: -778, w: 32, d: 10.0, brickMat: NW_TAN_BRICK });
-  addTownhomeClusterBlock({ x: 286, z: -806, w: 42, d: 10.5, brickMat: NW_TAN_BRICK });
-  addTownhomeClusterBlock({ x: 298, z: -778, w: 30, d: 10.0, brickMat: NW_RED_BRICK });
-  addTownhomeClusterBlock({ x: 292, z: -696, w: 42, d: 10.5, brickMat: NW_RED_BRICK });
-  addPlaygroundAndPicnic(264, -778);
-  addNorthwoodMonument(252, -771.5, 0, 'NORTHWOOD V', 'STONE RD TOWNHOMES');
+  addTownhomeClusterBlock({ x: 362, z: -557, w: 44, d: 10.5, brickMat: NW_RED_BRICK, label: 'Northwood V' });
+  addTownhomeClusterBlock({ x: 354, z: -513, w: 48, d: 10.5, brickMat: NW_TAN_BRICK });
+  addTownhomeClusterBlock({ x: 292, z: -457, w: 38, d: 10.5, brickMat: NW_TAN_BRICK });
+  addTownhomeClusterBlock({ x: 368, z: -457, w: 38, d: 10.5, brickMat: NW_RED_BRICK });
+  addTownhomeClusterBlock({ x: 292, z: -409, w: 36, d: 10.5, brickMat: NW_RED_BRICK });
+  addTownhomeClusterBlock({ x: 368, z: -409, w: 38, d: 10.5, brickMat: NW_TAN_BRICK });
+  addPlaygroundAndPicnic(330, -412);
+  addNorthwoodMonument(338, -570.0, Math.PI, 'NORTHWOOD V', 'STONE RD WOODED TOWNHOMES');
 
-  // Flush all batched Northwood geometry into shared InstancedMeshes (minimal draw calls!)
+  // Flush batched Northwood geometry into shared InstancedMeshes
   const addBatched = (arr, mat, receive = false) => {
     const inst = createBatchedBoxInstances(arr, mat, { castShadow: false, receiveShadow: receive });
     if (inst) nwGroup.add(inst);
@@ -1339,21 +1135,17 @@ function buildNorthwoodHousing3D({
   addBatched(woodTrimBoxes, ARCH_MATS.mahoganyWood, false);
   addBatched(porchLightBoxes, mats.porchLightMat, false);
 
-  // Mature Michigan Oaks & Autumn Maples tucking Northwood I–V into lush wooded enclaves
+  // Mature Michigan Oaks & Autumn Maples framing Northwood I–V courtyards & Stone Rd woods
   if (addTree) {
     const nwTrees = [
-      // Northwood I & II western forest buffer
-      [-310, -402, 1.25], [-312, -432, 1.3], [-308, -462, 1.2], [-252, -431, 1.1],
-      [-310, -505, 1.25], [-314, -535, 1.3], [-308, -562, 1.2], [-252, -533, 1.1],
-      [-245, -482, 1.2], [-278, -482, 1.25], [-332, -445, 1.3], [-332, -520, 1.3],
-      // Northwood III courtyard & perimeter oaks
-      [201, -656, 1.15], [180, -692, 1.2], [222, -692, 1.2],
-      // Northwood IV wooded hills
-      [-286, -708, 1.25], [-218, -695, 1.2], [-286, -682, 1.2],
-      [-190, -708, 1.2], [-124, -710, 1.25], [-222, -736, 1.15],
-      // Northwood V northeast forest canopy
-      [178, -812, 1.25], [234, -812, 1.2], [326, -812, 1.3],
-      [178, -792, 1.2], [326, -792, 1.25], [262, -726, 1.2], [324, -726, 1.2],
+      // Northwood I–III Cram Circle courtyards
+      [-58, -650, 1.2], [-14, -684, 1.25], [28, -650, 1.2], [69, -684, 1.2],
+      [110, -650, 1.2], [-92, -688, 1.2], [144, -688, 1.2],
+      // Northwood IV McIntyre woods
+      [182, -686, 1.2], [238, -686, 1.2], [238, -612, 1.15],
+      // Northwood V Stone Rd forest canopy (west of Huron Pkwy 415!)
+      [304, -535, 1.25], [396, -556, 1.25], [396, -514, 1.2],
+      [264, -456, 1.25], [396, -456, 1.3], [264, -410, 1.2], [396, -410, 1.25],
     ];
     for (const [tx, tz, sc] of nwTrees) {
       addTree(tx, tz, sc);
@@ -1362,18 +1154,16 @@ function buildNorthwoodHousing3D({
 }
 
 // ============================================================================
-// 5. PLYMOUTH ROAD CORRIDOR — REAL SHOPS, GROCERS, RESTAURANTS & HOTELS
+// 4. PLYMOUTH ROAD CORRIDOR — REAL SHOPS, GROCERS, RESTAURANTS & HOTELS
 // ============================================================================
 
-// 5A. KROGER GROCERY ANCHOR (2641 Plymouth Rd — Blue/White Shield Parapet, Twin Glass Vestibules & Cart Corrals!)
 function buildKrogerAnchor3D(makeSign) {
   const mats = getSharedExpansionMats();
   const g = new THREE.Group();
   const W = 78;
-  const D = 40;
+  const D = 38;
   const H = 11.4;
 
-  // Main suburban grocery warehouse box + brick wainscot base + blue cornice band
   const body = new THREE.Mesh(new THREE.BoxGeometry(W, H, D), KROGER_TILTUP);
   body.position.y = H * 0.5;
   body.castShadow = true;
@@ -1385,7 +1175,6 @@ function buildKrogerAnchor3D(makeSign) {
   blueBand.castShadow = false;
   g.add(body, wainscot, blueBand);
 
-  // Signature Central Kroger Blue-and-White Arch/Gable Sign Parapet Tower on South Frontage (+Z)
   const centerTower = new THREE.Mesh(new THREE.BoxGeometry(22.0, 14.8, 3.6), ARCH_MATS.precastWhite);
   centerTower.position.set(0, 7.4, D * 0.5 - 0.6);
   centerTower.castShadow = true;
@@ -1397,11 +1186,10 @@ function buildKrogerAnchor3D(makeSign) {
   addGlowingSignRig(g, makeSign, 'Kroger', {
     x: 0, y: 11.2, z: D * 0.5 + 1.65, rotY: 0, w: 16.4, h: 4.4,
     bg: '#004990', fg: '#ffffff', border: '#ffffff',
-    subText: 'FRESH FOR EVERYONE • GROCERY & PHARMACY',
+    subText: 'TRAVER VILLAGE • 2641 PLYMOUTH RD',
     fontSize: 64,
   });
 
-  // Twin Wide Automatic Sliding-Glass Entrance Vestibules (West: Pharmacy & Deli, East: Produce & Pickup)
   for (const [vx, subLabel] of [[-21.0, 'PHARMACY • DELI'], [21.0, 'FRESH PRODUCE • PICKUP']]) {
     const vest = new THREE.Mesh(new THREE.BoxGeometry(13.5, 5.2, 3.4), ARCH_MATS.blueCurtainGlass);
     vest.position.set(vx, 2.6, D * 0.5 + 1.4);
@@ -1422,14 +1210,13 @@ function buildKrogerAnchor3D(makeSign) {
   return g;
 }
 
-// 5B. PLYMOUTH GREEN CROSSINGS (Mixed-Use Brick/Glass Retail Plaza with Residential Lofts Above!)
 function buildPlymouthGreenCrossings3D(makeSign) {
   const mats = getSharedExpansionMats();
   const g = new THREE.Group();
 
-  // 4-story mixed-use wing facing North onto Plymouth Rd (-Z)
+  // 4-story mixed-use wing on North side of Plymouth Rd (3425 Plymouth), facing South (+Z) onto Plymouth Rd!
   const wing = build3DArchitecturalWing({
-    w: 58,
+    w: 56,
     d: 20,
     h: 18.2,
     wallMat: NW_RED_BRICK,
@@ -1442,24 +1229,23 @@ function buildPlymouthGreenCrossings3D(makeSign) {
     groundHeight: 4.8,
     hasStorefront: true,
     awningColor: 0x0f766e,
-    awningFaces: ['north', 'south'],
+    awningFaces: ['south', 'north'],
     roofType: 'flat_cornice',
     rooftopUnits: true,
   });
   g.add(wing);
 
-  // Upper-level residential loft balconies + glowing ground-floor boutique/cafe windows facing Plymouth Rd (-Z)
   const balconyBoxes = [];
   for (let bx = -22; bx <= 22; bx += 11) {
     const shopGlow = new THREE.Mesh(new THREE.BoxGeometry(7.2, 3.2, 0.25), mats.storefrontGlowMat);
-    shopGlow.position.set(bx, 2.2, -10.05);
+    shopGlow.position.set(bx, 2.2, 10.05);
     shopGlow.castShadow = false;
     g.add(shopGlow);
 
     for (const ly of [9.0, 13.4]) {
       balconyBoxes.push(
-        { x: bx, y: ly, z: -10.85, w: 6.4, h: 0.24, d: 1.65 },
-        { x: bx, y: ly + 0.58, z: -11.6, w: 6.4, h: 0.92, d: 0.1 }
+        { x: bx, y: ly, z: 10.85, w: 6.4, h: 0.24, d: 1.65 },
+        { x: bx, y: ly + 0.58, z: 11.6, w: 6.4, h: 0.92, d: 0.1 }
       );
     }
   }
@@ -1469,25 +1255,23 @@ function buildPlymouthGreenCrossings3D(makeSign) {
   });
   if (balcInst) g.add(balcInst);
 
-  // Corner Glass Loft Atrium Feature
   const cornerGlass = new THREE.Mesh(new THREE.BoxGeometry(10.5, 19.4, 8.5), ARCH_MATS.emeraldCurtainGlass);
-  cornerGlass.position.set(-24.2, 9.7, -6.2);
+  cornerGlass.position.set(-23.2, 9.7, 6.2);
   g.add(cornerGlass);
 
   addGlowingSignRig(g, makeSign, 'PLYMOUTH GREEN CROSSINGS', {
-    x: 2.0, y: 16.4, z: -10.35, rotY: Math.PI, w: 25.0, h: 2.2,
+    x: 2.0, y: 16.4, z: 10.35, rotY: 0, w: 25.0, h: 2.2,
     bg: '#0f172a', fg: '#fde047',
-    subText: 'SHOPS • CAFES • UPPER URBAN LOFTS',
+    subText: '3425 PLYMOUTH RD • SHOPS, CAFES & LOFTS',
   });
 
   return g;
 }
 
-// 5C. PLUM MARKET (3601 Plymouth Rd — Upscale Natural Grocer with Warm Cedar Wood Facade & Glass Atrium!)
 function buildPlumMarket3D(makeSign) {
   const mats = getSharedExpansionMats();
   const g = new THREE.Group();
-  const W = 50;
+  const W = 48;
   const D = 24;
   const H = 11.2;
 
@@ -1497,35 +1281,32 @@ function buildPlumMarket3D(makeSign) {
   base.receiveShadow = true;
   g.add(base);
 
-  // Warm Architectural Cedar-Wood Horizontal Slat Cladding across South Frontage (+Z)
-  const cedarScreen = new THREE.Mesh(new THREE.BoxGeometry(31.5, 6.8, 0.55), mats.plumCedar);
-  cedarScreen.position.set(-7.5, 6.8, D * 0.5 + 0.22);
+  const cedarScreen = new THREE.Mesh(new THREE.BoxGeometry(30.0, 6.8, 0.55), mats.plumCedar);
+  cedarScreen.position.set(-7.2, 6.8, D * 0.5 + 0.22);
   cedarScreen.castShadow = false;
   const stonePlinth = new THREE.Mesh(new THREE.BoxGeometry(W + 0.4, 2.4, D + 0.4), ARCH_MATS.limestone);
   stonePlinth.position.y = 1.2;
   g.add(cedarScreen, stonePlinth);
 
-  // Soaring Warm-Lit Clear-Glass Market Entrance Pavilion on South-East Corner
-  const atrium = new THREE.Mesh(new THREE.BoxGeometry(17.5, 12.2, 8.0), ARCH_MATS.blueCurtainGlass);
-  atrium.position.set(15.2, 6.1, D * 0.5 - 2.4);
-  const marketGlow = new THREE.Mesh(new THREE.BoxGeometry(15.4, 4.6, 0.35), mats.storefrontGlowMat);
-  marketGlow.position.set(15.2, 2.6, D * 0.5 + 1.65);
+  const atrium = new THREE.Mesh(new THREE.BoxGeometry(17.0, 12.2, 8.0), ARCH_MATS.blueCurtainGlass);
+  atrium.position.set(14.5, 6.1, D * 0.5 - 2.4);
+  const marketGlow = new THREE.Mesh(new THREE.BoxGeometry(15.0, 4.6, 0.35), mats.storefrontGlowMat);
+  marketGlow.position.set(14.5, 2.6, D * 0.5 + 1.65);
   marketGlow.castShadow = false;
-  const canopy = new THREE.Mesh(new THREE.BoxGeometry(20.5, 0.42, 4.2), ARCH_MATS.charcoalMetal);
-  canopy.position.set(14.5, 4.85, D * 0.5 + 2.6);
+  const canopy = new THREE.Mesh(new THREE.BoxGeometry(19.5, 0.42, 4.2), ARCH_MATS.charcoalMetal);
+  canopy.position.set(14.0, 4.85, D * 0.5 + 2.6);
   canopy.castShadow = false;
   g.add(atrium, marketGlow, canopy);
 
   addGlowingSignRig(g, makeSign, 'PLUM MARKET', {
-    x: -7.0, y: 7.4, z: D * 0.5 + 0.65, rotY: 0, w: 20.5, h: 2.6,
+    x: -7.0, y: 7.4, z: D * 0.5 + 0.65, rotY: 0, w: 20.0, h: 2.6,
     bg: '#3b0764', fg: '#fef3c7', border: '#d97706',
-    subText: 'ALL NATURAL • ORGANIC • ZINGERMANS BAKEHOUSE & WINE',
+    subText: '3601 PLYMOUTH RD • NATURAL & ORGANIC GROCER',
   });
 
   return g;
 }
 
-// 5D. CVS PHARMACY (Corner Red-Brick Pharmacy with Chamfered Corner Canopy & Drive-Thru!)
 function buildCvsPharmacy3D(makeSign) {
   const mats = getSharedExpansionMats();
   const g = new THREE.Group();
@@ -1549,7 +1330,6 @@ function buildCvsPharmacy3D(makeSign) {
   });
   g.add(body);
 
-  // Signature Corner Glass Entry Tower + Red CVS Canopy Overhang on South-East Corner
   const cornerTower = new THREE.Mesh(new THREE.BoxGeometry(8.5, 10.6, 8.5), ARCH_MATS.precastWhite);
   cornerTower.position.set(W * 0.5 - 3.6, 5.3, D * 0.5 - 3.6);
   const cornerGlass = new THREE.Mesh(new THREE.BoxGeometry(6.8, 5.2, 6.8), mats.storefrontGlowMat);
@@ -1560,7 +1340,6 @@ function buildCvsPharmacy3D(makeSign) {
   redCanopy.castShadow = false;
   g.add(cornerTower, cornerGlass, redCanopy);
 
-  // West Drive-Thru Pharmacy Window Canopy
   const driveCanopy = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.36, 6.4), mats.cvsRed);
   driveCanopy.position.set(-W * 0.5 - 1.8, 4.2, 0);
   driveCanopy.castShadow = false;
@@ -1569,7 +1348,7 @@ function buildCvsPharmacy3D(makeSign) {
   addGlowingSignRig(g, makeSign, 'CVS pharmacy', {
     x: 2.0, y: 8.2, z: D * 0.5 + 0.55, rotY: 0, w: 16.5, h: 2.15,
     bg: '#b91c1c', fg: '#ffffff', border: '#ffffff',
-    subText: 'OPEN 24 HOURS • DRIVE-THRU PHARMACY',
+    subText: '3535 PLYMOUTH RD • DRIVE-THRU PHARMACY',
   });
   addGlowingSignRig(g, makeSign, 'CVS pharmacy', {
     x: W * 0.5 + 0.55, y: 8.2, z: 1.5, rotY: Math.PI / 2, w: 13.5, h: 1.95,
@@ -1579,7 +1358,6 @@ function buildCvsPharmacy3D(makeSign) {
   return g;
 }
 
-// 5E. LUCKY KITCHEN & NO THAI! PLAZA (Iconic North Campus Courtyard Strip Plaza with Glowing Storefronts!)
 function buildLuckyKitchenNoThaiPlaza3D(makeSign) {
   const mats = getSharedExpansionMats();
   const g = new THREE.Group();
@@ -1596,38 +1374,33 @@ function buildLuckyKitchenNoThaiPlaza3D(makeSign) {
   cornice.castShadow = false;
   g.add(shell, cornice);
 
-  // 3 Distinct Glowing Evening Storefronts along South Facade (+Z facing Plymouth Rd):
-  // West Anchor: LUCKY KITCHEN | Center-East Anchor: NO THAI! | East Cap: COURTYARD BOBA & BAGELS
   const bays = [
     {
-      cx: -16.5, bw: 17.5, awningMat: mats.luckyCrimson,
-      title: 'LUCKY KITCHEN', sub: 'AUTHENTIC CHINESE • TAKEOUT & DELIVERY',
-      bg: '#991b1b', fg: '#fde047', border: '#fde047',
-    },
-    {
-      cx: 1.5, bw: 17.5, awningMat: mats.noThaiOrange,
-      title: 'NO THAI!', sub: 'PAD THAI • DRUNKEN NOODLES • SWEET & SPICY',
+      cx: -16.5, bw: 17.5, awningMat: mats.noThaiOrange,
+      title: 'NO THAI!', sub: '1745 PLYMOUTH • PAD THAI & DRUNKEN NOODLES',
       bg: '#1c1917', fg: '#fb923c', border: '#f97316',
     },
     {
+      cx: 1.5, bw: 17.5, awningMat: mats.luckyCrimson,
+      title: 'LUCKY KITCHEN', sub: '1753 PLYMOUTH • AUTHENTIC CHINESE',
+      bg: '#991b1b', fg: '#fde047', border: '#fde047',
+    },
+    {
       cx: 18.5, bw: 14.5, awningMat: mats.evergreenMat,
-      title: 'COURTYARD BOBA & CAFE', sub: 'BUBBLE TEA • ESPRESSO • BAGELS',
+      title: 'COURTYARD SHOPS CAFE', sub: 'BOBA • ESPRESSO • BAGELS',
       bg: '#064e3b', fg: '#fef08a', border: '#34d399',
     },
   ];
 
   for (const bay of bays) {
-    // Raised storefront parapet accent
     const parapet = new THREE.Mesh(new THREE.BoxGeometry(bay.bw - 0.6, 1.5, 1.2), NW_RED_BRICK);
     parapet.position.set(bay.cx, H + 0.75, D * 0.5 - 0.5);
     parapet.castShadow = false;
 
-    // Warm glowing evening dining room windows
     const glass = new THREE.Mesh(new THREE.BoxGeometry(bay.bw - 2.2, 3.5, 0.35), mats.storefrontGlowMat);
     glass.position.set(bay.cx, 2.2, D * 0.5 + 0.08);
     glass.castShadow = false;
 
-    // Sloped fabric storefront awning
     const awning = new THREE.Mesh(new THREE.BoxGeometry(bay.bw - 1.2, 0.45, 1.85), bay.awningMat);
     awning.position.set(bay.cx, 4.15, D * 0.5 + 0.92);
     awning.rotation.x = 0.16;
@@ -1644,7 +1417,6 @@ function buildLuckyKitchenNoThaiPlaza3D(makeSign) {
   return g;
 }
 
-// 5F. STANDALONE / BOUTIQUE PLYMOUTH RD RESTAURANTS (Carson's, Rappourt, Evergreen, Panera Bread)
 function buildPlymouthRestaurant3D(makeSign, {
   w = 26,
   d = 18,
@@ -1680,7 +1452,6 @@ function buildPlymouthRestaurant3D(makeSign, {
   const dirZ = signFace === 'north' ? -1 : 1;
   const rotY = signFace === 'north' ? Math.PI : 0;
 
-  // Warm glowing storefront window band + sloped awning
   const glow = new THREE.Mesh(new THREE.BoxGeometry(w - 3.6, 3.3, 0.32), mats.storefrontGlowMat);
   glow.position.set(0, 2.2, dirZ * (d * 0.5 + 0.08));
   glow.castShadow = false;
@@ -1721,7 +1492,7 @@ function buildPlymouthRestaurant3D(makeSign, {
   return g;
 }
 
-// 5G. DOUBLETREE BY HILTON ANN ARBOR NORTH (3600 Plymouth Rd — Mid-Rise Hotel + Drive-Under Portico!)
+// DoubleTree by Hilton Ann Arbor North (3600 Plymouth Rd — South Side of Plymouth Rd, Facing North -Z!)
 function buildDoubleTreeHotel3D(makeSign) {
   const mats = getSharedExpansionMats();
   const g = new THREE.Group();
@@ -1729,7 +1500,6 @@ function buildDoubleTreeHotel3D(makeSign) {
   const D = 20;
   const H = 23.6;
 
-  // 6-story warm brick & reflective curtain-glass hotel tower
   const hotel = build3DArchitecturalWing({
     w: W,
     d: D,
@@ -1748,53 +1518,49 @@ function buildDoubleTreeHotel3D(makeSign) {
   });
   g.add(hotel);
 
-  // Center Vertical Curtain-Glass Lobby & Atrium Spine + Scattered Warm Guestroom Windows
   const glassSpine = new THREE.Mesh(new THREE.BoxGeometry(14.5, H + 1.2, D + 0.4), ARCH_MATS.darkGlass);
   glassSpine.position.set(0, (H + 1.2) * 0.5, 0);
   const lobbyGlow = new THREE.Mesh(new THREE.BoxGeometry(13.2, 4.0, 0.45), mats.storefrontGlowMat);
-  lobbyGlow.position.set(0, 2.3, D * 0.5 + 0.15);
+  lobbyGlow.position.set(0, 2.3, -D * 0.5 - 0.15);
   lobbyGlow.castShadow = false;
   g.add(glassSpine, lobbyGlow);
 
-  // Wide Cantilevered Drive-Under Porte-Cochere Portico (+Z south over circular drop-off lane, 4.6m clearance!)
+  // Wide Cantilevered Drive-Under Porte-Cochere Portico (-Z north toward Plymouth Rd, 4.6m clearance!)
   const porticoRoof = new THREE.Mesh(new THREE.BoxGeometry(18.0, 0.65, 9.6), ARCH_MATS.precastWhite);
-  porticoRoof.position.set(0, 4.95, D * 0.5 + 4.8);
+  porticoRoof.position.set(0, 4.95, -D * 0.5 - 4.8);
   porticoRoof.castShadow = true;
   const porticoSoffit = new THREE.Mesh(new THREE.BoxGeometry(15.2, 0.14, 7.2), mats.storefrontGlowMat);
-  porticoSoffit.position.set(0, 4.58, D * 0.5 + 4.8);
+  porticoSoffit.position.set(0, 4.58, -D * 0.5 - 4.8);
   porticoSoffit.castShadow = false;
   g.add(porticoRoof, porticoSoffit);
 
-  // Outer portico columns set wide apart (15.4m clear span) outside the drive-through lane
   for (const px of [-7.8, 7.8]) {
     const col = new THREE.Mesh(new THREE.BoxGeometry(0.85, 4.65, 0.85), NW_RED_BRICK);
-    col.position.set(px, 2.32, D * 0.5 + 8.8);
+    col.position.set(px, 2.32, -D * 0.5 - 8.8);
     col.castShadow = false;
     g.add(col);
   }
 
   addGlowingSignRig(g, makeSign, 'DoubleTree by Hilton', {
-    x: 0, y: H - 1.6, z: D * 0.5 + 0.42, rotY: 0, w: 24.5, h: 2.4,
+    x: 0, y: H - 1.6, z: -D * 0.5 - 0.42, rotY: Math.PI, w: 24.5, h: 2.4,
     bg: '#0f172a', fg: '#fde68a', border: '#38bdf8',
-    subText: 'ANN ARBOR NORTH • CONFERENCE CENTER & LOUNGE',
+    subText: '3600 PLYMOUTH RD • ANN ARBOR NORTH',
   });
   addGlowingSignRig(g, makeSign, 'DOUBLETREE GUEST DROP-OFF', {
-    x: 0, y: 5.55, z: D * 0.5 + 9.65, rotY: 0, w: 14.0, h: 1.25,
+    x: 0, y: 5.55, z: -D * 0.5 - 9.65, rotY: Math.PI, w: 14.0, h: 1.25,
     bg: '#1e293b', fg: '#ffffff', fontSize: 32,
   });
 
   return g;
 }
 
-// 5H. RED ROOF INN PLUS+ (3621 Plymouth Rd — Classic Low-Rise Motel/Inn with Bright Crimson Roof Accents!)
 function buildRedRoofInnPlus3D(makeSign) {
   const mats = getSharedExpansionMats();
   const g = new THREE.Group();
-  const W = 44;
+  const W = 48;
   const D = 17;
   const H = 9.4;
 
-  // Upgraded crisp white stucco & charcoal-accented 3-story motel wing
   const wing = build3DArchitecturalWing({
     w: W,
     d: D,
@@ -1810,7 +1576,6 @@ function buildRedRoofInnPlus3D(makeSign) {
   });
   g.add(wing);
 
-  // Signature Bold Crimson-Red Pitched Roof & Upgraded Center "PLUS+" Lobby Tower!
   const redRoof = createPitchedRoofMesh(W + 1.4, D + 1.4, 3.1, RED_ROOF_SHINGLE, false);
   redRoof.position.y = H;
   g.add(redRoof);
@@ -1827,13 +1592,12 @@ function buildRedRoofInnPlus3D(makeSign) {
   addGlowingSignRig(g, makeSign, 'Red Roof Inn PLUS+', {
     x: 0, y: H + 1.6, z: D * 0.5 + 1.2, rotY: 0, w: 19.5, h: 2.2,
     bg: '#991b1b', fg: '#ffffff', border: '#fca5a5',
-    subText: 'ANN ARBOR • U OF M NORTH',
+    subText: '3621 PLYMOUTH RD • U OF M NORTH',
   });
 
   return g;
 }
 
-// 5I. RESIDENCE INN ANN ARBOR NORTH (Extended-Stay Multi-Wing Brick & Clapboard Siding Hotel!)
 function buildResidenceInnNorth3D(makeSign) {
   const mats = getSharedExpansionMats();
   const g = new THREE.Group();
@@ -1841,7 +1605,6 @@ function buildResidenceInnNorth3D(makeSign) {
   const D = 22;
   const H = 14.8;
 
-  // Center 4-story brick hearth & lobby lodge + flanking multi-wing clapboard-siding residential suites
   const centerLodge = build3DArchitecturalWing({
     w: 22,
     d: D,
@@ -1880,7 +1643,6 @@ function buildResidenceInnNorth3D(makeSign) {
     g.add(suiteWing, wingRoof);
   }
 
-  // Timber & brick entry porte-cochere canopy on South Frontage (+Z)
   const canopy = createPitchedRoofMesh(11.0, 5.2, 2.1, SHINGLE_CHARCOAL, true);
   canopy.position.set(0, 4.2, D * 0.5 + 2.2);
   const glow = new THREE.Mesh(new THREE.BoxGeometry(8.5, 3.2, 0.35), mats.storefrontGlowMat);
@@ -1891,14 +1653,14 @@ function buildResidenceInnNorth3D(makeSign) {
   addGlowingSignRig(g, makeSign, 'Residence Inn • Marriott', {
     x: 0, y: 12.6, z: D * 0.5 + 0.4, rotY: 0, w: 20.5, h: 2.15,
     bg: '#7f1d1d', fg: '#fef3c7', border: '#fde68a',
-    subText: 'EXTENDED-STAY SUITES • ANN ARBOR NORTH',
+    subText: '3535 GREEN CT • EXTENDED-STAY SUITES',
   });
 
   return g;
 }
 
 // ============================================================================
-// MASTER ENTRY POINT — ASSEMBLES ALL NORTH CAMPUS & PLYMOUTH RD EXPANSIONS
+// MASTER ENTRY POINT — ASSEMBLES ALL REALIGNED NORTH CAMPUS EXPANSIONS
 // ============================================================================
 export function buildNorthCampusExpansion3D({
   worldGroup,
@@ -1916,7 +1678,7 @@ export function buildNorthCampusExpansion3D({
   worldGroup.add(grounds);
 
   // --------------------------------------------------------------------------
-  // 1. MCITY (Autonomous Vehicle Test Facility — Baxter Rd & Hubbard Rd)
+  // 1. MCITY (2905 Baxter Rd — East of Huron Pkwy 415, West of Green Rd 565)
   // --------------------------------------------------------------------------
   buildMcityFacility3D({
     worldGroup,
@@ -1928,11 +1690,11 @@ export function buildNorthCampusExpansion3D({
   });
 
   // --------------------------------------------------------------------------
-  // 2. UMTRI (UM Transportation Research Institute — Huron Pkwy & Hubbard/Baxter)
+  // 2. UMTRI (2901 Baxter Rd — Together in the Same Block as NCRC, West of Huron Pkwy!)
   // --------------------------------------------------------------------------
   placeLandmark3D(buildUmtriComplex3D(makeLabelTexture), {
-    x: 394,
-    z: -514,
+    x: 356,
+    z: -616,
     w: 54,
     d: 21,
     h: 13.5,
@@ -1942,41 +1704,7 @@ export function buildNorthCampusExpansion3D({
   });
 
   // --------------------------------------------------------------------------
-  // 3. KELLOGG EYE CENTER & ADJACENT PARKING STRUCTURE (Wall St / River Bluff)
-  // --------------------------------------------------------------------------
-  placeLandmark3D(buildKelloggEyeCenter3D(makeLabelTexture), {
-    x: 80,
-    z: -245.5,
-    w: 46,
-    d: 16,
-    h: 34.5,
-    label: 'Kellogg Eye Center',
-    minimapColor: '#0284c7',
-    plazaPad: 1.4,
-  });
-
-  placeLandmark3D(buildKelloggParkingStructure3D(makeLabelTexture), {
-    x: 150,
-    z: -245.5,
-    w: 40,
-    d: 15.5,
-    h: 15.2,
-    label: 'Kellogg Eye Parking Deck',
-    minimapColor: '#64748b',
-    plazaPad: 1.0,
-  });
-
-  // Wall St / Kellogg Eye Center street monument sign beside the patient drop-off loop
-  const wallSign = new THREE.Group();
-  wallSign.position.set(112, 0, -235.2);
-  addGlowingSignRig(wallSign, makeLabelTexture, 'WALL ST • KELLOGG EYE DROP-OFF', {
-    x: 0, y: 1.65, z: 0, rotY: 0, w: 6.4, h: 1.25,
-    bg: '#0c5c34', fg: '#ffffff', border: '#ffffff', fontSize: 32,
-  });
-  grounds.add(wallSign);
-
-  // --------------------------------------------------------------------------
-  // 4. NORTHWOOD I–V STUDENT APARTMENTS & WOODED TOWNHOMES
+  // 3. NORTHWOOD I–V STUDENT APARTMENTS & WOODED TOWNHOMES
   // --------------------------------------------------------------------------
   buildNorthwoodHousing3D({
     worldGroup,
@@ -1987,58 +1715,12 @@ export function buildNorthCampusExpansion3D({
   });
 
   // --------------------------------------------------------------------------
-  // 5. PLYMOUTH ROAD CORRIDOR — SHOPS, RESTAURANTS, MIXED-USE & HOTELS
+  // 4. PLYMOUTH ROAD CORRIDOR — REAL ADDRESS ORDER & NORTH/SOUTH SIDES
   // --------------------------------------------------------------------------
-  // (A) Shops & Mixed-Use
-  placeLandmark3D(buildKrogerAnchor3D(makeLabelTexture), {
-    x: 26,
-    z: -678,
-    w: 78,
-    d: 40,
-    h: 12.2,
-    label: 'Kroger',
-    minimapColor: '#1d4ed8',
-    plazaPad: 1.8,
-  });
-
-  placeLandmark3D(buildPlymouthGreenCrossings3D(makeLabelTexture), {
-    x: 408,
-    z: -553,
-    w: 58,
-    d: 20,
-    h: 18.5,
-    label: 'Plymouth Green Crossings',
-    minimapColor: '#0f766e',
-    plazaPad: 1.5,
-    brickPlaza: true,
-  });
-
-  placeLandmark3D(buildPlumMarket3D(makeLabelTexture), {
-    x: 292,
-    z: -642,
-    w: 50,
-    d: 24,
-    h: 11.5,
-    label: 'Plum Market',
-    minimapColor: '#7e22ce',
-    plazaPad: 1.6,
-  });
-
-  placeLandmark3D(buildCvsPharmacy3D(makeLabelTexture), {
-    x: -252,
-    z: -632,
-    w: 28,
-    d: 20,
-    h: 9.4,
-    label: 'CVS Pharmacy',
-    minimapColor: '#dc2626',
-    plazaPad: 1.4,
-  });
-
-  // (B) Restaurants & Dining Plazas
+  // (A) 1745–1753 Plymouth Rd (North Side at Upland/Murfin): Lucky Kitchen & No Thai!
   placeLandmark3D(buildLuckyKitchenNoThaiPlaza3D(makeLabelTexture), {
     x: -157.5,
-    z: -636,
+    z: -766,
     w: 52,
     d: 18,
     h: 9.2,
@@ -2048,6 +1730,7 @@ export function buildNorthCampusExpansion3D({
     brickPlaza: true,
   });
 
+  // (B) 2000 Commonwealth Blvd (Just North off Plymouth Rd): Carson's American Bistro
   placeLandmark3D(
     buildPlymouthRestaurant3D(makeLabelTexture, {
       w: 32,
@@ -2055,16 +1738,16 @@ export function buildNorthCampusExpansion3D({
       h: 10.2,
       wallMat: NW_RED_BRICK,
       awningMat: mats.luckyCrimson,
-      signFace: 'south',
+      signFace: 'north',
       title: "CARSON'S AMERICAN BISTRO",
-      subText: 'STEAKS • CHOPS • PATIO & COCKTAILS',
+      subText: '2000 COMMONWEALTH BLVD • STEAKS & PATIO',
       signBg: '#450a0a',
       signFg: '#fde68a',
       hasGablePortico: true,
     }),
     {
-      x: -64,
-      z: -634,
+      x: 42,
+      z: -812,
       w: 32,
       d: 19,
       h: 10.2,
@@ -2075,23 +1758,36 @@ export function buildNorthCampusExpansion3D({
     }
   );
 
+  // (C) 2641 Plymouth Rd (North Side West of Nixon Rd): Kroger — Traver Village
+  placeLandmark3D(buildKrogerAnchor3D(makeLabelTexture), {
+    x: 186,
+    z: -804,
+    w: 78,
+    d: 38,
+    h: 12.2,
+    label: 'Kroger',
+    minimapColor: '#1d4ed8',
+    plazaPad: 1.8,
+  });
+
+  // (D) 2721 & 2771 Plymouth Rd (North Side East of Nixon Rd, opposite NCRC): Rappourt & Evergreen
   placeLandmark3D(
     buildPlymouthRestaurant3D(makeLabelTexture, {
-      w: 22,
+      w: 24,
       d: 18,
       h: 9.5,
       wallMat: PLUM_CHARCOAL_BRICK,
       awningMat: mats.plumCedar,
       signFace: 'south',
       title: 'RAPPOURT • TAPROOM',
-      subText: 'CRAFT BEER • BURGERS • GASTROPUB',
+      subText: '2721 PLYMOUTH RD • CRAFT BEER & GASTROPUB',
       signBg: '#1e293b',
       signFg: '#fbbf24',
     }),
     {
-      x: 99,
-      z: -636,
-      w: 22,
+      x: 310,
+      z: -766,
+      w: 24,
       d: 18,
       h: 9.5,
       label: 'Rappourt',
@@ -2103,21 +1799,21 @@ export function buildNorthCampusExpansion3D({
 
   placeLandmark3D(
     buildPlymouthRestaurant3D(makeLabelTexture, {
-      w: 24,
+      w: 26,
       d: 18,
       h: 9.4,
       wallMat: NW_TAN_BRICK,
       awningMat: mats.evergreenMat,
       signFace: 'south',
       title: 'EVERGREEN RESTAURANT',
-      subText: 'AUTHENTIC SZECHUAN & MANDARIN CUISINE',
+      subText: '2771 PLYMOUTH RD • SZECHUAN & MANDARIN',
       signBg: '#064e3b',
       signFg: '#fde047',
     }),
     {
-      x: 129,
-      z: -636,
-      w: 24,
+      x: 346,
+      z: -766,
+      w: 26,
       d: 18,
       h: 9.4,
       label: 'Evergreen Restaurant',
@@ -2127,6 +1823,53 @@ export function buildNorthCampusExpansion3D({
     }
   );
 
+  // (E) 3425 & 3535 Plymouth Rd + 3535 Green Ct (North Side between Huron Pkwy & Green Rd)
+  placeLandmark3D(buildPlymouthGreenCrossings3D(makeLabelTexture), {
+    x: 466,
+    z: -764,
+    w: 56,
+    d: 20,
+    h: 18.5,
+    label: 'Plymouth Green Crossings',
+    minimapColor: '#0f766e',
+    plazaPad: 1.5,
+    brickPlaza: true,
+  });
+
+  placeLandmark3D(buildCvsPharmacy3D(makeLabelTexture), {
+    x: 530,
+    z: -762,
+    w: 28,
+    d: 20,
+    h: 9.4,
+    label: 'CVS Pharmacy',
+    minimapColor: '#dc2626',
+    plazaPad: 1.4,
+  });
+
+  placeLandmark3D(buildResidenceInnNorth3D(makeLabelTexture), {
+    x: 494,
+    z: -816,
+    w: 66,
+    d: 22,
+    h: 16.2,
+    label: 'Residence Inn Ann Arbor North',
+    minimapColor: '#b45309',
+    plazaPad: 1.5,
+  });
+
+  // (F) 3601, 3611 & 3621 Plymouth Rd (North Side East of Green Rd)
+  placeLandmark3D(buildPlumMarket3D(makeLabelTexture), {
+    x: 608,
+    z: -766,
+    w: 48,
+    d: 24,
+    h: 11.5,
+    label: 'Plum Market',
+    minimapColor: '#7e22ce',
+    plazaPad: 1.6,
+  });
+
   placeLandmark3D(
     buildPlymouthRestaurant3D(makeLabelTexture, {
       w: 24,
@@ -2134,15 +1877,15 @@ export function buildNorthCampusExpansion3D({
       h: 8.8,
       wallMat: PLAZA_CREAM_STUCCO,
       awningMat: mats.paneraOlive,
-      signFace: 'north',
+      signFace: 'south',
       title: 'Panera BREAD',
-      subText: 'BAKERY • SOUPS • CAFE & DRIVE-UP',
+      subText: '3611 PLYMOUTH RD • BAKERY & CAFE',
       signBg: '#3f4d2e',
       signFg: '#fef3c7',
     }),
     {
-      x: 474,
-      z: -554,
+      x: 662,
+      z: -762,
       w: 24,
       d: 16,
       h: 8.8,
@@ -2153,10 +1896,21 @@ export function buildNorthCampusExpansion3D({
     }
   );
 
-  // (C) Hotels (DoubleTree by Hilton, Red Roof Inn PLUS+, Residence Inn)
+  placeLandmark3D(buildRedRoofInnPlus3D(makeLabelTexture), {
+    x: 632,
+    z: -822,
+    w: 48,
+    d: 17,
+    h: 10.6,
+    label: 'Red Roof Inn PLUS+',
+    minimapColor: '#dc2626',
+    plazaPad: 1.2,
+  });
+
+  // (G) 3600 Plymouth Rd (Even Address = South Side of Plymouth Rd East of Green Rd!): DoubleTree
   placeLandmark3D(buildDoubleTreeHotel3D(makeLabelTexture), {
-    x: 398,
-    z: -652,
+    x: 630,
+    z: -636,
     w: 56,
     d: 20,
     h: 23.8,
@@ -2165,57 +1919,32 @@ export function buildNorthCampusExpansion3D({
     plazaPad: 1.5,
   });
 
-  placeLandmark3D(buildRedRoofInnPlus3D(makeLabelTexture), {
-    x: 472,
-    z: -644,
-    w: 44,
-    d: 17,
-    h: 10.6,
-    label: 'Red Roof Inn PLUS+',
-    minimapColor: '#dc2626',
-    plazaPad: 1.2,
-  });
-
-  placeLandmark3D(buildResidenceInnNorth3D(makeLabelTexture), {
-    x: 434,
-    z: -714,
-    w: 66,
-    d: 22,
-    h: 16.2,
-    label: 'Residence Inn Ann Arbor North',
-    minimapColor: '#b45309',
-    plazaPad: 1.5,
-  });
-
   // --------------------------------------------------------------------------
-  // 6. BATCHED DRIVABLE PARKING LOTS, STRIPES, KROGER CART CORRALS & TREES
+  // 5. BATCHED DRIVABLE PARKING LOTS, STRIPES, KROGER CART CORRALS & TREES
   // --------------------------------------------------------------------------
-  // Non-overlapping paved asphalt parking bays across Plymouth Rd, UMTRI & Kellogg Eye (y_top = 0.065)
   const lotPads = [
-    // Kellogg Eye Patient Drop-Off Loop & East Visitor Surface Lot
-    { x: 116.5, z: -243.5, w: 23.0, d: 17.5 },
-    { x: 193.0, z: -244.5, w: 38.0, d: 17.5 },
-    // UMTRI Test Fleet Lot + East Plymouth Green / Panera Internal Drive
-    { x: 462.0, z: -514.0, w: 58.0, d: 22.0 },
-    { x: 436.0, z: -535.0, w: 118.0, d: 9.0 },
-    // CVS Pharmacy Corner Lot
-    { x: -250.0, z: -610.5, w: 48.0, d: 18.5 },
-    // Lucky Kitchen & No Thai! Shared Plaza Parking Bay
-    { x: -157.5, z: -613.0, w: 56.0, d: 23.0 },
-    // Carson's American Bistro Compact Bay
-    { x: -64.0, z: -611.5, w: 40.0, d: 20.0 },
-    // Kroger Large Suburban Customer Parking Lot (96m x 53m!)
-    { x: 26.0, z: -628.0, w: 96.0, d: 53.0 },
-    // Rappourt & Evergreen Restaurant Shared Dining Bay
-    { x: 114.5, z: -613.0, w: 58.0, d: 23.0 },
-    // Plum Market Customer Lot
-    { x: 292.0, z: -614.0, w: 66.0, d: 25.0 },
-    // DoubleTree Porte-Cochere Drop-Off Loop + Front Hotel Lot
-    { x: 398.0, z: -620.5, w: 66.0, d: 38.0 },
+    // Shared NCRC & UMTRI Research Campus Parking Lot (between NCRC -678 and UMTRI -616)
+    { x: 338.0,  z: -647.0, w: 96.0, d: 17.0 },
+    // Lucky Kitchen & No Thai! Courtyard Shops Bay
+    { x: -157.5, z: -742.0, w: 56.0, d: 23.0 },
+    // Carson's American Bistro Commonwealth Bay
+    { x: 42.0,   z: -832.0, w: 40.0, d: 15.0 },
+    // Kroger Traver Village Large Customer Parking Lot (92m x 51m!)
+    { x: 186.0,  z: -756.0, w: 92.0, d: 51.0 },
+    // Rappourt & Evergreen Plymouth Rd Mall Shared Bay
+    { x: 330.0,  z: -742.0, w: 76.0, d: 23.0 },
+    // Plymouth Green Crossings & CVS Front Plaza Lots
+    { x: 466.0,  z: -741.0, w: 58.0, d: 20.0 },
+    { x: 530.0,  z: -740.0, w: 36.0, d: 19.0 },
+    // Residence Inn Green Ct Guest Lot
+    { x: 494.0,  z: -793.0, w: 72.0, d: 17.0 },
+    // Plum Market & Panera Bread Customer Lots
+    { x: 608.0,  z: -741.0, w: 54.0, d: 21.0 },
+    { x: 662.0,  z: -741.0, w: 28.0, d: 21.0 },
     // Red Roof Inn PLUS+ Exterior Motel Lot
-    { x: 472.0, z: -617.5, w: 48.0, d: 31.0 },
-    // Residence Inn North Courtyard Guest Lot
-    { x: 434.0, z: -691.5, w: 72.0, d: 18.0 },
+    { x: 632.0,  z: -799.0, w: 54.0, d: 21.0 },
+    // DoubleTree Porte-Cochere Drop-Off Loop & Front Hotel Lot (facing North onto Plymouth Rd!)
+    { x: 630.0,  z: -674.0, w: 66.0, d: 50.0 },
   ];
 
   const lotBoxes = lotPads.map((p) => ({
@@ -2227,28 +1956,29 @@ export function buildNorthCampusExpansion3D({
   });
   if (lotInst) grounds.add(lotInst);
 
-  // Batched White Stall Dividing Lines across ALL new parking lots (1 single InstancedMesh!)
+  // Batched White Stall Dividing Lines across ALL new parking lots (1 InstancedMesh!)
   const lotStripes = [];
   const addRowStripes = (z, x0, x1, step = 4.4) => {
     for (let x = x0; x <= x1 + 0.05; x += step) {
       lotStripes.push({ x, y: 0.088, z, w: 0.16, h: 0.03, d: 4.8 });
     }
   };
-  addRowStripes(-244.5, 175.8, 210.2, 4.4); // Kellogg Eye Visitor Lot
-  addRowStripes(-514.0, 436.8, 487.2, 4.4); // UMTRI Lot
-  addRowStripes(-608.0, -270.0, -230.0, 4.4); // CVS Lot
-  addRowStripes(-608.0, -181.0, -134.0, 4.3); // Lucky Kitchen & No Thai! Bay
-  addRowStripes(-608.0, -80.0, -48.0, 4.4);   // Carson's Bistro Bay
-  // Kroger 3 double-loaded grocery rows (skipping x = 20..32 center pedestrian walk & cart corrals)
-  for (const kz of [-645.0, -628.0, -611.0]) {
-    addRowStripes(kz, -17.8, 17.4, 4.4);
-    addRowStripes(kz, 34.6, 69.8, 4.4);
+  addRowStripes(-647.0, 293.8, 381.8, 4.4);   // NCRC & UMTRI Shared Research Lot
+  addRowStripes(-738.0, -181.0, -134.0, 4.3); // Lucky Kitchen & No Thai! Bay
+  addRowStripes(-833.0, 26.0, 58.0, 4.4);     // Carson's Bistro Bay
+  // Kroger 3 double-loaded grocery rows (skipping x = 180..192 center walk)
+  for (const kz of [-772.0, -756.0, -740.0]) {
+    addRowStripes(kz, 144.4, 179.6, 4.4);
+    addRowStripes(kz, 192.4, 227.6, 4.4);
   }
-  addRowStripes(-608.0, 89.0, 140.0, 4.3);  // Rappourt & Evergreen Bay
-  addRowStripes(-613.5, 261.8, 322.2, 4.4); // Plum Market Lot
-  addRowStripes(-612.0, 367.8, 428.2, 4.4); // DoubleTree Hotel Lot
-  addRowStripes(-614.0, 452.0, 492.0, 4.4); // Red Roof Inn PLUS+ Lot
-  addRowStripes(-691.5, 402.0, 466.0, 4.4); // Residence Inn Lot
+  addRowStripes(-738.0, 296.0, 362.0, 4.4);   // Rappourt & Evergreen Bay
+  addRowStripes(-739.0, 442.0, 490.0, 4.4);   // Plymouth Green Crossings Bay
+  addRowStripes(-738.0, 516.0, 542.0, 4.4);   // CVS Lot
+  addRowStripes(-793.0, 464.0, 524.0, 4.4);   // Residence Inn Lot
+  addRowStripes(-739.0, 583.8, 632.2, 4.4);   // Plum Market Lot
+  addRowStripes(-739.0, 650.0, 672.0, 4.4);   // Panera Bay
+  addRowStripes(-799.0, 609.8, 653.8, 4.4);   // Red Roof Inn PLUS+ Lot
+  addRowStripes(-686.0, 599.8, 660.2, 4.4);   // DoubleTree Hotel Front Lot
 
   const lotStripeInst = createBatchedBoxInstances(lotStripes, mats.whiteStripe, {
     castShadow: false,
@@ -2256,13 +1986,13 @@ export function buildNorthCampusExpansion3D({
   });
   if (lotStripeInst) grounds.add(lotStripeInst);
 
-  // Kroger Shopping Cart Corrals (4 steel-and-blue corrals positioned cleanly in the center/edge islands, clear of parked stalls!)
+  // Kroger Shopping Cart Corrals (4 steel-and-blue corrals on outer lot edges, clear of parked stalls!)
   const corralRailBoxes = [];
   const corralSignPositions = [
-    [-19.8, -636.5],
-    [71.8,  -636.5],
-    [-19.8, -619.5],
-    [71.8,  -619.5],
+    [141.6, -764.0],
+    [230.4, -764.0],
+    [141.6, -748.0],
+    [230.4, -748.0],
   ];
   for (const [cx, cz] of corralSignPositions) {
     corralRailBoxes.push(
@@ -2284,12 +2014,13 @@ export function buildNorthCampusExpansion3D({
   // Corridor Landscaping Shade Trees along Plymouth Rd greenbelts & Hotel plazas (batched globally!)
   if (addTree) {
     const corridorTrees = [
-      [-90, -615, 1.15], [-34, -618, 1.2], [-34, -662, 1.2],
-      [79, -618, 1.15], [79, -662, 1.2], [146, -618, 1.15],
-      [256, -648, 1.15], [328, -648, 1.15],
-      [363, -648, 1.2], [438, -648, 1.15], [498, -648, 1.15],
-      [386, -714, 1.2], [482, -714, 1.2],
-      [362, -552, 1.15], [449, -552, 1.1], [496, -552, 1.15],
+      [-190, -766, 1.15], [-126, -766, 1.15],
+      [14, -812, 1.2], [72, -812, 1.2], [115, -756, 1.25], [115, -804, 1.25],
+      [136, -804, 1.15], [236, -804, 1.15],
+      [284, -766, 1.15], [374, -766, 1.2], [388, -678, 1.2],
+      [444, -816, 1.2], [542, -816, 1.2],
+      [584, -822, 1.15], [674, -822, 1.15],
+      [588, -636, 1.2], [672, -636, 1.2],
     ];
     for (const [tx, tz, sc] of corridorTrees) {
       addTree(tx, tz, sc);
@@ -2297,7 +2028,7 @@ export function buildNorthCampusExpansion3D({
   }
 
   // --------------------------------------------------------------------------
-  // 7. ANIMATED TWILIGHT / NIGHT PORCH LIGHTS, STOREFRONTS & MCITY FLASHERS
+  // 6. ANIMATED TWILIGHT / NIGHT PORCH LIGHTS, STOREFRONTS & MCITY FLASHERS
   // --------------------------------------------------------------------------
   if (animated) {
     animated.push({

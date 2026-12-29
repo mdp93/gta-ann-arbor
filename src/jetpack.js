@@ -14,8 +14,8 @@ import { animateCharacterRig } from './characterModel.js';
 export const JETPACK_SPAWNS = [
   {
     id: 'north_campus_robotics',
-    x: 315.5,
-    z: -436.0,
+    x: 290.0,
+    z: -556.5,
     location: 'Behind Ford Robotics Bldg (North Campus)',
     codename: 'UM ROBOTICS PROTOTYPE JP-01',
   },

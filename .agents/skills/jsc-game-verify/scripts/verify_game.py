@@ -1036,13 +1036,11 @@ for (const ped of pedMgr.peds) {
 }
 print(`CHECK 8F PASSED: 2-Tier Prop Collisions verified (${world.circleColliders.length} solid circle colliders [${treeColliders.length} trees], ${world.props.length} knockable props across ${propKinds.size} categories, 20m spatial grid, zero road/ramp/bay/beacon overlap).`);
 
-// --- CHECK 8G: North Campus & Plymouth Rd Expansion (Mcity Drivability, UMTRI, Kellogg Eye, Northwood I-V & Plymouth Strip) ---
-assert(E.WORLD_BOUNDS.minZ <= -820 && E.WORLD_BOUNDS.maxX >= 550, `Expected expanded North WORLD_BOUNDS, got minZ=${E.WORLD_BOUNDS.minZ}, maxX=${E.WORLD_BOUNDS.maxX}`);
+// --- CHECK 8G: North Campus & Plymouth Rd Expansion (Real-World Block Alignment, Mcity Drivability, NCRC+UMTRI, FXB+Robotics, Northwood I-V & Plymouth Strip) ---
+assert(E.WORLD_BOUNDS.minZ <= -880 && E.WORLD_BOUNDS.maxX >= 720, `Expected expanded North WORLD_BOUNDS, got minZ=${E.WORLD_BOUNDS.minZ}, maxX=${E.WORLD_BOUNDS.maxX}`);
 const expectedNorthLandmarks = [
   'Mcity Test Facility',
   'UMTRI',
-  'Kellogg Eye Center',
-  'Kellogg Eye Parking Deck',
   'Northwood I',
   'Northwood II',
   'Northwood III',
@@ -1065,15 +1063,36 @@ const mapLabels = new Set(world.mapBuildings.map((b) => b.label).filter(Boolean)
 for (const reqLabel of expectedNorthLandmarks) {
   assert(mapLabels.has(reqLabel), `Missing North Campus expansion landmark in mapBuildings: '${reqLabel}'`);
 }
+assert(!mapLabels.has('Kellogg Eye Center') && !mapLabels.has('Kellogg Eye Parking Deck'), 'Kellogg Eye Center / Parking Deck should be completely removed');
+assert(!world.colliders.some((c) => c.label && c.label.includes('Kellogg Eye')), 'Kellogg Eye colliders should be completely removed');
+
+// Verify real-world Ann Arbor block pairings & Northwood consolidation
+const findMapBldg = (substr) => world.mapBuildings.find((b) => b.label && b.label.includes(substr));
+const fxbBldg = findMapBldg('FXB Aerospace');
+const robBldg = findMapBldg('Ford Robotics');
+const ncrcBldg = findMapBldg('NCRC');
+const umtriBldg = findMapBldg('UMTRI');
+const mcityBldg = findMapBldg('Mcity Test Facility');
+assert(fxbBldg && robBldg && fxbBldg.x > 162 && fxbBldg.x < 415 && robBldg.x > 162 && robBldg.x < 415 && fxbBldg.z > -585 && fxbBldg.z < -485 && robBldg.z > -585 && robBldg.z < -485,
+  'Expected FXB and Ford Robotics in the same Hayward-Hubbard block west of Huron Pkwy');
+assert(ncrcBldg && umtriBldg && ncrcBldg.x > 258 && ncrcBldg.x < 415 && umtriBldg.x > 258 && umtriBldg.x < 415 && ncrcBldg.z > -715 && ncrcBldg.z < -585 && umtriBldg.z > -715 && umtriBldg.z < -585,
+  'Expected NCRC and UMTRI together in the shared Plymouth-Baxter-Huron Pkwy block');
+assert(mcityBldg && mcityBldg.x > 415 && mcityBldg.z > -715 && mcityBldg.z < -585,
+  'Expected Mcity east of Huron Pkwy between Plymouth Rd and Baxter Rd');
+const northwoodBldgs = world.mapBuildings.filter((b) => b.label && b.label.startsWith('Northwood '));
+assert(northwoodBldgs.length >= 5, `Expected Northwood I-V mapBuildings, got ${northwoodBldgs.length}`);
+for (const nw of northwoodBldgs) {
+  assert(nw.z > -715 && nw.x > -110 && nw.x < 415,
+    `Expected ${nw.label} consolidated south of Plymouth Rd (-715), east of Murfin (-110), and west of Huron Pkwy (415), got (${nw.x}, ${nw.z})`);
+}
 
 // Verify multi-node GPS routing from The Diag to new North Campus & Plymouth Rd destinations
 for (const [destName, tx, tz] of [
-  ['Mcity Test Facility', 428, -432],
-  ['UMTRI', 394, -514],
-  ['Kellogg Eye Center', 80, -245],
-  ['Kroger Plymouth Rd', 26, -678],
-  ['DoubleTree Ann Arbor North', 398, -652],
-  ['Northwood V Townhomes', 240, -782],
+  ['Mcity Test Facility', 491, -649.5],
+  ['UMTRI & NCRC', 356, -616],
+  ['Kroger Plymouth Rd', 186, -804],
+  ['DoubleTree Ann Arbor North', 630, -636],
+  ['Northwood V Stone Rd', 354, -535],
 ]) {
   const gps = E.computeGpsPath(10, 52, tx, tz);
   assert(gps.length >= 5, `Expected multi-node GPS route to ${destName}, got ${gps.length}`);
@@ -1081,17 +1100,17 @@ for (const [destName, tx, tz] of [
 
 // Verify drivable waypoints inside Mcity (gates, 4-lane highway loop, roundabout ring, mock RR crossing), DoubleTree portico & Northwood drives are 100% clear of blocking colliders
 const drivableProbePoints = [
-  ['Mcity West Gate', 360, -432],
-  ['Mcity North Gate', 428, -470],
-  ['Mcity South Gate', 428, -394],
-  ['Mcity North Highway Straight', 430, -462.5],
-  ['Mcity South Highway Straight', 430, -401.5],
-  ['Mcity East Highway Straight', 492.5, -432],
-  ['Mcity Roundabout Driving Ring', 428, -422],
-  ['Mcity Mock Railroad Crossing', 464, -432],
-  ['DoubleTree Porte-Cochere Drive-Under', 398, -637],
-  ['Northwood IV Access Loop', -252, -708],
-  ['Northwood V Access Drive', 240, -782],
+  ['Mcity West Gate', 431, -649.5],
+  ['Mcity South Gate', 491, -599],
+  ['Mcity East Gate', 551, -649.5],
+  ['Mcity North Highway Straight', 491, -692.5],
+  ['Mcity South Highway Straight', 491, -606.5],
+  ['Mcity East Highway Straight', 543.5, -649.5],
+  ['Mcity Roundabout Driving Ring', 491, -639.5],
+  ['Mcity Mock Railroad Crossing', 521, -649.5],
+  ['DoubleTree Porte-Cochere Drive-Under', 630, -651],
+  ['Northwood IV Access Drive', 210, -668],
+  ['Northwood V Stone Rd Loop', 354, -535],
 ];
 for (const [pName, px, pz] of drivableProbePoints) {
   for (const c of world.colliders) {
@@ -1101,7 +1120,7 @@ for (const [pName, px, pz] of drivableProbePoints) {
     );
   }
 }
-print(`CHECK 8G PASSED: North Campus & Plymouth Rd Expansion verified (${expectedNorthLandmarks.length} landmarks, Mcity gates/loop/roundabout/RR crossing drivable, GPS routing active).`);
+print(`CHECK 8G PASSED: North Campus & Plymouth Rd Expansion verified (${expectedNorthLandmarks.length} landmarks, Kellogg Eye removed, real-world block pairings, Mcity gates/loop/roundabout/RR crossing drivable, GPS routing active).`);
 
 // --- CHECK 8H: Ann Arbor Potholes (Real-World Corridor Distribution, Rain Puddles, Suspension Physics & Audio) ---
 assert(Array.isArray(world.potholes) && world.potholes.length >= 60, `Expected >=60 potholes across Ann Arbor, got ${world.potholes?.length}`);

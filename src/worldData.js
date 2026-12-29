@@ -2,8 +2,8 @@
 
 export const WORLD_BOUNDS = {
   minX: -365,
-  maxX: 555,
-  minZ: -825,
+  maxX: 725,
+  minZ: -890,
   maxZ: 1180,
 };
 
@@ -11,7 +11,7 @@ export const WORLD_BOUNDS = {
 // (Keep free of permanent buildings and tall landmarks)
 export const HIGHWAY_CORRIDOR_BOUNDS = {
   minX: -365,
-  maxX: 555,
+  maxX: 725,
   minZ: 822,
   maxZ: 928,
 };
@@ -40,39 +40,45 @@ export const SIDEWALK_HEIGHT = 0.24;   // Raised concrete curb height
 
 // Planar intersection nodes
 export const NODES = {
-  // Far North Campus / Traverwood Dr & Northwood Woods Loop (Z = -755)
-  trv_west:  { id: 'trv_west',  x: -300, z: -755 },
-  trv_duf:   { id: 'trv_duf',   x: -205, z: -755 },
-  trv_div:   { id: 'trv_div',   x: -110, z: -755 },
-  trv_beal:  { id: 'trv_beal',  x: 162,  z: -755 },
-  trv_glen:  { id: 'trv_glen',  x: 240,  z: -755 },
-  trv_hur:   { id: 'trv_hur',   x: 345,  z: -755 },
-  trv_grn:   { id: 'trv_grn',   x: 515,  z: -755 },
+  // Far North — Traverwood Dr / Commonwealth Blvd / Green Ct Loop (Z = -855)
+  trv_duf:   { id: 'trv_duf',   x: -205, z: -855 },
+  trv_div:   { id: 'trv_div',   x: -110, z: -855 },
+  trv_nix:   { id: 'trv_nix',   x: 258,  z: -855 },
+  trv_hur:   { id: 'trv_hur',   x: 415,  z: -855 },
+  trv_grn:   { id: 'trv_grn',   x: 565,  z: -855 },
+  trv_us23:  { id: 'trv_us23',  x: 695,  z: -855 },
 
-  // North Campus - Plymouth Rd Commercial Corridor (Z = -585)
-  ply_west:  { id: 'ply_west',  x: -300, z: -585 },
-  ply_duf:   { id: 'ply_duf',   x: -205, z: -585 },
-  ply_div:   { id: 'ply_div',   x: -110, z: -585 },
-  ply_beal:  { id: 'ply_beal',  x: 162,  z: -585 },
-  ply_glen:  { id: 'ply_glen',  x: 240,  z: -585 },
-  ply_hur:   { id: 'ply_hur',   x: 345,  z: -585 },
-  ply_grn:   { id: 'ply_grn',   x: 515,  z: -585 },
+  // Plymouth Rd — 4-Lane Northern Boundary of UM North Campus (Z = -715)
+  ply_duf:   { id: 'ply_duf',   x: -205, z: -715 },
+  ply_div:   { id: 'ply_div',   x: -110, z: -715 },
+  ply_beal:  { id: 'ply_beal',  x: 162,  z: -715 },
+  ply_nix:   { id: 'ply_nix',   x: 258,  z: -715 },
+  ply_hur:   { id: 'ply_hur',   x: 415,  z: -715 },
+  ply_grn:   { id: 'ply_grn',   x: 565,  z: -715 },
+  ply_us23:  { id: 'ply_us23',  x: 695,  z: -715 },
 
-  // North Campus - Duffield Loop (West, Z = -485) & Hayward St / Hubbard Rd (East, Z = -485)
+  // North Campus — Hubbard Rd & Baxter Rd Spine (Z = -585, framing Northwood I–IV, NCRC+UMTRI & Mcity!)
+  hub_duf:   { id: 'hub_duf',   x: -205, z: -585 },
+  hub_div:   { id: 'hub_div',   x: -110, z: -585 },
+  hub_beal:  { id: 'hub_beal',  x: 162,  z: -585 },
+  hub_mci:   { id: 'hub_mci',   x: 258,  z: -585 },
+  bax_hur:   { id: 'bax_hur',   x: 415,  z: -585 },
+  bax_grn:   { id: 'bax_grn',   x: 565,  z: -585 },
+  bax_us23:  { id: 'bax_us23',  x: 695,  z: -585 },
+
+  // North Campus — Duffield Loop (West, Z = -485) & Hayward St (East, Z = -485)
   // No bisecting car road between Murfin (-110) and Beal (162) — forms the combined North Campus Quad!
   hay_duf:   { id: 'hay_duf',   x: -205, z: -485 },
   hay_div:   { id: 'hay_div',   x: -110, z: -485 },
   hay_beal:  { id: 'hay_beal',  x: 162,  z: -485 },
   hay_glen:  { id: 'hay_glen',  x: 240,  z: -485 },
-  hay_hur:   { id: 'hay_hur',   x: 345,  z: -485 },
-  hay_grn:   { id: 'hay_grn',   x: 515,  z: -485 },
+  hay_hur:   { id: 'hay_hur',   x: 415,  z: -485 },
 
-  // North Campus - Bonisteel Blvd, Fuller Ct & Baxter Rd / Mcity (Z = -380)
+  // North Campus — Bonisteel Blvd & Fuller Ct (Z = -380)
   bon_div:   { id: 'bon_div',   x: -110, z: -380 },
   bon_beal:  { id: 'bon_beal',  x: 162,  z: -380 },
   bon_glen:  { id: 'bon_glen',  x: 240,  z: -380 },
-  bon_hur:   { id: 'bon_hur',   x: 345,  z: -380 },
-  bax_grn:   { id: 'bax_grn',   x: 515,  z: -380 },
+  bon_hur:   { id: 'bon_hur',   x: 415,  z: -380 },
 
   // Kerrytown & Medical Center North - Depot / Fuller Rd (Z = -220)
   dep_ash:   { id: 'dep_ash',   x: -300, z: -220 },
@@ -184,33 +190,38 @@ export const NODES = {
 // - 'bike_ave'  : Double yellow / center turn pocket + Ann Arbor emerald-green protected bike lanes + bike stencils
 // - '2lane'     : Double yellow centerline + white shoulder fog lines + 25 MPH / turn arrow stencils
 export const ROADS = [
-  // East-West: Traverwood Dr & Green Ct North Loop (Northwood IV/V & Plymouth North Access)
-  { a: 'trv_west',  b: 'trv_duf',   name: 'Upland Dr',            laneStyle: '2lane',    speedLimit: 25 },
-  { a: 'trv_duf',   b: 'trv_div',   name: 'Traverwood Dr',        laneStyle: '2lane',    speedLimit: 30 },
-  { a: 'trv_div',   b: 'trv_beal',  name: 'Traverwood Dr',        laneStyle: '2lane',    speedLimit: 30 },
-  { a: 'trv_beal',  b: 'trv_glen',  name: 'Stone Rd',             laneStyle: '2lane',    speedLimit: 25 },
-  { a: 'trv_glen',  b: 'trv_hur',   name: 'Traverwood Dr',        laneStyle: '2lane',    speedLimit: 30 },
+  // East-West: Traverwood Dr / Commonwealth Blvd / Green Ct (North Plymouth Access Loop)
+  { a: 'trv_duf',   b: 'trv_div',   name: 'Upland Green Dr',      laneStyle: '2lane',    speedLimit: 25 },
+  { a: 'trv_div',   b: 'trv_nix',   name: 'Commonwealth Blvd',    laneStyle: '2lane',    speedLimit: 30 },
+  { a: 'trv_nix',   b: 'trv_hur',   name: 'Traverwood Dr',        laneStyle: '2lane',    speedLimit: 30 },
   { a: 'trv_hur',   b: 'trv_grn',   name: 'Green Ct',             laneStyle: '2lane',    speedLimit: 30 },
+  { a: 'trv_grn',   b: 'trv_us23',  name: 'Green Ct E',           laneStyle: '2lane',    speedLimit: 30 },
 
-  // East-West: Plymouth Rd (Expanded North Campus Commercial & Hotel Corridor!)
-  { a: 'ply_west',  b: 'ply_duf',   name: 'Plymouth Rd',          laneStyle: '4lane',    speedLimit: 35 },
+  // East-West: Plymouth Rd (4-Lane Commercial, Grocery, Dining & Hotel Corridor!)
   { a: 'ply_duf',   b: 'ply_div',   name: 'Plymouth Rd',          laneStyle: '4lane',    speedLimit: 35, hasBusBox: true },
   { a: 'ply_div',   b: 'ply_beal',  name: 'Plymouth Rd',          laneStyle: '4lane',    speedLimit: 35 },
-  { a: 'ply_beal',  b: 'ply_glen',  name: 'Plymouth Rd',          laneStyle: '4lane',    speedLimit: 35 },
-  { a: 'ply_glen',  b: 'ply_hur',   name: 'Plymouth Rd',          laneStyle: '4lane',    speedLimit: 35 },
-  { a: 'ply_hur',   b: 'ply_grn',   name: 'Plymouth Rd',          laneStyle: '4lane',    speedLimit: 40, hasBusBox: true },
+  { a: 'ply_beal',  b: 'ply_nix',   name: 'Plymouth Rd',          laneStyle: '4lane',    speedLimit: 35 },
+  { a: 'ply_nix',   b: 'ply_hur',   name: 'Plymouth Rd',          laneStyle: '4lane',    speedLimit: 35, hasBusBox: true },
+  { a: 'ply_hur',   b: 'ply_grn',   name: 'Plymouth Rd',          laneStyle: '4lane',    speedLimit: 40 },
+  { a: 'ply_grn',   b: 'ply_us23',  name: 'Plymouth Rd',          laneStyle: '4lane',    speedLimit: 40 },
 
-  // East-West: Bursley / Duffield Dr (West) & Hayward St / Hubbard Rd (East — stops at Beal Ave so Quad stays car-free!)
+  // East-West: Hubbard Rd & Baxter Rd (Northwood I–IV, NCRC+UMTRI & Mcity Spine!)
+  { a: 'hub_duf',   b: 'hub_div',   name: 'Duffield / Cram Dr',   laneStyle: '2lane',    speedLimit: 25, hasBusBox: true },
+  { a: 'hub_div',   b: 'hub_beal',  name: 'Hubbard Rd',           laneStyle: 'bike_ave', speedLimit: 25, hasBusBox: true },
+  { a: 'hub_beal',  b: 'hub_mci',   name: 'Hubbard Rd',           laneStyle: '2lane',    speedLimit: 25 },
+  { a: 'hub_mci',   b: 'bax_hur',   name: 'Baxter Rd',            laneStyle: '2lane',    speedLimit: 25 },
+  { a: 'bax_hur',   b: 'bax_grn',   name: 'Baxter Rd',            laneStyle: '2lane',    speedLimit: 30 },
+  { a: 'bax_grn',   b: 'bax_us23',  name: 'Baxter / Earhart Dr',  laneStyle: '2lane',    speedLimit: 30 },
+
+  // East-West: Duffield St (West) & Hayward St (East — stops at Beal Ave so Quad stays car-free!)
   { a: 'hay_duf',   b: 'hay_div',   name: 'Duffield St',          laneStyle: '2lane',    speedLimit: 25 },
   { a: 'hay_beal',  b: 'hay_glen',  name: 'Hayward St',           laneStyle: '2lane',    speedLimit: 25 },
-  { a: 'hay_glen',  b: 'hay_hur',   name: 'Hubbard Rd',           laneStyle: '2lane',    speedLimit: 25 },
-  { a: 'hay_hur',   b: 'hay_grn',   name: 'Hubbard Rd',           laneStyle: '2lane',    speedLimit: 30 },
+  { a: 'hay_glen',  b: 'hay_hur',   name: 'Hayward / Hubbard S',  laneStyle: '2lane',    speedLimit: 25 },
 
-  // East-West: Bonisteel Blvd, Fuller Ct & Baxter Rd (Huron Towers -> Mcity!)
+  // East-West: Bonisteel Blvd & Fuller Ct (Huron Towers!)
   { a: 'bon_div',   b: 'bon_beal',  name: 'Bonisteel Blvd',       laneStyle: 'bike_ave', speedLimit: 25, hasBusBox: true },
   { a: 'bon_beal',  b: 'bon_glen',  name: 'Bonisteel Blvd',       laneStyle: 'bike_ave', speedLimit: 25, hasBusBox: true },
   { a: 'bon_glen',  b: 'bon_hur',   name: 'Fuller Ct',            laneStyle: '2lane',    speedLimit: 25 },
-  { a: 'bon_hur',   b: 'bax_grn',   name: 'Baxter Rd',            laneStyle: '2lane',    speedLimit: 25 },
 
   // Huron River Bridges
   { a: 'bon_div',   b: 'dep_div',   name: 'Broadway Bridge',      laneStyle: '4lane',    speedLimit: 35, isBridge: true },
@@ -320,12 +331,13 @@ export const ROADS = [
   { a: 'sou_main',  b: 'hoo_main',  name: 'S Main St',            laneStyle: '4lane',    speedLimit: 30 },
   { a: 'hoo_main',  b: 'sta_main',  name: 'S Main St',            laneStyle: '4lane',    speedLimit: 35 },
 
-  // North-South: Traver / Upland / Duffield St (Bursley & Northwood West) & Division / Murfin (Protected Bikeway!)
-  { a: 'trv_west',  b: 'ply_west',  name: 'Traver Rd',            laneStyle: '2lane',    speedLimit: 30 },
+  // North-South: Upland / Duffield St (Bursley Residence Loop) & Murfin Ave / Division St
   { a: 'trv_duf',   b: 'ply_duf',   name: 'Upland Dr',            laneStyle: '2lane',    speedLimit: 25 },
-  { a: 'ply_duf',   b: 'hay_duf',   name: 'Duffield St',          laneStyle: '2lane',    speedLimit: 25 },
-  { a: 'trv_div',   b: 'ply_div',   name: 'Murfin Ave N',         laneStyle: '2lane',    speedLimit: 30 },
-  { a: 'ply_div',   b: 'hay_div',   name: 'Murfin Ave',           laneStyle: 'bike_ave', speedLimit: 25 },
+  { a: 'ply_duf',   b: 'hub_duf',   name: 'Duffield St',          laneStyle: '2lane',    speedLimit: 25 },
+  { a: 'hub_duf',   b: 'hay_duf',   name: 'Duffield St',          laneStyle: '2lane',    speedLimit: 25 },
+  { a: 'trv_div',   b: 'ply_div',   name: 'Murfin / Upland E',    laneStyle: '2lane',    speedLimit: 30 },
+  { a: 'ply_div',   b: 'hub_div',   name: 'Murfin Ave',           laneStyle: 'bike_ave', speedLimit: 25 },
+  { a: 'hub_div',   b: 'hay_div',   name: 'Murfin Ave',           laneStyle: 'bike_ave', speedLimit: 25 },
   { a: 'hay_div',   b: 'bon_div',   name: 'Murfin Ave',           laneStyle: 'bike_ave', speedLimit: 25 },
   { a: 'dep_div',   b: 'hur_div',   name: 'N Division St',        laneStyle: 'bike_ave', speedLimit: 25 },
   { a: 'hur_div',   b: 'lib_div',   name: 'S Division St',        laneStyle: 'bike_ave', speedLimit: 25 },
@@ -333,9 +345,9 @@ export const ROADS = [
   { a: 'wil_div',   b: 'sou_div',   name: 'S Division St',        laneStyle: 'bike_ave', speedLimit: 25 },
   { a: 'sou_div',   b: 'hoo_div',   name: 'S Division St',        laneStyle: 'bike_ave', speedLimit: 25 },
 
-  // North-South: Bishop St / Beal Ave (East Perimeter of North Campus Quad & Northwood III/V)
-  { a: 'trv_beal',  b: 'ply_beal',  name: 'Bishop St',            laneStyle: '2lane',    speedLimit: 25 },
-  { a: 'ply_beal',  b: 'hay_beal',  name: 'Beal Ave',             laneStyle: 'bike_ave', speedLimit: 25, hasBusBox: true },
+  // North-South: Bishop St / Beal Ave (Northwood I-II / IV Divider & East Perimeter of North Campus Quad)
+  { a: 'ply_beal',  b: 'hub_beal',  name: 'Bishop St',            laneStyle: '2lane',    speedLimit: 25 },
+  { a: 'hub_beal',  b: 'hay_beal',  name: 'Beal Ave',             laneStyle: 'bike_ave', speedLimit: 25, hasBusBox: true },
   { a: 'hay_beal',  b: 'bon_beal',  name: 'Beal Ave',             laneStyle: 'bike_ave', speedLimit: 25, hasBusBox: true },
 
   // North-South: State St (UM Signature Bike & Transit Corridor!)
@@ -353,16 +365,18 @@ export const ROADS = [
   { a: 'nu_eastu',  b: 'sou_eastu', name: 'East University Ave',  laneStyle: 'bike_ave', speedLimit: 25 },
   { a: 'sou_eastu', b: 'hoo_eastu', name: 'East University Ave',  laneStyle: '2lane',    speedLimit: 25 },
 
-  // North-South: Glen / Observatory / Nixon Rd / Huron Pkwy / Green Rd / South Side Arterials
-  { a: 'trv_glen',  b: 'ply_glen',  name: 'Nixon Rd',             laneStyle: '4lane',    speedLimit: 35 },
-  { a: 'ply_glen',  b: 'hay_glen',  name: 'Nixon Rd',             laneStyle: '4lane',    speedLimit: 35 },
+  // North-South: Nixon Rd (terminating at Plymouth Rd!), McIntyre Dr (stopping at Hubbard Rd!), Fuller Rd, Huron Pkwy & Green Rd
+  { a: 'trv_nix',   b: 'ply_nix',   name: 'Nixon Rd',             laneStyle: '4lane',    speedLimit: 35 },
+  { a: 'ply_nix',   b: 'hub_mci',   name: 'McIntyre Dr',          laneStyle: '2lane',    speedLimit: 25 },
   { a: 'hay_glen',  b: 'bon_glen',  name: 'Fuller Rd',            laneStyle: '4lane',    speedLimit: 35 },
-  { a: 'trv_hur',   b: 'ply_hur',   name: 'Huron Pkwy N',         laneStyle: '4lane',    speedLimit: 35 },
-  { a: 'ply_hur',   b: 'hay_hur',   name: 'Huron Pkwy',           laneStyle: '4lane',    speedLimit: 35 },
+  { a: 'trv_hur',   b: 'ply_hur',   name: 'Huron Pkwy',           laneStyle: '4lane',    speedLimit: 35 },
+  { a: 'ply_hur',   b: 'bax_hur',   name: 'Huron Pkwy',           laneStyle: '4lane',    speedLimit: 35 },
+  { a: 'bax_hur',   b: 'hay_hur',   name: 'Huron Pkwy',           laneStyle: '4lane',    speedLimit: 35 },
   { a: 'hay_hur',   b: 'bon_hur',   name: 'Huron Pkwy',           laneStyle: '4lane',    speedLimit: 35 },
   { a: 'trv_grn',   b: 'ply_grn',   name: 'Green Rd',             laneStyle: '4lane',    speedLimit: 35 },
-  { a: 'ply_grn',   b: 'hay_grn',   name: 'Green Rd',             laneStyle: '4lane',    speedLimit: 35 },
-  { a: 'hay_grn',   b: 'bax_grn',   name: 'Green Rd',             laneStyle: '2lane',    speedLimit: 30 },
+  { a: 'ply_grn',   b: 'bax_grn',   name: 'Green Rd',             laneStyle: '4lane',    speedLimit: 35 },
+  { a: 'trv_us23',  b: 'ply_us23',  name: 'Earhart Rd',           laneStyle: '2lane',    speedLimit: 35 },
+  { a: 'ply_us23',  b: 'bax_us23',  name: 'Earhart Rd',           laneStyle: '2lane',    speedLimit: 35 },
   { a: 'dep_glen',  b: 'hur_glen',  name: 'Glen Ave',             laneStyle: '4lane',    speedLimit: 30 },
   { a: 'hur_glen',  b: 'nu_glen',   name: 'Observatory St',       laneStyle: '2lane',    speedLimit: 25 },
   { a: 'nu_glen',   b: 'sou_glen',  name: 'Observatory St',       laneStyle: '2lane',    speedLimit: 25 },
@@ -556,19 +570,20 @@ export const BIG_HOUSE = {
 export const DIAG_CENTER = { x: 60, z: 58 };
 
 export const DISTRICTS = [
-  { name: 'NORTHWOOD IV & V WOODED HOUSING',     minX: -365, maxX: 350, minZ: -825, maxZ: -685 },
-  { name: 'PLYMOUTH RD COMMERCIAL CORRIDOR',     minX: -365, maxX: 350, minZ: -685, maxZ: -575 },
-  { name: 'PLYMOUTH GREEN & NORTH HOTELS',       minX: 350,  maxX: 555, minZ: -825, maxZ: -492 },
-  { name: 'MCITY & UMTRI AUTONOMOUS DISTRICT',   minX: 350,  maxX: 555, minZ: -492, maxZ: -335 },
-  { name: 'NORTHWOOD I–III & WEST NORTH CAMPUS', minX: -365, maxX: -200,minZ: -575, maxZ: -335 },
+  { name: 'PLYMOUTH RD COMMERCIAL CORRIDOR',     minX: -365, maxX: 415, minZ: -890, maxZ: -710 },
+  { name: 'PLYMOUTH GREEN & NORTH HOTELS',       minX: 415,  maxX: 725, minZ: -890, maxZ: -710 },
+  { name: 'DOUBLETREE & GREEN RD GATEWAY',       minX: 565,  maxX: 725, minZ: -710, maxZ: -575 },
+  { name: 'MCITY AUTONOMOUS TEST FACILITY',      minX: 415,  maxX: 565, minZ: -710, maxZ: -575 },
+  { name: 'NCRC & UMTRI RESEARCH COMPLEX',       minX: 258,  maxX: 415, minZ: -710, maxZ: -575 },
+  { name: 'NORTHWOOD I–IV COMMUNITY HOUSING',    minX: -110, maxX: 258, minZ: -710, maxZ: -580 },
+  { name: 'NORTHWOOD V — STONE RD TOWNHOMES',    minX: 295,  maxX: 420, minZ: -580, maxZ: -385 },
+  { name: 'EAST ENGINEERING — FXB & ROBOTICS',   minX: 165,  maxX: 295, minZ: -580, maxZ: -480 },
   { name: 'MITCHELL FIELD RIVERFRONT',           minX: -102, maxX: 35,  minZ: -372, maxZ: -335 },
   { name: 'HURON TOWERS RIVERFRONT',             minX: 35,   maxX: 118, minZ: -372, maxZ: -335 },
   { name: 'GALLUP PARK & RIVER TRAILS',          minX: 118,  maxX: 230, minZ: -372, maxZ: -335 },
-  { name: 'FULLER COURT & FORD ROBOTICS',        minX: 250,  maxX: 350, minZ: -440, maxZ: -335 },
   { name: 'NORTH CAMPUS — GERSTACKER GROVE',     minX: -115, maxX: 168, minZ: -595, maxZ: -375 },
-  { name: 'NORTH CAMPUS — LURIE, EECS & ROBO',   minX: -265, maxX: 555, minZ: -625, maxZ: -335 },
-  { name: 'HURON RIVER VALLEY',                  minX: -365, maxX: 555, minZ: -335, maxZ: -265 },
-  { name: 'WALL ST — KELLOGG EYE CENTER',        minX: 40,   maxX: 215, minZ: -265, maxZ: -222 },
+  { name: 'NORTH CAMPUS — BURSLEY & MUSIC',      minX: -365, maxX: 725, minZ: -710, maxZ: -335 },
+  { name: 'HURON RIVER VALLEY',                  minX: -365, maxX: 725, minZ: -335, maxZ: -265 },
   { name: "KERRYTOWN & ZINGERMAN'S",             minX: -280, maxX: 10,  minZ: -265, maxZ: -135 },
   { name: 'INGALLS MALL — NORTH QUAD & RACKHAM', minX: 5,    maxX: 108, minZ: -125, maxZ: -45 },
   { name: 'MICHIGAN MEDICINE MEDICAL CENTER',    minX: 10,   maxX: 252, minZ: -265, maxZ: -45 },
@@ -577,16 +592,16 @@ export const DISTRICTS = [
   { name: 'CENTRAL CAMPUS — THE DIAG',           minX: 5,    maxX: 112, minZ: -45,  maxZ: 145 },
   { name: 'SOUTH UNIVERSITY (SOUTH U)',          minX: 112,  maxX: 250, minZ: 68,   maxZ: 238 },
   { name: 'SOUTH UNIVERSITY & LAW QUAD',         minX: 5,    maxX: 112, minZ: 145,  maxZ: 238 },
-  { name: 'NICHOLS ARBORETUM (THE ARB)',         minX: 250,  maxX: 555, minZ: -265, maxZ: 238 },
+  { name: 'NICHOLS ARBORETUM (THE ARB)',         minX: 250,  maxX: 725, minZ: -265, maxZ: 238 },
   { name: 'STADIUM DISTRICT — BIG HOUSE',        minX: -280, maxX: 8,   minZ: 240,  maxZ: 424 },
   { name: 'UM GOLF COURSE & CLUBHOUSE',          minX: -365, maxX: 15,  minZ: 424,  maxZ: 605 },
-  { name: 'BURNS PARK NEIGHBORHOOD',             minX: 8,    maxX: 555, minZ: 238,  maxZ: 605 },
-  { name: 'BUHR PARK & PACKARD CORRIDOR',        minX: 240,  maxX: 555, minZ: 605,  maxZ: 822 },
+  { name: 'BURNS PARK NEIGHBORHOOD',             minX: 8,    maxX: 725, minZ: 238,  maxZ: 605 },
+  { name: 'BUHR PARK & PACKARD CORRIDOR',        minX: 240,  maxX: 725, minZ: 605,  maxZ: 822 },
   { name: 'EISENHOWER & BOARDWALK DISTRICT',     minX: 8,    maxX: 240, minZ: 605,  maxZ: 822 },
   { name: 'EISENHOWER & BRIARWOOD MALL',         minX: -365, maxX: 8,   minZ: 605,  maxZ: 822 },
-  { name: 'I-94 RING HIGHWAY CORRIDOR',          minX: -365, maxX: 555, minZ: 822,  maxZ: 928 },
-  { name: 'COSTCO WHOLESALE & AIRPORT BLVD',     minX: 112,  maxX: 555, minZ: 928,  maxZ: 1090 },
-  { name: 'ANN ARBOR MUNICIPAL AIRPORT (ARB)',   minX: -365, maxX: 555, minZ: 928,  maxZ: 1185 },
+  { name: 'I-94 RING HIGHWAY CORRIDOR',          minX: -365, maxX: 725, minZ: 822,  maxZ: 928 },
+  { name: 'COSTCO WHOLESALE & AIRPORT BLVD',     minX: 112,  maxX: 725, minZ: 928,  maxZ: 1090 },
+  { name: 'ANN ARBOR MUNICIPAL AIRPORT (ARB)',   minX: -365, maxX: 725, minZ: 928,  maxZ: 1185 },
 ];
 
 export function getOffroadSurfaceAt(x, z) {
