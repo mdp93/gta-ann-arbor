@@ -4,46 +4,46 @@ import { computeGpsPath, getSurfaceElevation } from './worldData.js';
 // Campus & downtown stops for Rideshare / Taxi
 export const RIDESHARE_STOPS = [
   { id: 'union', name: 'Michigan Union', x: -12, z: 104 },
-  { id: 'duderstadt', name: 'North Campus Quad / Duderstadt', x: -94, z: -385 },
-  { id: 'kerrytown', name: 'Kerrytown Market', x: -110, z: -220 },
-  { id: 'amtrak', name: 'Amtrak Station', x: -220, z: -220 },
-  { id: 'main_st', name: 'Main Street', x: -220, z: -30 },
-  { id: 'state_lib', name: 'State St / Liberty', x: 0, z: -30 },
-  { id: 'south_u', name: 'South University Ave', x: 120, z: 145 },
-  { id: 'stadium', name: 'The Big House', x: -220, z: 240 },
+  { id: 'duderstadt', name: 'North Campus Quad / Duderstadt', x: -94, z: -391 },
+  { id: 'kerrytown', name: 'Kerrytown Market', x: -99, z: -209 },
+  { id: 'amtrak', name: 'Amtrak Station', x: -221, z: -231 },
+  { id: 'main_st', name: 'Main Street', x: -209, z: -19 },
+  { id: 'state_lib', name: 'State St / Liberty', x: 11, z: -19 },
+  { id: 'south_u', name: 'South University Ave', x: 131, z: 156 },
+  { id: 'stadium', name: 'The Big House', x: -209, z: 251 },
 ];
 
 // Food Delivery pickup spots (Zingerman's Deli & Fleetwood Diner)
 export const DELIVERY_PICKUPS = [
   { id: 'zingermans', name: "Zingerman's Deli", x: -159.5, z: -188.5, beaconX: -146, beaconZ: -206 },
-  { id: 'fleetwood', name: 'Fleetwood Diner', x: -287.5, z: -3.5, beaconX: -292, beaconZ: -18 },
+  { id: 'fleetwood', name: 'Fleetwood Diner', x: -287.5, z: -3.5, beaconX: -289, beaconZ: -18 },
 ];
 
 // Food Delivery drop-off destinations
 export const DELIVERY_DROPOFFS = [
-  { id: 'diag', name: 'The Diag / Angell Hall', x: 0, z: 60 },
-  { id: 'ross', name: 'Ross School of Business', x: 120, z: 145 },
-  { id: 'hospital', name: 'University Hospital', x: 120, z: -220 },
-  { id: 'bursley', name: 'Bursley Hall (North Campus)', x: -198, z: -535 },
-  { id: 'huron_towers', name: 'Huron Towers', x: 162, z: -380 },
-  { id: 'tower_plaza', name: 'Tower Plaza', x: -110, z: 60 },
-  { id: 'yost', name: 'Yost Ice Arena', x: 0, z: 240 },
+  { id: 'diag', name: 'The Diag / Angell Hall', x: 11, z: 60 },
+  { id: 'ross', name: 'Ross School of Business', x: 131, z: 156 },
+  { id: 'hospital', name: 'University Hospital', x: 119, z: -231 },
+  { id: 'bursley', name: 'Bursley Hall (North Campus)', x: -194, z: -535 },
+  { id: 'huron_towers', name: 'Huron Towers', x: 163, z: -369 },
+  { id: 'tower_plaza', name: 'Tower Plaza', x: -99, z: 71 },
+  { id: 'yost', name: 'Yost Ice Arena', x: 11, z: 251 },
 ];
 
 // Fixed Blue Bus loop of campus bus bay stops
 export const BLUE_BUS_STOPS = [
-  { id: 'central', name: 'Central Campus / Diag', x: 0, z: -30 },
-  { id: 'hospital', name: 'UM Hospital Bay', x: 120, z: -220 },
-  { id: 'duderstadt', name: 'North Campus Quad / Beal', x: 162, z: -468 },
-  { id: 'pierpont', name: 'Pierpont Commons / Bonisteel', x: -86, z: -380 },
+  { id: 'central', name: 'Central Campus / Diag', x: 11, z: -19 },
+  { id: 'hospital', name: 'UM Hospital Bay', x: 119, z: -231 },
+  { id: 'duderstadt', name: 'North Campus Quad / Beal', x: 173, z: -468 },
+  { id: 'pierpont', name: 'Pierpont Commons / Bonisteel', x: -85, z: -369 },
 ];
 
 // Start beacons placed in the world (soft distinct colors vs bright gold story missions)
 const START_BEACON_DEFS = [
   { id: 'delivery_zingermans', kind: 'delivery', label: "DELIVERY: ZINGERMAN'S", shortLabel: 'D', color: 0xfb923c, x: -146, z: -206, pickupIdx: 0 },
-  { id: 'delivery_fleetwood', kind: 'delivery', label: 'DELIVERY: FLEETWOOD', shortLabel: 'D', color: 0xfb923c, x: -292, z: -18, pickupIdx: 1 },
-  { id: 'bus_central', kind: 'bus', label: 'BLUE BUS ROUTE (CENTRAL)', shortLabel: 'B', color: 0x60a5fa, x: 16, z: -30, stopIdx: 0 },
-  { id: 'bus_north', kind: 'bus', label: 'BLUE BUS ROUTE (NORTH)', shortLabel: 'B', color: 0x60a5fa, x: 162, z: -454, stopIdx: 2 },
+  { id: 'delivery_fleetwood', kind: 'delivery', label: 'DELIVERY: FLEETWOOD', shortLabel: 'D', color: 0xfb923c, x: -289, z: -18, pickupIdx: 1 },
+  { id: 'bus_central', kind: 'bus', label: 'BLUE BUS ROUTE (CENTRAL)', shortLabel: 'B', color: 0x60a5fa, x: 17, z: -19, stopIdx: 0 },
+  { id: 'bus_north', kind: 'bus', label: 'BLUE BUS ROUTE (NORTH)', shortLabel: 'B', color: 0x60a5fa, x: 173, z: -454, stopIdx: 2 },
 ];
 
 function createHustleBeacon(color = 0x38bdf8, radius = 4.2) {
