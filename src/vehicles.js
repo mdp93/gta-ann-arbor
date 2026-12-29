@@ -3102,8 +3102,9 @@ export class VehicleManager {
     let accel = spec.accel * turboAccelMult * (0.85 + 0.15 * grip) * (isPunctured ? 0.6 : 1.0);
     const effectiveBrake = spec.brake * grip * (isPunctured ? 0.72 : 1.0);
 
-    // Off-road surface drag on UM Golf Course open turf, sand bunkers & shallow water hazards
+    // Off-road surface drag on UM Golf Course open turf, sand bunkers, shallow water & Mcity test strips
     const offroadSurface = v.y <= 0.12 ? getOffroadSurfaceAt(v.x, v.z) : 'normal';
+    v.offroadSurface = offroadSurface;
     if (offroadSurface === 'golf_turf') {
       maxSpd *= 0.91;
       v.speed *= Math.max(0.95, 1 - 0.18 * dt);
@@ -3126,6 +3127,21 @@ export class VehicleManager {
       if (Math.abs(v.speed) > 8 && Math.random() < 0.55) {
         this.emitSmoke(v.x, 0.28, v.z, 0xbae6fd, 0.8, 0.35);
       }
+    } else if (offroadSurface === 'gravel') {
+      maxSpd *= 0.88;
+      v.speed *= Math.max(0.93, 1 - 0.24 * dt);
+      if (Math.abs(v.speed) > 7 && Math.random() < 0.42) {
+        this.emitSmoke(
+          v.x - Math.sin(v.heading) * (spec.length * 0.34),
+          0.22,
+          v.z - Math.cos(v.heading) * (spec.length * 0.34),
+          0xc8bfb0,
+          0.65,
+          0.32
+        );
+      }
+    } else if (offroadSurface === 'cobble') {
+      maxSpd *= 0.96;
     }
 
     const boosting = input.sprint && input.forward && v.nos > 4;
@@ -3262,8 +3278,15 @@ export class VehicleManager {
 
       v.bodyPitch += (targetPitch - v.bodyPitch) * Math.min(1, 11 * dt);
       v.bodyRoll += (targetRoll - v.bodyRoll) * Math.min(1, 10 * dt);
-      v.bodyGroup.rotation.x = v.bodyPitch;
-      v.bodyGroup.rotation.z = v.bodyRoll;
+      // Subtle suspension chatter over Mcity's cobblestone brick & gravel test strips
+      const surf = v.offroadSurface || 'normal';
+      const surfaceRumble = (surf === 'cobble' || surf === 'gravel') && Math.abs(v.speed) > 3.5
+        ? Math.min(1, Math.abs(v.speed) / 18) * (surf === 'gravel' ? 0.016 : 0.012)
+        : 0;
+      const rumblePitch = surfaceRumble ? Math.sin((v.wheelSpin || 0) * 3.1) * surfaceRumble : 0;
+      const rumbleRoll = surfaceRumble ? Math.cos((v.wheelSpin || 0) * 2.4) * surfaceRumble * 0.85 : 0;
+      v.bodyGroup.rotation.x = v.bodyPitch + rumblePitch;
+      v.bodyGroup.rotation.z = v.bodyRoll + rumbleRoll;
     }
 
     // Vertical stunt physics

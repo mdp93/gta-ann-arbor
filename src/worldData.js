@@ -31,6 +31,10 @@ export const UM_GOLF_WATER_ZONES = [
   { x: -50,  z: 534, rx: 12.0, rz: 8.0 },
 ];
 
+// Mcity specialized test surface strips (brick/cobblestone urban street & unpaved gravel test strip)
+export const MCITY_BRICK_ZONE = { minX: 465.0, maxX: 478.4, minZ: -654.5, maxZ: -644.5 };
+export const MCITY_GRAVEL_ZONE = { minX: 455.0, maxX: 465.0, minZ: -636.5, maxZ: -612.0 };
+
 export const RIVER_Z = -300;
 export const RIVER_HALF_WIDTH = 33; // Z = -333 to -267
 
@@ -605,6 +609,21 @@ export const DISTRICTS = [
 ];
 
 export function getOffroadSurfaceAt(x, z) {
+  // Fast check for Mcity specialized road surface test strips (gravel & brick/cobblestone)
+  if (x >= 454 && x <= 480 && z >= -656 && z <= -611) {
+    if (
+      x >= MCITY_GRAVEL_ZONE.minX && x <= MCITY_GRAVEL_ZONE.maxX &&
+      z >= MCITY_GRAVEL_ZONE.minZ && z <= MCITY_GRAVEL_ZONE.maxZ
+    ) {
+      return 'gravel';
+    }
+    if (
+      x >= MCITY_BRICK_ZONE.minX && x <= MCITY_BRICK_ZONE.maxX &&
+      z >= MCITY_BRICK_ZONE.minZ && z <= MCITY_BRICK_ZONE.maxZ
+    ) {
+      return 'cobble';
+    }
+  }
   if (z < 424 || z > 602 || x < -290 || x > -13) return 'normal';
   for (const b of UM_GOLF_SAND_ZONES) {
     const nx = (x - b.x) / b.rx;

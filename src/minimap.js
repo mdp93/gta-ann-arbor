@@ -1347,11 +1347,32 @@ export class MinimapRenderer {
       ctx.strokeStyle = 'rgba(250, 204, 21, 0.32)';
       ctx.lineWidth = 1.3;
       ctx.strokeRect(-262 * scale, 648 * scale, 224 * scale, 124 * scale);
-      // Mcity 4-lane mini highway loop & central roundabout outline on Full Map
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.48)';
+      // Mcity 4-lane mini highway loop, urban cross-street, brick/gravel test strips, RR & roundabout on Full Map
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.5)';
       ctx.strokeRect(438.5 * scale, -692.5 * scale, 105 * scale, 86 * scale);
       ctx.beginPath();
-      ctx.arc(491 * scale, -649.5 * scale, 14.0 * scale, 0, Math.PI * 2);
+      ctx.moveTo(460 * scale, -692.5 * scale);
+      ctx.lineTo(460 * scale, -606.5 * scale);
+      ctx.moveTo(438.5 * scale, -649.5 * scale);
+      ctx.lineTo(543.5 * scale, -649.5 * scale);
+      ctx.moveTo(491 * scale, -692.5 * scale);
+      ctx.lineTo(491 * scale, -606.5 * scale);
+      ctx.stroke();
+      // Brick cobblestone strip accent (terracotta) & gravel test strip accent (warm tan)
+      ctx.fillStyle = 'rgba(180, 96, 68, 0.72)';
+      ctx.fillRect(465 * scale, -654.5 * scale, 13.4 * scale, 10 * scale);
+      ctx.fillStyle = 'rgba(180, 166, 144, 0.68)';
+      ctx.fillRect(455 * scale, -636.5 * scale, 10 * scale, 24.5 * scale);
+      // Simulated railroad line
+      ctx.strokeStyle = 'rgba(226, 232, 240, 0.55)';
+      ctx.beginPath();
+      ctx.moveTo(521 * scale, -683 * scale);
+      ctx.lineTo(521 * scale, -616 * scale);
+      ctx.stroke();
+      // Mini Roundabout ring
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.65)';
+      ctx.beginPath();
+      ctx.arc(491 * scale, -649.5 * scale, 13.2 * scale, 0, Math.PI * 2);
       ctx.stroke();
     }
 
