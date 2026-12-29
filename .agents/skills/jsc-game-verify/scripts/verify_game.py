@@ -581,12 +581,19 @@ const districtsWithTraffic = new Set(initAmbient.map((v) => E.getDistrictAt(v.x,
 assert(districtsWithTraffic.size >= 5, 'Expected traffic in >= 5 districts');
 const simPlayer = { x: -220, z: 30, wantedLevel: 0, inVehicle: false, cash: 500 };
 const emptyIn = { forward: false, backward: false, left: false, right: false, sprint: false, jump: false };
+const initPosMap = new Map(initAmbient.map((v) => [v.uid, { x: v.x, z: v.z }]));
 for (let step = 0; step < 300; step++) vehMgrT.update(0.05, emptyIn, simPlayer, () => {});
 const postAmbient = vehMgrT.vehicles.filter((v) => v.isAmbientTraffic && !v.destroyed);
 const movingRatio = postAmbient.filter((v) => v.speed > 7.5).length / Math.max(1, postAmbient.length);
+const healthyFlowRatio = postAmbient.filter((v) => v.speed > 6.5 || Boolean(v.aiWaitReason) || v.aiStopState === 'approaching').length / Math.max(1, postAmbient.length);
+const controlStoppedCount = postAmbient.filter((v) => v.aiWaitReason === 'signal' || v.aiWaitReason === 'stop_sign' || v.aiWaitReason === 'queue').length;
 const nearDowntown = postAmbient.filter((v) => Math.hypot(v.x - (-220), v.z - 30) < 235).length;
-assert(movingRatio >= 0.82 && nearDowntown >= 12, `Traffic check failed: movingRatio=${movingRatio}, nearDowntown=${nearDowntown}`);
-print(`CHECK 8 PASSED: Traffic smooth (${Math.round(movingRatio*100)}% moving, ${nearDowntown} near Downtown, ${districtsWithTraffic.size} districts).`);
+const stuckTooLong = postAmbient.filter((v) => (v.aiControlWaitTimer || 0) > 15.5).length;
+assert(
+  movingRatio >= 0.48 && healthyFlowRatio >= 0.88 && nearDowntown >= 12 && stuckTooLong === 0,
+  `Traffic check failed: movingRatio=${movingRatio.toFixed(3)}, healthyFlowRatio=${healthyFlowRatio.toFixed(3)}, nearDowntown=${nearDowntown}, stuckTooLong=${stuckTooLong}`
+);
+print(`CHECK 8 PASSED: Traffic smooth (${Math.round(movingRatio*100)}% moving, ${Math.round(healthyFlowRatio*100)}% healthy flow, ${controlStoppedCount} obeying signals/stops, ${nearDowntown} near Downtown, ${districtsWithTraffic.size} districts).`);
 
 // --- CHECK 8B: South Side Expansion Invariants (Bounds, Highway Corridor, Drivable Runway, GPS Routing & Golf Drag) ---
 assert(E.WORLD_BOUNDS.maxZ >= 1150, 'Expected expanded South Side WORLD_BOUNDS.maxZ >= 1150');
@@ -1155,6 +1162,184 @@ assert(scooterHit.shakes >= 1 && scooterHit.headingDelta > 0 && scooterHit.dmg >
 assert(potholeThuds >= 2, `Expected pothole thud SFX calls, got ${potholeThuds}`);
 assert(potholeToasts.length === 1 && potholeToasts[0].includes('POTHOLE'), `Expected 1 throttled pothole toast, got ${JSON.stringify(potholeToasts)}`);
 print(`CHECK 8H PASSED: Ann Arbor Potholes verified (${world.potholes.length} potholes, ${world.potholePatches.length} cold-patches, Plymouth=${potholeByRoad['Plymouth Rd']}, S State=${potholeByRoad['S State St']}, Ellsworth=${(potholeByRoad['W Ellsworth Rd']||0)+(potholeByRoad['E Ellsworth Rd']||0)}, scooter jolt ${scooterHit.dipVel.toFixed(2)} vs bus ${busHit.dipVel.toFixed(2)}).`);
+
+// --- CHECK 8I: Realistic NPC Pedestrians (Sidewalks + Crosswalks + Rare Jaywalker) & Traffic Law Compliance (Signals + STOP Signs + Crosswalk Yield + Cop Exemption) ---
+assert(E.SIGNALIZED_NODES.size >= 30 && E.STOP_SIGN_NODES.size >= 35, `Expected signalized & STOP sign sets, got sig=${E.SIGNALIZED_NODES.size}, stop=${E.STOP_SIGN_NODES.size}`);
+for (const nid of E.STOP_SIGN_NODES) {
+  assert(!E.SIGNALIZED_NODES.has(nid), `Node ${nid} cannot be both signalized and STOP sign`);
+}
+
+// 1. Verify ZERO ambient civilians spawn inside active ROADS asphalt
+const pedScene = new THREE.Scene();
+const testPedMgr = new E.PedestrianManager(pedScene, world, audio, showToast);
+testPedMgr.spawnAmbientCrowd();
+for (const p of testPedMgr.peds) {
+  if (p.role === 'civilian') {
+    assert(!E.isPointOnRoadAsphalt(p.x, p.z, 0.0), `Civilian spawned on road asphalt at (${p.x.toFixed(1)}, ${p.z.toFixed(1)})`);
+  }
+}
+
+// 2. Simulate pedestrian sidewalk & crosswalk walking (verify non-crossing civilians stay strictly off road asphalt, and crosswalk waiting obeys red lights!)
+E.setTrafficSignalTime(0);
+const testVehMgr = new E.VehicleManager(pedScene, world, audio, showToast);
+testVehMgr.pedMgr = testPedMgr;
+const pedSimPlayer = { x: 0, z: 20, y: 0, wantedLevel: 0, inVehicle: false, cash: 500 };
+
+// Force a sidewalk pedestrian to approach lib_state (signalized) when NS is RED (so walkAxis 'ns' must wait at curb!)
+const libStateNode = E.NODES.lib_state;
+// Find a signal time where lib_state NS is RED
+let redTimeNs = 0;
+for (let t = 0; t < E.TRAFFIC_SIGNAL_TIMING.fullCycle; t += 0.5) {
+  if (E.getTrafficSignalState('lib_state', 'ns', t).phase === 'red') {
+    redTimeNs = t + 1.0;
+    break;
+  }
+}
+let greenTimeNs = 0;
+for (let t = 0; t < E.TRAFFIC_SIGNAL_TIMING.fullCycle; t += 0.5) {
+  const st = E.getTrafficSignalState('lib_state', 'ns', t);
+  if (st.phase === 'green' && st.timeRemaining > 4.0) {
+    greenTimeNs = t;
+    break;
+  }
+}
+E.setTrafficSignalTime(redTimeNs);
+
+const cwPed = testPedMgr.spawnPed(libStateNode.x + 10.6, libStateNode.z + 12.2, { role: 'civilian', archetypeKind: 'um_student' });
+cwPed.swFrom = 'wil_state';
+cwPed.swTo = 'lib_state';
+cwPed.swSide = 1; // East sidewalk walking North
+testPedMgr.planIntersectionTransition(cwPed, 'wil_state', 'lib_state', 'hur_state');
+assert(cwPed.crossing && cwPed.crossing.walkAxis === 'ns' && !cwPed.crossing.isJaywalk, 'Expected orthogonal NS crosswalk transition at lib_state');
+// Step pedestrian to curb while signal is RED -> must wait at curb off asphalt!
+for (let s = 0; s < 50; s++) {
+  testPedMgr.update(0.05, pedSimPlayer, [], () => {});
+}
+assert(cwPed.crossing && cwPed.crossing.phase === 'wait', `Expected pedestrian to wait at RED crosswalk, got phase=${cwPed.crossing?.phase}`);
+assert(!E.isPointOnRoadAsphalt(cwPed.x, cwPed.z, 0.0), `Waiting pedestrian stepped into road asphalt at (${cwPed.x.toFixed(1)}, ${cwPed.z.toFixed(1)})`);
+
+// Flip signal to NS GREEN -> pedestrian steps into crosswalk and crosses straight across!
+E.setTrafficSignalTime(greenTimeNs);
+let sawCrossingInCrosswalk = false;
+for (let s = 0; s < 140; s++) {
+  testPedMgr.update(0.05, pedSimPlayer, [], () => {});
+  if (cwPed.isCrossingStreet) {
+    assert(E.isPointInCrosswalk(cwPed.x, cwPed.z, 1.0), `Crosswalk ped drifted outside crosswalk at (${cwPed.x.toFixed(1)}, ${cwPed.z.toFixed(1)})`);
+    sawCrossingInCrosswalk = true;
+  }
+}
+assert(sawCrossingInCrosswalk && !cwPed.crossing && !E.isPointOnRoadAsphalt(cwPed.x, cwPed.z, 0.0), 'Expected pedestrian to cross in crosswalk on GREEN and reach opposite sidewalk cleanly');
+
+// Verify all non-fleeing, non-crossing ambient civilians stayed strictly off road asphalt during simulation
+for (const p of testPedMgr.peds) {
+  if (p.role === 'civilian' && p.fleeTimer <= 0 && !p.isCrossingStreet && !p.crossing) {
+    assert(!E.isPointOnRoadAsphalt(p.x, p.z, 0.0), `Non-crossing civilian wandered onto road asphalt at (${p.x.toFixed(1)}, ${p.z.toFixed(1)})`);
+  }
+}
+
+// Verify fleeing behavior still works cleanly when alerted
+const fleePed = testPedMgr.peds.find((p) => p.role === 'civilian' && !p.dead);
+const fleeStartX = fleePed.x, fleeStartZ = fleePed.z;
+testPedMgr.alertNearbyPeds(fleePed.x + 1, fleePed.z + 1, 20);
+assert(fleePed.fleeTimer > 5, 'Expected alertNearbyPeds to trigger fleeing');
+for (let s = 0; s < 20; s++) testPedMgr.update(0.05, pedSimPlayer, [], () => {});
+assert(Math.hypot(fleePed.x - fleeStartX, fleePed.z - fleeStartZ) > 5.0, 'Expected fleeing pedestrian to sprint away');
+
+// 3. Vehicle Red Light Stop, Green Acceleration & Past-Stop-Line Clear
+E.setTrafficSignalTime(redTimeNs);
+const redCar = testVehMgr.spawnVehicle('student_car', libStateNode.x + 3.4, libStateNode.z + 36, Math.PI, { speed: 16 });
+redCar.aiFromNode = 'wil_state';
+redCar.aiToNode = 'lib_state';
+redCar.laneChoice = 0;
+redCar.hasDriver = true;
+const farPlayer = { x: 400, z: 400, wantedLevel: 0, inVehicle: false, cash: 500 };
+for (let s = 0; s < 80; s++) {
+  testVehMgr.updateTrafficAi(redCar, 0.05, farPlayer);
+}
+const distRedNode = redCar.z - libStateNode.z;
+assert(redCar.speed < 0.4 && distRedNode >= 11.2 && distRedNode <= 16.5 && redCar.aiWaitReason === 'signal',
+  `Expected car to stop cleanly at RED stop line (speed=${redCar.speed.toFixed(2)}, dist=${distRedNode.toFixed(2)}, reason=${redCar.aiWaitReason})`);
+
+// Turn light GREEN -> car accelerates cleanly through intersection
+E.setTrafficSignalTime(greenTimeNs);
+for (let s = 0; s < 65; s++) {
+  testVehMgr.updateTrafficAi(redCar, 0.05, farPlayer);
+}
+assert(redCar.speed > 8.0 && redCar.z < libStateNode.z + 4.0,
+  `Expected car to accelerate through GREEN light (speed=${redCar.speed.toFixed(2)}, z=${redCar.z.toFixed(1)})`);
+testVehMgr.removeVehicle(redCar);
+
+// Car already past stop line when light turns RED must finish clearing intersection!
+E.setTrafficSignalTime(redTimeNs);
+const clearCar = testVehMgr.spawnVehicle('student_car', libStateNode.x + 3.4, libStateNode.z + 9.0, Math.PI, { speed: 12 });
+clearCar.aiFromNode = 'wil_state';
+clearCar.aiToNode = 'lib_state';
+clearCar.laneChoice = 0;
+clearCar.hasDriver = true;
+for (let s = 0; s < 35; s++) {
+  testVehMgr.updateTrafficAi(clearCar, 0.05, farPlayer);
+}
+assert(clearCar.z < libStateNode.z - 2.0 && clearCar.speed > 6.0,
+  `Expected car past stop line to finish clearing intersection (z=${clearCar.z.toFixed(1)}, speed=${clearCar.speed.toFixed(2)})`);
+testVehMgr.removeVehicle(clearCar);
+
+// 4. Vehicle STOP Sign Complete Stop (0.8–1.4s) + Yield to Cross Traffic + Proceed
+const stopNodeId = 'wil_div';
+assert(E.isStopSignNode(stopNodeId), `Expected ${stopNodeId} to be a STOP sign node`);
+const stopNode = E.NODES[stopNodeId];
+const stopCar = testVehMgr.spawnVehicle('student_car', stopNode.x + 3.4, stopNode.z + 32, Math.PI, { speed: 15 });
+stopCar.aiFromNode = 'sou_div';
+stopCar.aiToNode = stopNodeId;
+stopCar.laneChoice = 0;
+stopCar.hasDriver = true;
+let reachedFullStop = false;
+let stoppedDurationObserved = 0;
+for (let s = 0; s < 130; s++) {
+  testVehMgr.updateTrafficAi(stopCar, 0.05, farPlayer);
+  if (stopCar.aiStopState === 'stopped' && stopCar.speed < 0.5) {
+    reachedFullStop = true;
+    stoppedDurationObserved += 0.05;
+  }
+}
+assert(reachedFullStop && stoppedDurationObserved >= 0.75,
+  `Expected visible complete stop (~0.8-1.4s) at STOP sign (stopped=${reachedFullStop}, dur=${stoppedDurationObserved.toFixed(2)}s)`);
+assert(stopCar.aiStopState === 'cleared' || stopCar.aiFromNode === stopNodeId,
+  `Expected car to proceed after STOP sign pause (state=${stopCar.aiStopState}, from=${stopCar.aiFromNode})`);
+testVehMgr.removeVehicle(stopCar);
+
+// 5. Yield to Crosswalk Pedestrian on GREEN light
+E.setTrafficSignalTime(greenTimeNs);
+const yieldCar = testVehMgr.spawnVehicle('student_car', libStateNode.x + 3.4, libStateNode.z + 25, Math.PI, { speed: 13 });
+yieldCar.aiFromNode = 'wil_state';
+yieldCar.aiToNode = 'lib_state';
+yieldCar.laneChoice = 0;
+yieldCar.hasDriver = true;
+const activeCwPed = { x: libStateNode.x + 3.4, z: libStateNode.z + 9.35, dead: false, isCrossingStreet: true };
+testPedMgr.crossingPeds = [activeCwPed];
+for (let s = 0; s < 65; s++) {
+  testVehMgr.updateTrafficAi(yieldCar, 0.05, farPlayer);
+}
+assert(yieldCar.speed < 1.5 && yieldCar.aiWaitReason === 'crosswalk_ped',
+  `Expected car to yield to crossing pedestrian (speed=${yieldCar.speed.toFixed(2)}, reason=${yieldCar.aiWaitReason})`);
+testPedMgr.crossingPeds = [];
+testVehMgr.removeVehicle(yieldCar);
+
+// 6. Pursuing Police Cruiser ignores RED light
+E.setTrafficSignalTime(redTimeNs);
+const chaseCop = testVehMgr.spawnVehicle('police', libStateNode.x + 3.4, libStateNode.z + 32, Math.PI, { speed: 18 });
+chaseCop.aiFromNode = 'wil_state';
+chaseCop.aiToNode = 'lib_state';
+chaseCop.laneChoice = 0;
+chaseCop.hasDriver = true;
+chaseCop.isPursuing = true;
+for (let s = 0; s < 45; s++) {
+  testVehMgr.updateTrafficAi(chaseCop, 0.05, farPlayer);
+}
+assert(chaseCop.speed > 10.0 && chaseCop.z < libStateNode.z + 8.0,
+  `Expected pursuing police cruiser to ignore RED light (speed=${chaseCop.speed.toFixed(2)}, z=${chaseCop.z.toFixed(1)})`);
+testVehMgr.removeVehicle(chaseCop);
+
+print(`CHECK 8I PASSED: NPC Pedestrians (sidewalks, crosswalk waits, fleeing) & Traffic Law Compliance (RED stop/GREEN go, box clearing, STOP sign pause, crosswalk ped yield & police exemption) verified.`);
 """
 
 DOM_MOCK = r"""

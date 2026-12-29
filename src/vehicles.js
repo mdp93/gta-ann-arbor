@@ -12,6 +12,7 @@ import {
   findNearestNode,
 } from './worldData.js';
 import { makeLabelTexture } from './worldBuilder.js';
+import { getIntersectionControl, advanceTrafficSignals } from './streetscape.js';
 import { createContactShadowMesh, updateContactShadow } from './environment.js';
 import { buildRealisticCharacter, applyMotorcycleRiderPose } from './characterModel.js';
 
@@ -2012,6 +2013,9 @@ export class VehicleManager {
     this.targetAmbientTraffic = 64;
     this.trafficStreamTimer = 0;
     this.parkingLotMgr = null;
+    this.pedMgr = null;
+    this.aiClock = 0;
+    this.stopQueues = new Map();
 
     // Real-time projected headlight spotlight for the player's active vehicle!
     this.playerHeadlight = THREE.SpotLight
@@ -2095,6 +2099,13 @@ export class VehicleManager {
       hasDriver: !opts.isParked,
       isPlayerControlled: false,
       isPolice: Boolean(spec.isPolice || opts.isPolice),
+      isPursuing: false,
+      aiStopNode: null,
+      aiStopState: 'none',
+      aiStopTimer: 0,
+      aiStopDuration: 1.0,
+      aiWaitReason: null,
+      aiControlWaitTimer: 0,
       isMissionVehicle: Boolean(opts.isMissionVehicle),
       isMissionTarget: Boolean(opts.isMissionTarget),
       persistent: Boolean(opts.persistent || opts.isMissionVehicle || opts.isMissionTarget),
@@ -2533,6 +2544,14 @@ export class VehicleManager {
 
   update(dt, input, playerState, onCrime) {
     this._frameCounter = (this._frameCounter || 0) + 1;
+    this.aiClock += dt;
+
+    // Keep global traffic signal clock stepping once per frame (even in headless traffic sims without world.update)
+    if (this.world && this.world._trafficClockStepped) {
+      this.world._trafficClockStepped = false;
+    } else {
+      advanceTrafficSignals(dt);
+    }
 
     // Stream & recycle distant ambient traffic so every Ann Arbor district stays lively!
     this.maintainAmbientTraffic(dt, playerState);
@@ -2585,7 +2604,7 @@ export class VehicleManager {
       const dpx = v.x - px;
       const dpz = v.z - pz;
       const distSqP = dpx * dpx + dpz * dpz;
-      const isPriority = Boolean(v.isPlayerControlled || v.isMissionTarget || v.aiChase || v.persistent);
+      const isPriority = Boolean(v.isPlayerControlled || v.isMissionTarget || v.aiChase || v.isPursuing || v.persistent);
 
       // Distance-cull far-away ambient & parked vehicles from GPU rendering
       v.mesh.visible = isPriority || distSqP < visDistSq;
@@ -2608,7 +2627,7 @@ export class VehicleManager {
 
       // Police Valor LED lightbar + grille strobes + distance-culled environment PointLight!
       if (v.isPolice && v.lightRed && v.lightBlue) {
-        const active = v.isPlayerControlled || playerState.wantedLevel > 0 || v.aiChase;
+        const active = v.isPlayerControlled || playerState.wantedLevel > 0 || v.aiChase || v.isPursuing;
         const nearLight = active && distSqP < 115 * 115;
         if (active && distSqP < visDistSq) {
           v.sirenPhase += dt * 16;
@@ -2673,7 +2692,7 @@ export class VehicleManager {
       if (v.isPlayerControlled) {
         activePlayerCar = v;
         this.updatePlayerVehicle(v, dt, input, playerState);
-      } else if (v.isPolice && v.aiChase) {
+      } else if (v.isPolice && (v.aiChase || v.isPursuing)) {
         this.updatePoliceAi(v, dt, playerState);
       } else if (v.isMissionTarget && v.aiFlee) {
         this.updateRivalAi(v, dt);
@@ -3711,6 +3730,67 @@ export class VehicleManager {
     };
   }
 
+  registerStopQueueArrival(nodeId, uid) {
+    let q = this.stopQueues.get(nodeId);
+    if (!q) {
+      q = [];
+      this.stopQueues.set(nodeId, q);
+    }
+    if (!q.some((e) => e.uid === uid)) {
+      q.push({ uid, arrivedAt: this.aiClock });
+    }
+  }
+
+  leaveStopQueue(nodeId, uid) {
+    const q = this.stopQueues.get(nodeId);
+    if (!q) return;
+    const idx = q.findIndex((e) => e.uid === uid);
+    if (idx !== -1) q.splice(idx, 1);
+    if (q.length === 0) this.stopQueues.delete(nodeId);
+  }
+
+  isFirstInStopQueue(nodeId, v) {
+    const q = this.stopQueues.get(nodeId);
+    if (!q || q.length <= 1) return true;
+    // Prune stale or departed entries so STOP queues never deadlock
+    for (let i = q.length - 1; i >= 0; i--) {
+      const entry = q[i];
+      if (this.aiClock - entry.arrivedAt > 5.5) {
+        q.splice(i, 1);
+        continue;
+      }
+      const other = this.vehicles.find((veh) => veh.uid === entry.uid);
+      if (!other || other.destroyed || other.isParked || other.aiStopNode !== nodeId || other.aiStopState !== 'stopped') {
+        q.splice(i, 1);
+      }
+    }
+    if (q.length <= 1) return true;
+    const me = q.find((e) => e.uid === v.uid);
+    if (!me) return true;
+    for (const e of q) {
+      if (e.uid === v.uid) continue;
+      if (e.arrivedAt < me.arrivedAt - 0.05) return false;
+      if (Math.abs(e.arrivedAt - me.arrivedAt) <= 0.05 && e.uid < v.uid) return false;
+    }
+    return true;
+  }
+
+  hasCrossTrafficInIntersection(nodeId, v) {
+    const node = NODES[nodeId];
+    if (!node) return false;
+    for (let i = 0; i < this.vehicles.length; i++) {
+      const other = this.vehicles[i];
+      if (other === v || other.destroyed || other.isParked || !other.hasDriver) continue;
+      if (Math.abs(other.x - node.x) > 9.4 || Math.abs(other.z - node.z) > 9.4) continue;
+      const align = Math.cos(v.heading - other.heading);
+      // Yield to perpendicular/crossing traffic currently occupying the intersection box
+      if (align < 0.5 && Math.abs(other.speed) > 0.6) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   updateTrafficAi(v, dt, playerState) {
     if (!v.aiFromNode || !NODES[v.aiFromNode] || !v.aiToNode || !NODES[v.aiToNode]) {
       const near = findNearestNode(v.x, v.z);
@@ -3736,12 +3816,21 @@ export class VehicleManager {
       v.aiFromNode = near;
       v.aiToNode = bestEdge.to;
       v.aiTurn = null;
+      if (v.aiStopNode) {
+        this.leaveStopQueue(v.aiStopNode, v.uid);
+        v.aiStopNode = null;
+        v.aiStopState = 'none';
+        v.aiStopTimer = 0;
+      }
     }
 
+    const isEmergencyExempt = Boolean(v.isPolice && (v.isPursuing || v.aiChase));
     const cruiseSpd = v.spec.maxSpeed * 0.44;
     let targetSpd = cruiseSpd;
     let aimX = v.x + Math.sin(v.heading) * 10;
     let aimZ = v.z + Math.cos(v.heading) * 10;
+    let waitingAtControl = false;
+    v.aiWaitReason = null;
 
     if (v.aiTurn) {
       const turn = v.aiTurn;
@@ -3757,6 +3846,12 @@ export class VehicleManager {
 
       if (turn.u >= 1.0) {
         // Complete turn cleanly onto the outgoing right-hand lane segment
+        if (v.aiStopNode) {
+          this.leaveStopQueue(v.aiStopNode, v.uid);
+          v.aiStopNode = null;
+          v.aiStopState = 'none';
+          v.aiStopTimer = 0;
+        }
         v.aiFromNode = turn.fromNode;
         v.aiToNode = turn.toNode;
         v.aiTurn = null;
@@ -3787,9 +3882,105 @@ export class VehicleManager {
       const sAlong = relX * seg.fx + relZ * seg.fz;
       const distToEnd = seg.len - sAlong;
 
-      // Enter smooth Bezier turn arc right at intersection approach margin
+      // Intersection traffic light & STOP sign control (exempt for actively pursuing police cruisers!)
+      const STOP_LINE_DIST = 11.4; // Right behind painted white stop bar & crosswalk (8.0..10.6m)
+      const bumperDistToStopLine = distToEnd - v.spec.length * 0.5 - STOP_LINE_DIST;
+      const axis = Math.abs(seg.fx) > Math.abs(seg.fz) ? 'ew' : 'ns';
+      const ctrl = isEmergencyExempt
+        ? { type: 'none', phase: 'green', timeRemaining: 99 }
+        : getIntersectionControl(v.aiToNode, axis);
+
+      const aBrake = Math.max(9.0, v.spec.brake * 0.42);
+      const computeStopCap = (dStop) => (dStop <= 0.7 ? 0 : Math.sqrt(2 * aBrake * Math.max(0, dStop - 0.35)));
+      let holdBeforeIntersection = false;
+
+      if (ctrl.type === 'signal') {
+        if (v.aiStopNode) {
+          this.leaveStopQueue(v.aiStopNode, v.uid);
+          v.aiStopNode = null;
+          v.aiStopState = 'none';
+          v.aiStopTimer = 0;
+        }
+        let mustStopForSignal = false;
+        if (ctrl.phase === 'red') {
+          // Stop before the stop line; if already past it into the box, finish clearing!
+          if (bumperDistToStopLine > -0.8) {
+            mustStopForSignal = true;
+          }
+        } else if (ctrl.phase === 'yellow') {
+          const minStopDist = (v.speed * v.speed) / (2 * Math.max(10.5, v.spec.brake * 0.58));
+          if (
+            (bumperDistToStopLine > 1.8 && bumperDistToStopLine >= minStopDist * 0.74)
+            || (ctrl.timeRemaining < 1.05 && bumperDistToStopLine > 0.7)
+          ) {
+            mustStopForSignal = true;
+          }
+        }
+
+        if (mustStopForSignal && bumperDistToStopLine < 34) {
+          const stopCap = computeStopCap(Math.max(0, bumperDistToStopLine));
+          targetSpd = Math.min(targetSpd, stopCap);
+          holdBeforeIntersection = true;
+          if (bumperDistToStopLine < 5.0) {
+            waitingAtControl = true;
+            v.aiWaitReason = 'signal';
+          }
+        }
+      } else if (ctrl.type === 'stop') {
+        if (v.aiStopNode !== v.aiToNode) {
+          if (v.aiStopNode) this.leaveStopQueue(v.aiStopNode, v.uid);
+          v.aiStopNode = v.aiToNode;
+          v.aiStopState = 'approaching';
+          v.aiStopTimer = 0;
+          v.aiStopDuration = 0.85 + Math.random() * 0.45; // Visible 0.85–1.30s complete stop
+        }
+
+        if (v.aiStopState === 'approaching') {
+          if (bumperDistToStopLine < -1.0) {
+            v.aiStopState = 'cleared';
+          } else if (bumperDistToStopLine < 28) {
+            const stopCap = computeStopCap(Math.max(0, bumperDistToStopLine));
+            targetSpd = Math.min(targetSpd, stopCap);
+            holdBeforeIntersection = true;
+            if (bumperDistToStopLine <= 2.4 && Math.abs(v.speed) < 0.85) {
+              v.aiStopState = 'stopped';
+              v.aiStopTimer = 0;
+              this.registerStopQueueArrival(v.aiToNode, v.uid);
+              targetSpd = 0;
+              waitingAtControl = true;
+              v.aiWaitReason = 'stop_sign';
+            }
+          }
+        } else if (v.aiStopState === 'stopped') {
+          v.aiStopTimer += dt;
+          holdBeforeIntersection = true;
+          targetSpd = 0;
+          waitingAtControl = true;
+          v.aiWaitReason = 'stop_sign';
+
+          if (v.aiStopTimer >= v.aiStopDuration) {
+            const boxBusy = this.hasCrossTrafficInIntersection(v.aiToNode, v);
+            const myTurn = this.isFirstInStopQueue(v.aiToNode, v);
+            if ((!boxBusy && myTurn) || v.aiStopTimer > 3.8) {
+              this.leaveStopQueue(v.aiToNode, v.uid);
+              v.aiStopState = 'cleared';
+              holdBeforeIntersection = false;
+              waitingAtControl = false;
+              v.aiWaitReason = null;
+              targetSpd = Math.min(cruiseSpd, Math.max(10.5, cruiseSpd * 0.78));
+            }
+          }
+        }
+      } else if (v.aiStopNode) {
+        this.leaveStopQueue(v.aiStopNode, v.uid);
+        v.aiStopNode = null;
+        v.aiStopState = 'none';
+        v.aiStopTimer = 0;
+      }
+
+      // Enter smooth Bezier turn arc right at intersection approach margin (only when permitted to proceed!)
       const turnEntryDist = Math.min(seg.len * 0.35, 10.5);
-      if (distToEnd <= turnEntryDist) {
+      if (!holdBeforeIntersection && distToEnd <= turnEntryDist) {
         const nextTo = this.pickNextTrafficNode(v, v.aiToNode, v.aiFromNode);
         if (nextTo) {
           const arc = this.buildIntersectionTurnArc(v, v.aiFromNode, v.aiToNode, nextTo);
@@ -3804,6 +3995,12 @@ export class VehicleManager {
             aimX = pt.x;
             aimZ = pt.z;
           } else {
+            if (v.aiStopNode) {
+              this.leaveStopQueue(v.aiStopNode, v.uid);
+              v.aiStopNode = null;
+              v.aiStopState = 'none';
+              v.aiStopTimer = 0;
+            }
             v.aiFromNode = v.aiToNode;
             v.aiToNode = nextTo;
           }
@@ -3873,6 +4070,38 @@ export class VehicleManager {
     const fx = Math.sin(v.heading);
     const fz = Math.cos(v.heading);
 
+    // Yield smoothly to pedestrians actively crossing in a crosswalk directly ahead
+    if (!isEmergencyExempt && this.pedMgr?.crossingPeds?.length) {
+      const crossingList = this.pedMgr.crossingPeds;
+      const halfL = v.spec.length * 0.5;
+      const halfW = v.spec.width * 0.5 + 1.85;
+      for (let pi = 0; pi < crossingList.length; pi++) {
+        const cp = crossingList[pi];
+        if (cp.dead) continue;
+        const cdx = cp.x - v.x;
+        const cdz = cp.z - v.z;
+        if (cdx * cdx + cdz * cdz > 24 * 24) continue;
+        const cFwd = cdx * fx + cdz * fz;
+        const cGap = cFwd - halfL;
+        if (cGap <= -0.3 || cGap >= 14.0) continue;
+        const cLat = Math.abs(-cdx * fz + cdz * fx);
+        if (cLat < halfW) {
+          if (cGap < 3.0) {
+            targetSpd = 0;
+            waitingAtControl = true;
+            v.aiWaitReason = 'crosswalk_ped';
+            break;
+          }
+          const pedCap = Math.sqrt(2 * 11.5 * Math.max(0, cGap - 2.4));
+          targetSpd = Math.min(targetSpd, pedCap);
+          if (cGap < 6.5) {
+            waitingAtControl = true;
+            v.aiWaitReason = 'crosswalk_ped';
+          }
+        }
+      }
+    }
+
     // Check player blocking directly ahead
     const pdx = playerState.x - v.x;
     const pdz = playerState.z - v.z;
@@ -3922,12 +4151,20 @@ export class VehicleManager {
         if (gap < 15.0) {
           if (gap < 2.8) {
             targetSpd = 0;
+            if (other.aiWaitReason) {
+              waitingAtControl = true;
+              v.aiWaitReason = 'queue';
+            }
             break;
           }
           // Smooth proportional speed matching + gap buffer
           const followFactor = Math.max(0, Math.min(1, (gap - 2.8) / 12.2));
           const safeSpd = other.speed * 0.92 + cruiseSpd * followFactor * 0.55;
           targetSpd = Math.min(targetSpd, Math.max(0, safeSpd));
+          if (gap < 5.0 && other.aiWaitReason) {
+            waitingAtControl = true;
+            v.aiWaitReason = 'queue';
+          }
         }
       } else if (!yieldCapExceeded && (!v.aiTurn || v.aiTurn.u < 0.25)) {
         // Cross-traffic yield at intersection approach (never stop mid-turn!)
@@ -3948,13 +4185,26 @@ export class VehicleManager {
       v.aiYieldTimer = Math.max(0, (v.aiYieldTimer || 0) - dt * 1.5);
     }
 
-    // Stuck-traffic watchdog: if blocked > 2.8s (not by the player), re-acquire best forward edge smoothly
-    if (!playerBlockingAhead && Math.abs(v.speed) < 1.2) {
+    // Stuck-traffic watchdog: suppress while legitimately waiting at red lights/STOP signs/crosswalks (<16s cap)
+    if (waitingAtControl) {
+      v.aiControlWaitTimer = (v.aiControlWaitTimer || 0) + dt;
+    } else {
+      v.aiControlWaitTimer = 0;
+    }
+    const legitControlHold = waitingAtControl && (v.aiControlWaitTimer || 0) < 16.0;
+
+    if (!playerBlockingAhead && !legitControlHold && Math.abs(v.speed) < 1.2) {
       v.aiStuckTimer = (v.aiStuckTimer || 0) + dt;
       if (v.aiStuckTimer > 2.8) {
         v.aiStuckTimer = 0;
         v.aiYieldTimer = 0;
         v.aiTurn = null;
+        if (v.aiStopNode) {
+          this.leaveStopQueue(v.aiStopNode, v.uid);
+          v.aiStopNode = null;
+          v.aiStopState = 'none';
+          v.aiStopTimer = 0;
+        }
         const near = findNearestNode(v.x, v.z);
         const edges = ADJACENCY[near] || [];
         if (edges.length) {
@@ -3982,13 +4232,13 @@ export class VehicleManager {
       v.aiStuckTimer = 0;
     }
 
-    // Smooth acceleration & braking
+    // Smooth acceleration & braking (crisp off-the-line launch from green lights & STOP signs)
     if (v.speed < targetSpd) {
-      const accelRate = v.spec.accel * 0.52;
+      const accelRate = v.speed < 9.0 ? v.spec.accel * 0.78 : v.spec.accel * 0.52;
       v.speed = Math.min(targetSpd, v.speed + accelRate * dt);
     } else {
       const speedErr = v.speed - targetSpd;
-      if (speedErr > 1.8) v.isBraking = true;
+      if (speedErr > 1.2 || (waitingAtControl && targetSpd <= 0.1)) v.isBraking = true;
       const brakeRate = targetSpd === 0 && speedErr > 6 ? v.spec.brake * 0.85 : v.spec.brake * 0.55;
       v.speed = Math.max(targetSpd, v.speed - brakeRate * dt);
     }

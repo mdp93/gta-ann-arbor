@@ -2427,6 +2427,7 @@ function step4PopulateEntities() {
   pedMgr = new PedestrianManager(scene, world, audio, showToast);
   pedMgr.cullScale = cullScale;
   pedMgr.spawnAmbientCrowd();
+  vehicleMgr.pedMgr = pedMgr;
 }
 
 function step5LoadMissionsAndSystems() {

@@ -11,7 +11,13 @@ import {
   NODES,
   ROADS,
 } from './worldData.js';
-import { buildRealisticStreetsAndSigns } from './streetscape.js';
+import {
+  buildRealisticStreetsAndSigns,
+  advanceTrafficSignals,
+  getTrafficSignalState,
+  getIntersectionControl,
+  isStopSignNode,
+} from './streetscape.js';
 import { buildAnnArborPotholes } from './potholes.js';
 import { buildAdditionalParkingLotPads3D, PARKING_LOT_DEFS } from './parkingLots.js';
 import { createTiledPbrMaterial } from './pbrTextures.js';
@@ -2302,8 +2308,13 @@ export function createAnnArborWorldBuilder(scene) {
     forEachNearbyProp(x, z, searchRadius, cb) {
       forEachNearbyInGrid(propGrid, x, z, searchRadius, cb);
     },
+    getTrafficSignalState,
+    getIntersectionControl,
+    isStopSignNode,
     update(t, dt, nightFactor = 0.25, focusX = 0, focusZ = 0, quality = 'medium') {
       bulbMat.emissiveIntensity = 0.32 + nightFactor * 1.95;
+      advanceTrafficSignals(dt);
+      this._trafficClockStepped = true;
       for (const a of animated) a.update(t, dt, nightFactor, focusX, focusZ, quality);
       const groundDamp = Math.max(0, 1 - 5.5 * dt);
       for (const p of props) {

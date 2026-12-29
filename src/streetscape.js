@@ -7,6 +7,8 @@ import {
   RIVER_HALF_WIDTH,
   NODES,
   ROADS,
+  ADJACENCY,
+  INTERSECTION_INFO_CACHE,
   getIntersectionInfo,
 } from './worldData.js';
 import { makeLabelTexture } from './worldBuilder.js';
@@ -427,7 +429,7 @@ function makeStopSignTexture() {
   return tex;
 }
 
-const SIGNALIZED_NODES = new Set([
+export const SIGNALIZED_NODES = new Set([
   'hur_ash', 'lib_ash', 'wil_ash', 'sta_ash',
   'lib_main', 'wil_main', 'hur_main', 'sou_main', 'hoo_main', 'sta_main',
   'hur_div', 'lib_div',
@@ -437,6 +439,138 @@ const SIGNALIZED_NODES = new Set([
   'eis_main', 'eis_briar', 'eis_state', 'eis_ind', 'eis_stone',
   'bri_se', 'ell_state', 'ell_air',
 ]);
+
+// Non-signalized multi-way intersections (3-way T & 4-way) receive STOP signs and STOP-sign AI logic
+export const STOP_SIGN_NODES = new Set();
+for (const nodeId of Object.keys(NODES)) {
+  if (SIGNALIZED_NODES.has(nodeId)) continue;
+  const edges = ADJACENCY[nodeId] || [];
+  if (edges.length >= 3) {
+    STOP_SIGN_NODES.add(nodeId);
+  }
+}
+
+// Lightweight global traffic signal clock + 4 staggered phase groups (green-wave coordination along Ann Arbor corridors!)
+export const TRAFFIC_SIGNAL_TIMING = {
+  green: 7.5,
+  yellow: 1.8,
+  allRed: 0.5,
+  halfCycle: 9.8,
+  fullCycle: 19.6,
+};
+
+let trafficSignalClock = 0;
+const SIGNAL_GROUP_COUNT = 4;
+let signalGroupMaterials = null;
+
+function getSignalPhaseGroup(nodeId) {
+  const n = NODES[nodeId];
+  if (!n) return 0;
+  const gx = Math.round(n.x / 95);
+  const gz = Math.round(n.z / 95);
+  return ((gx + gz) % SIGNAL_GROUP_COUNT + SIGNAL_GROUP_COUNT) % SIGNAL_GROUP_COUNT;
+}
+
+function evaluatePhaseForOffset(phaseOffset, axis, timeSec) {
+  const { green, yellow, halfCycle, fullCycle } = TRAFFIC_SIGNAL_TIMING;
+  const raw = (timeSec + phaseOffset) % fullCycle;
+  const t = raw < 0 ? raw + fullCycle : raw;
+
+  // First half-cycle: NS green -> NS yellow -> all-red; Second half-cycle: EW green -> EW yellow -> all-red
+  const isNS = axis === 'ns';
+  if (isNS) {
+    if (t < green) return { phase: 'green', timeRemaining: green - t, cycleTime: t };
+    if (t < green + yellow) return { phase: 'yellow', timeRemaining: green + yellow - t, cycleTime: t };
+    return { phase: 'red', timeRemaining: fullCycle - t, cycleTime: t };
+  }
+  if (t < halfCycle) return { phase: 'red', timeRemaining: halfCycle - t, cycleTime: t };
+  const te = t - halfCycle;
+  if (te < green) return { phase: 'green', timeRemaining: green - te, cycleTime: t };
+  if (te < green + yellow) return { phase: 'yellow', timeRemaining: green + yellow - te, cycleTime: t };
+  return { phase: 'red', timeRemaining: fullCycle - t, cycleTime: t };
+}
+
+export function getTrafficSignalTime() {
+  return trafficSignalClock;
+}
+
+export function setTrafficSignalTime(timeSec) {
+  trafficSignalClock = Math.max(0, Number(timeSec) || 0);
+  syncSignalLampMaterials(trafficSignalClock);
+}
+
+export function advanceTrafficSignals(dt) {
+  if (dt > 0) {
+    trafficSignalClock += dt;
+  }
+  syncSignalLampMaterials(trafficSignalClock);
+}
+
+function syncSignalLampMaterials(timeSec) {
+  if (!signalGroupMaterials) return;
+  const { fullCycle } = TRAFFIC_SIGNAL_TIMING;
+  for (let g = 0; g < SIGNAL_GROUP_COUNT; g++) {
+    const offset = (g / SIGNAL_GROUP_COUNT) * fullCycle;
+    const ns = evaluatePhaseForOffset(offset, 'ns', timeSec).phase;
+    const ew = evaluatePhaseForOffset(offset, 'ew', timeSec).phase;
+    const m = signalGroupMaterials[g];
+    m.nsR.color.setHex(ns === 'red' ? 0xff1744 : 0x3b0b14);
+    m.nsY.color.setHex(ns === 'yellow' ? 0xfbbf24 : 0x3d2a07);
+    m.nsG.color.setHex(ns === 'green' ? 0x22c55e : 0x09331a);
+    m.ewR.color.setHex(ew === 'red' ? 0xff1744 : 0x3b0b14);
+    m.ewY.color.setHex(ew === 'yellow' ? 0xfbbf24 : 0x3d2a07);
+    m.ewG.color.setHex(ew === 'green' ? 0x22c55e : 0x09331a);
+  }
+}
+
+export function isStopSignNode(nodeId) {
+  return STOP_SIGN_NODES.has(nodeId);
+}
+
+// Query live traffic light phase ('green' | 'yellow' | 'red') for a node & travel axis ('ns' | 'ew')
+export function getTrafficSignalState(nodeId, axis = 'ns', timeSec = trafficSignalClock) {
+  if (!SIGNALIZED_NODES.has(nodeId)) {
+    return { isSignalized: false, phase: 'green', timeRemaining: 99, cycleTime: 0 };
+  }
+  const info = INTERSECTION_INFO_CACHE[nodeId];
+  // Single-axis signalized mid-block connectors (e.g. eis_briar) stay green along their only axis
+  if (info) {
+    const hasNS = info.branches.north || info.branches.south;
+    const hasEW = info.branches.east || info.branches.west;
+    if (!hasNS || !hasEW) {
+      return { isSignalized: true, phase: 'green', timeRemaining: 99, cycleTime: 0 };
+    }
+  }
+  const group = getSignalPhaseGroup(nodeId);
+  const offset = (group / SIGNAL_GROUP_COUNT) * TRAFFIC_SIGNAL_TIMING.fullCycle;
+  const res = evaluatePhaseForOffset(offset, axis === 'ew' ? 'ew' : 'ns', timeSec);
+  return {
+    isSignalized: true,
+    phase: res.phase,
+    timeRemaining: res.timeRemaining,
+    cycleTime: res.cycleTime,
+    group,
+  };
+}
+
+// Unified O(1) intersection control query used by NPC vehicle AI
+export function getIntersectionControl(nodeId, axis = 'ns', timeSec = trafficSignalClock) {
+  if (SIGNALIZED_NODES.has(nodeId)) {
+    const st = getTrafficSignalState(nodeId, axis, timeSec);
+    return { type: 'signal', phase: st.phase, timeRemaining: st.timeRemaining };
+  }
+  if (STOP_SIGN_NODES.has(nodeId)) {
+    return { type: 'stop', phase: 'stop', timeRemaining: 0 };
+  }
+  return { type: 'none', phase: 'green', timeRemaining: 99 };
+}
+
+// Pedestrian crosswalk signal: walking along 'ns' (crossing an EW street) has WALK when NS traffic is green!
+export function getPedestrianWalkSignal(nodeId, walkAxis = 'ns', timeSec = trafficSignalClock) {
+  if (!SIGNALIZED_NODES.has(nodeId)) return 'walk';
+  const st = getTrafficSignalState(nodeId, walkAxis, timeSec);
+  return st.phase === 'green' && st.timeRemaining > 1.2 ? 'walk' : 'wait';
+}
 
 export function buildRealisticStreetsAndSigns(worldGroup, colliders, props = [], registerCircleCollider = null) {
   const halfRoad = ROAD_WIDTH / 2; // 8.0
@@ -681,8 +815,8 @@ export function buildRealisticStreetsAndSigns(worldGroup, colliders, props = [],
       cloneSign.rotation.y = Math.PI;
       worldGroup.add(cloneSign);
       registerSignProp(cloneSign, cx2, cz2, swH, Math.PI, 0.91);
-    } else {
-      // Non-signalized intersections get crisp Red Octagonal STOP Signs at the corners!
+    } else if (STOP_SIGN_NODES.has(nodeId)) {
+      // Non-signalized multi-way intersections get crisp Red Octagonal STOP Signs at the corners!
       for (const [cx, cz, rot] of [
         [halfRoad + 0.95, halfRoad + 2.8, 0],
         [-(halfRoad + 0.95), -(halfRoad + 2.8), Math.PI],
@@ -705,10 +839,16 @@ export function buildRealisticStreetsAndSigns(worldGroup, colliders, props = [],
     }
   }
 
-  // 2. CANTILEVERED TRAFFIC SIGNAL GANTRIES AT MAJOR SIGNALIZED INTERSECTIONS
-  const redSigMat = new THREE.MeshBasicMaterial({ color: 0xff1744 });
-  const amberSigMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b });
-  const greenSigMat = new THREE.MeshBasicMaterial({ color: 0x22c55e });
+  // 2. CANTILEVERED TRAFFIC SIGNAL GANTRIES AT MAJOR SIGNALIZED INTERSECTIONS (Live Phase-Synced Lamps!)
+  signalGroupMaterials = Array.from({ length: SIGNAL_GROUP_COUNT }, () => ({
+    nsR: new THREE.MeshBasicMaterial({ color: 0xff1744 }),
+    nsY: new THREE.MeshBasicMaterial({ color: 0x3d2a07 }),
+    nsG: new THREE.MeshBasicMaterial({ color: 0x09331a }),
+    ewR: new THREE.MeshBasicMaterial({ color: 0x3b0b14 }),
+    ewY: new THREE.MeshBasicMaterial({ color: 0x3d2a07 }),
+    ewG: new THREE.MeshBasicMaterial({ color: 0x22c55e }),
+  }));
+  syncSignalLampMaterials(trafficSignalClock);
 
   for (const nid of [
     'hur_ash', 'lib_ash',
@@ -720,6 +860,7 @@ export function buildRealisticStreetsAndSigns(worldGroup, colliders, props = [],
     const n = NODES[nid];
     if (!n) continue;
     const { ewName } = getIntersectionInfo(nid);
+    const sigMats = signalGroupMaterials[getSignalPhaseGroup(nid)];
     const g = new THREE.Group();
     const gx = n.x + halfRoad + 1.6;
     const gz = n.z - (halfRoad + 1.6);
@@ -743,19 +884,38 @@ export function buildRealisticStreetsAndSigns(worldGroup, colliders, props = [],
       g.add(armSign);
     }
 
+    // NS-facing overhead traffic signal heads (two-sided lamps visible from both North & South approaches)
     for (const ax of [-2.4, -7.4]) {
       const box = new THREE.Mesh(new THREE.BoxGeometry(0.48, 1.25, 0.38), postSteelMat);
       box.position.set(ax, 5.85, 0);
       g.add(box);
-      const lR = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 8), redSigMat);
-      lR.position.set(ax, 6.21, 0.2);
-      g.add(lR);
-      const lY = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 8), amberSigMat);
-      lY.position.set(ax, 5.85, 0.2);
-      g.add(lY);
-      const lG = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 8), greenSigMat);
-      lG.position.set(ax, 5.49, 0.2);
-      g.add(lG);
+      for (const faceZ of [0.2, -0.2]) {
+        const lR = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 8), sigMats.nsR);
+        lR.position.set(ax, 6.21, faceZ);
+        g.add(lR);
+        const lY = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 8), sigMats.nsY);
+        lY.position.set(ax, 5.85, faceZ);
+        g.add(lY);
+        const lG = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 8), sigMats.nsG);
+        lG.position.set(ax, 5.49, faceZ);
+        g.add(lG);
+      }
+    }
+
+    // EW-facing mast-side signal head (visible to East & West approaches)
+    const ewBox = new THREE.Mesh(new THREE.BoxGeometry(0.38, 1.25, 0.48), postSteelMat);
+    ewBox.position.set(0, 5.35, 0.55);
+    g.add(ewBox);
+    for (const faceX of [-0.2, 0.2]) {
+      const eR = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), sigMats.ewR);
+      eR.position.set(faceX, 5.71, 0.55);
+      g.add(eR);
+      const eY = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), sigMats.ewY);
+      eY.position.set(faceX, 5.35, 0.55);
+      g.add(eY);
+      const eG = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), sigMats.ewG);
+      eG.position.set(faceX, 4.99, 0.55);
+      g.add(eG);
     }
     worldGroup.add(g);
     // Register heavy signal mast as a solid Tier-1 circle collider (fallback to heavy prop if no registry)

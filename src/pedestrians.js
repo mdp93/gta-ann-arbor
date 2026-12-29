@@ -4,14 +4,22 @@ import {
   NODES,
   ROADS,
   ADJACENCY,
+  ROAD_WIDTH,
   RIVER_Z,
   RIVER_HALF_WIDTH,
+  INTERSECTION_INFO_CACHE,
   isInHuronRiver,
   getSurfaceElevation,
   findNearestNode,
+  isPointOnRoadAsphalt,
+  pushPointOffRoadAsphalt,
 } from './worldData.js';
+import { getPedestrianWalkSignal } from './streetscape.js';
 
 const SIDEWALK_TRACK_OFFSET = 10.6;
+const CROSSWALK_CENTER_OFFSET = ROAD_WIDTH * 0.5 + 1.35; // 9.35m, aligned with painted ladder crosswalks
+const CURB_WAIT_OFFSET = ROAD_WIDTH * 0.5 + 0.85;        // 8.85m, right on the yellow ADA tactile ramp
+const JAYWALK_CHANCE = 0.04;                             // ~4% rare Ann Arbor jaywalker chance on quiet mid-blocks
 
 // District-aware realistic UM & Ann Arbor NPC outfit presets!
 function makePresetForArchetype(kind) {
@@ -209,6 +217,7 @@ export class PedestrianManager {
     this.audio = audio;
     this.onToast = onToast;
     this.peds = [];
+    this.crossingPeds = [];
     this.pickups = [];
     this.squirrels = [];
     this.group = new THREE.Group();
@@ -400,30 +409,33 @@ export class PedestrianManager {
     spawnSocialPed(-287.2, -7.2, Math.PI, 'um_student');
     spawnSocialPed(-141.0, -11.5, Math.PI, 'townie');
 
-    // (J) Extra Hub Crowd Density: Michigan Union, The Diag, Main Street, South U Strip, Burns Park & The Big House
+    // (J) Extra Hub Crowd Density: Regents' Plaza (Union), The Diag, Burns Park & The Big House (100% clear of active road lanes!)
     const extraHubWalkers = [
-      // Michigan Union plaza
-      { x: -13.5, z: 90, r: 10, count: 4, kinds: ['um_student', 'varsity', 'professor'] },
+      // Regents' Plaza / Michigan Union forecourt (clear of S State St & Union collider)
+      { x: -24, z: 80, r: 5.5, count: 4, kinds: ['um_student', 'varsity', 'professor'] },
       // The Diag high-traffic heart
       { x: 62.5, z: 58, r: 22, count: 6, kinds: ['um_student', 'varsity', 'skater', 'jogger', 'professor'] },
-      // Downtown Main Street corridor
-      { x: -210, z: -20, r: 16, count: 5, kinds: ['townie', 'um_student', 'professor', 'jogger'] },
       // Burns Park open lawn, baseball diamond & paved walking paths
       { x: 180, z: 325, r: 24, count: 6, kinds: ['jogger', 'townie', 'um_student', 'professor'] },
       // The Big House tailgate/forecourt
       { x: -42, z: 278, r: 18, count: 5, kinds: ['varsity', 'um_student', 'marching_band', 'townie'] },
     ];
 
-    // Extra lively sidewalk foot traffic strolling both sides of South University Ave & East U!
-    const southUSidewalkSpawns = [
-      { from: 'sou_eastu', to: 'sou_glen', t: 0.15, side: 1,  kind: 'um_student' },
-      { from: 'sou_eastu', to: 'sou_glen', t: 0.42, side: -1, kind: 'varsity' },
-      { from: 'sou_glen',  to: 'sou_eastu', t: 0.25, side: 1, kind: 'um_student' },
+    // Extra lively sidewalk foot traffic strolling Downtown Main St / Liberty St & South U / East U!
+    const extraSidewalkSpawns = [
+      { from: 'hur_main',  to: 'lib_main',  t: 0.30, side: 1,  kind: 'townie' },
+      { from: 'lib_main',  to: 'wil_main',  t: 0.45, side: -1, kind: 'um_student' },
+      { from: 'wil_main',  to: 'lib_main',  t: 0.25, side: 1,  kind: 'professor' },
+      { from: 'lib_main',  to: 'lib_div',   t: 0.55, side: -1, kind: 'townie' },
+      { from: 'lib_ash',   to: 'lib_main',  t: 0.40, side: 1,  kind: 'jogger' },
+      { from: 'sou_eastu', to: 'sou_glen',  t: 0.15, side: 1,  kind: 'um_student' },
+      { from: 'sou_eastu', to: 'sou_glen',  t: 0.42, side: -1, kind: 'varsity' },
+      { from: 'sou_glen',  to: 'sou_eastu', t: 0.25, side: 1,  kind: 'um_student' },
       { from: 'sou_glen',  to: 'sou_eastu', t: 0.68, side: -1, kind: 'skater' },
-      { from: 'sou_state', to: 'sou_eastu', t: 0.55, side: 1, kind: 'um_student' },
+      { from: 'sou_state', to: 'sou_eastu', t: 0.55, side: 1,  kind: 'um_student' },
       { from: 'sou_eastu', to: 'hoo_eastu', t: 0.35, side: -1, kind: 'townie' },
     ];
-    for (const sw of southUSidewalkSpawns) {
+    for (const sw of extraSidewalkSpawns) {
       const pt = this.computeSidewalkPoint(sw.from, sw.to, sw.t, sw.side);
       const ped = this.spawnPed(pt.x, pt.z, { role: 'civilian', archetypeKind: sw.kind });
       ped.swFrom = sw.from;
@@ -520,17 +532,202 @@ export class PedestrianManager {
     const len = Math.hypot(dx, dz) || 1;
     const rx = (-dz / len) * sideSign;
     const rz = (dx / len) * sideSign;
-    const startX = na.x + (dx / len) * 10.6 + rx * SIDEWALK_TRACK_OFFSET;
-    const startZ = na.z + (dz / len) * 10.6 + rz * SIDEWALK_TRACK_OFFSET;
-    const endX = nb.x - (dx / len) * 10.6 + rx * SIDEWALK_TRACK_OFFSET;
-    const endZ = nb.z - (dz / len) * 10.6 + rz * SIDEWALK_TRACK_OFFSET;
+    const startX = na.x + (dx / len) * SIDEWALK_TRACK_OFFSET + rx * SIDEWALK_TRACK_OFFSET;
+    const startZ = na.z + (dz / len) * SIDEWALK_TRACK_OFFSET + rz * SIDEWALK_TRACK_OFFSET;
+    const endX = nb.x - (dx / len) * SIDEWALK_TRACK_OFFSET + rx * SIDEWALK_TRACK_OFFSET;
+    const endZ = nb.z - (dz / len) * SIDEWALK_TRACK_OFFSET + rz * SIDEWALK_TRACK_OFFSET;
     return {
       x: startX + (endX - startX) * t,
       z: startZ + (endZ - startZ) * t,
+      startX,
+      startZ,
       endX,
       endZ,
+      fx: dx / len,
+      fz: dz / len,
+      rx,
+      rz,
+      len,
       heading: Math.atan2(dx, dz),
     };
+  }
+
+  // Snap a wandering or formerly-fleeing civilian back onto the nearest non-bridge sidewalk segment
+  attachToNearestSidewalk(p) {
+    const pushed = pushPointOffRoadAsphalt(p.x, p.z, SIDEWALK_TRACK_OFFSET);
+    p.x = pushed.x;
+    p.z = pushed.z;
+    let bestRoad = null;
+    let bestDistSq = Infinity;
+    let bestSide = 1;
+    let bestRev = false;
+
+    const roads = this._nonBridgeRoads || (this._nonBridgeRoads = ROADS.filter((r) => !r.isBridge));
+    for (let i = 0; i < roads.length; i++) {
+      const r = roads[i];
+      const na = NODES[r.a];
+      const nb = NODES[r.b];
+      const dx = nb.x - na.x;
+      const dz = nb.z - na.z;
+      const lenSq = dx * dx + dz * dz || 1;
+      const t = Math.max(0.08, Math.min(0.92, ((p.x - na.x) * dx + (p.z - na.z) * dz) / lenSq));
+      const cx = na.x + dx * t;
+      const cz = na.z + dz * t;
+      const dSq = (p.x - cx) * (p.x - cx) + (p.z - cz) * (p.z - cz);
+      if (dSq < bestDistSq) {
+        bestDistSq = dSq;
+        bestRoad = r;
+        const len = Math.sqrt(lenSq);
+        const rx = -dz / len;
+        const rz = dx / len;
+        const lat = (p.x - cx) * rx + (p.z - cz) * rz;
+        bestRev = Math.random() < 0.5;
+        bestSide = (lat >= 0 ? 1 : -1) * (bestRev ? -1 : 1);
+      }
+    }
+    if (bestRoad) {
+      p.swFrom = bestRev ? bestRoad.b : bestRoad.a;
+      p.swTo = bestRev ? bestRoad.a : bestRoad.b;
+      p.swSide = bestSide;
+      p.crossing = null;
+      p.isCrossingStreet = false;
+      p.jaywalkCheckedBlock = `${p.swFrom}->${p.swTo}`;
+    }
+  }
+
+  // Check if any moving vehicle is heading straight into a pedestrian crossing strip
+  hasApproachingVehicleForCrossing(startX, startZ, endX, endZ, vehicles, checkDist = 17.5) {
+    if (!vehicles || !vehicles.length) return false;
+    const mx = (startX + endX) * 0.5;
+    const mz = (startZ + endZ) * 0.5;
+    const maxRangeSq = (checkDist + 7) * (checkDist + 7);
+    for (let i = 0; i < vehicles.length; i++) {
+      const v = vehicles[i];
+      if (v.destroyed) continue;
+      const absSpd = Math.abs(v.speed);
+      if (absSpd < 1.35) continue;
+      const dx = mx - v.x;
+      const dz = mz - v.z;
+      if (dx * dx + dz * dz > maxRangeSq) continue;
+      const vfx = Math.sin(v.heading);
+      const vfz = Math.cos(v.heading);
+      const fwd = dx * vfx + dz * vfz;
+      // Ignore cars already past the crosswalk or well upstream and braking to a stop
+      if (fwd < -3.2 || fwd > checkDist) continue;
+      if (v.isBraking && absSpd < 4.2 && fwd > 8.5) continue;
+      const lat = Math.abs(-dx * vfz + dz * vfx);
+      if (lat < 9.2) return true;
+    }
+    return false;
+  }
+
+  // Route an intersection transition strictly along corner sidewalks and painted orthogonal crosswalks (zero diagonal cutting!)
+  planIntersectionTransition(p, prevNodeId, nodeId, nextNodeId) {
+    const prevNode = NODES[prevNodeId];
+    const node = NODES[nodeId];
+    const nextNode = NODES[nextNodeId];
+    if (!prevNode || !node || !nextNode) return;
+
+    const inDx = node.x - prevNode.x;
+    const inDz = node.z - prevNode.z;
+    const inLen = Math.hypot(inDx, inDz) || 1;
+    const inFx = inDx / inLen;
+    const inFz = inDz / inLen;
+    const inRx = -inFz;
+    const inRz = inFx;
+
+    // Corner quadrant (-1 or +1 on each axis) where pedestrian currently stands
+    const curSX = Math.sign(-inFx + inRx * p.swSide) || 1;
+    const curSZ = Math.sign(-inFz + inRz * p.swSide) || 1;
+
+    const outDx = nextNode.x - node.x;
+    const outDz = nextNode.z - node.z;
+    const outLen = Math.hypot(outDx, outDz) || 1;
+    const outFx = outDx / outLen;
+    const outFz = outDz / outLen;
+    const outRx = -outFz;
+    const outRz = outFx;
+
+    // Pick outgoing sidewalk side requiring 0 crossings (inside corner turn) or 1 orthogonal crosswalk
+    let bestSide = p.swSide;
+    let bestCrossings = 3;
+    let nextSX = curSX;
+    let nextSZ = curSZ;
+
+    for (const candSide of [1, -1]) {
+      const cSX = Math.sign(outFx + outRx * candSide) || 1;
+      const cSZ = Math.sign(outFz + outRz * candSide) || 1;
+      const crossings = (cSX !== curSX ? 1 : 0) + (cSZ !== curSZ ? 1 : 0);
+      if (crossings < bestCrossings) {
+        bestCrossings = crossings;
+        bestSide = candSide;
+        nextSX = cSX;
+        nextSZ = cSZ;
+      }
+    }
+
+    p.swFrom = nodeId;
+    p.swTo = nextNodeId;
+    p.swSide = bestSide;
+    p.jaywalkCheckedBlock = null;
+
+    if (bestCrossings === 0) {
+      // Pure sidewalk corner turn — never leaves the sidewalk!
+      p.crossing = null;
+      p.isCrossingStreet = false;
+      return;
+    }
+
+    const branches = INTERSECTION_INFO_CACHE[nodeId]?.branches;
+    const endCornerX = node.x + nextSX * SIDEWALK_TRACK_OFFSET;
+    const endCornerZ = node.z + nextSZ * SIDEWALK_TRACK_OFFSET;
+
+    if (curSX === nextSX) {
+      // Walking N/S across the East or West branch of this intersection
+      const hasRoadBranch = curSX > 0 ? Boolean(branches?.east) : Boolean(branches?.west);
+      if (!hasRoadBranch) {
+        // Continuous unbroken sidewalk on T-intersection side — walk straight across safely!
+        p.crossing = null;
+        p.isCrossingStreet = false;
+        return;
+      }
+      const cwX = node.x + curSX * CROSSWALK_CENTER_OFFSET;
+      p.crossing = {
+        nodeId,
+        walkAxis: 'ns',
+        curbStartX: cwX,
+        curbStartZ: node.z + curSZ * CURB_WAIT_OFFSET,
+        curbEndX: cwX,
+        curbEndZ: node.z + nextSZ * CURB_WAIT_OFFSET,
+        endCornerX,
+        endCornerZ,
+        phase: 'approach_curb',
+        waitTimer: 0,
+        isJaywalk: false,
+      };
+    } else {
+      // Walking E/W across the North or South branch of this intersection
+      const hasRoadBranch = curSZ > 0 ? Boolean(branches?.south) : Boolean(branches?.north);
+      if (!hasRoadBranch) {
+        p.crossing = null;
+        p.isCrossingStreet = false;
+        return;
+      }
+      const cwZ = node.z + curSZ * CROSSWALK_CENTER_OFFSET;
+      p.crossing = {
+        nodeId,
+        walkAxis: 'ew',
+        curbStartX: node.x + curSX * CURB_WAIT_OFFSET,
+        curbStartZ: cwZ,
+        curbEndX: node.x + nextSX * CURB_WAIT_OFFSET,
+        curbEndZ: cwZ,
+        endCornerX,
+        endCornerZ,
+        phase: 'approach_curb',
+        waitTimer: 0,
+        isJaywalk: false,
+      };
+    }
   }
 
   spawnPed(x, z, { role = 'civilian', archetypeKind = null, missionTag = null } = {}) {
@@ -640,6 +837,26 @@ export class PedestrianManager {
       }
     }
 
+    // Guarantee normal civilian spawns never start inside active ROADS driving lanes
+    if (role === 'civilian' && isPointOnRoadAsphalt(x, z, 0.25)) {
+      const pushed = pushPointOffRoadAsphalt(x, z, SIDEWALK_TRACK_OFFSET);
+      x = pushed.x;
+      z = pushed.z;
+      if (this.world?.forEachNearbyCircleCollider) {
+        this.world.forEachNearbyCircleCollider(x, z, 1.8, (c) => {
+          const minD = c.r + 0.56;
+          const dx = x - c.x;
+          const dz = z - c.z;
+          const dSq = dx * dx + dz * dz;
+          if (dSq < minD * minD) {
+            const d = Math.sqrt(dSq) || 0.001;
+            x = c.x + (dx / d) * (minD + 0.06);
+            z = c.z + (dz / d) * (minD + 0.06);
+          }
+        });
+      }
+    }
+
     const rig = buildRealisticCharacter(charOpts);
     const y = getSurfaceElevation(x, z);
     rig.group.position.set(x, y, z);
@@ -669,6 +886,10 @@ export class PedestrianManager {
       swFrom: null,
       swTo: null,
       swSide: 1,
+      crossing: null,
+      isCrossingStreet: false,
+      jaywalkCheckedBlock: null,
+      jaywalkCooldown: 10 + Math.random() * 16,
       isPlazaWalker: false,
       isSocialIdle: false,
       plazaCenter: null,
@@ -705,6 +926,8 @@ export class PedestrianManager {
     ped.isSocialIdle = false;
     if (ped.role === 'civilian') {
       ped.fleeTimer = 8;
+      ped.crossing = null;
+      ped.isCrossingStreet = false;
       this.alertNearbyPeds(ped.x, ped.z, 28);
     }
 
@@ -734,6 +957,8 @@ export class PedestrianManager {
     for (const p of this.peds) {
       if (!p.dead && p.role === 'civilian' && Math.hypot(p.x - x, p.z - z) < radius) {
         p.isSocialIdle = false;
+        p.crossing = null;
+        p.isCrossingStreet = false;
         p.fleeTimer = 7.5;
         p.heading = Math.atan2(p.x - x, p.z - z);
       }
@@ -828,6 +1053,9 @@ export class PedestrianManager {
     }
     const nonBridgeRoads = this._nonBridgeRoads;
 
+    // Refresh lightweight list of pedestrians actively crossing streets for O(1) vehicle crosswalk yielding
+    this.crossingPeds.length = 0;
+
     for (let i = this.peds.length - 1; i >= 0; i--) {
       const p = this.peds[i];
       if (p.dead) {
@@ -860,7 +1088,7 @@ export class PedestrianManager {
 
       // Throttle distant ambient civilians (>125m): skip vehicle-impact sweeps & limb animation, step every 4th frame
       let stepDt = dt;
-      const isFarCivilian = !isImportant && p.fleeTimer <= 0 && distSqP > 125 * 125;
+      const isFarCivilian = !isImportant && p.fleeTimer <= 0 && !p.isCrossingStreet && distSqP > 125 * 125;
       if (isFarCivilian) {
         p._farDt = (p._farDt || 0) + dt;
         if (p.rig?.contactShadow) p.rig.contactShadow.visible = false;
@@ -906,10 +1134,15 @@ export class PedestrianManager {
       let isArmed = false;
       let isWaving = false;
       let isTalking = false;
+      let handledStepMove = false;
 
       const dyP = (player.y || 0) - (p.y || 0);
       const distP = Math.sqrt(distSqP);
       const dist3DP = Math.hypot(distP, dyP);
+
+      if (p.jaywalkCooldown > 0) {
+        p.jaywalkCooldown = Math.max(0, p.jaywalkCooldown - stepDt);
+      }
 
       if (p.role === 'hacker') {
         speed = 0;
@@ -935,36 +1168,159 @@ export class PedestrianManager {
         }
       } else if (p.fleeTimer > 0) {
         p.fleeTimer -= stepDt;
+        p.crossing = null;
+        p.isCrossingStreet = false;
         speed = 9.5;
         if (p.fleeTimer <= 0) {
-          const nearId = findNearestNode(p.x, p.z);
-          const edges = ADJACENCY[nearId] || [];
-          if (edges.length) {
-            p.swFrom = nearId;
-            p.swTo = edges[0].to;
-          }
+          this.attachToNearestSidewalk(p);
         }
       } else if (p.isSocialIdle) {
         speed = 0;
         isTalking = true;
-      } else if (p.swFrom && p.swTo && NODES[p.swFrom] && NODES[p.swTo]) {
-        const target = this.computeSidewalkPoint(p.swFrom, p.swTo, 1.0, p.swSide);
-        const dx = target.endX - p.x;
-        const dz = target.endZ - p.z;
-        const dist = Math.hypot(dx, dz);
-        if (dist < 2.3) {
-          const prev = p.swFrom;
-          p.swFrom = p.swTo;
-          const neighbors = (ADJACENCY[p.swFrom] || []).filter((e) => !e.road.isBridge);
-          const nonBack = neighbors.filter((e) => e.to !== prev);
-          const pool = nonBack.length ? nonBack : neighbors;
-          if (pool.length) {
-            p.swTo = pool[Math.floor(Math.random() * pool.length)].to;
+      } else if (p.crossing) {
+        const cr = p.crossing;
+        if (cr.phase === 'approach_curb') {
+          const dx = cr.curbStartX - p.x;
+          const dz = cr.curbStartZ - p.z;
+          const dist = Math.hypot(dx, dz);
+          if (dist < 0.75) {
+            p.x = cr.curbStartX;
+            p.z = cr.curbStartZ;
+            p.heading = Math.atan2(cr.curbEndX - p.x, cr.curbEndZ - p.z);
+            cr.phase = 'wait';
+            cr.waitTimer = 0;
+            speed = 0;
+            handledStepMove = true;
+          } else {
+            p.heading = Math.atan2(dx, dz);
+            const mv = Math.min(dist, speed * stepDt);
+            p.x += (dx / dist) * mv;
+            p.z += (dz / dist) * mv;
+            handledStepMove = true;
           }
-        } else {
-          p.heading = Math.atan2(dx, dz);
+          p.isCrossingStreet = false;
+        } else if (cr.phase === 'wait') {
+          cr.waitTimer += stepDt;
+          p.heading = Math.atan2(cr.curbEndX - p.x, cr.curbEndZ - p.z);
+          speed = 0;
+          handledStepMove = true;
+          p.isCrossingStreet = false;
+
+          const sigOk = cr.waitTimer > 14.0 || getPedestrianWalkSignal(cr.nodeId, cr.walkAxis) === 'walk';
+          const carThreat = this.hasApproachingVehicleForCrossing(
+            cr.curbStartX, cr.curbStartZ, cr.curbEndX, cr.curbEndZ, vehicles, 17.0
+          );
+          if (cr.waitTimer >= 0.25 && sigOk && !carThreat) {
+            cr.phase = 'cross';
+            p.isCrossingStreet = true;
+          }
+        } else if (cr.phase === 'cross') {
+          // Hurry slightly in crosswalks; brisk jog if rare jaywalker
+          speed = cr.isJaywalk ? Math.max(p.baseSpeed * 1.48, 5.4) : Math.max(p.baseSpeed * 1.08, 3.6);
+          const dx = cr.curbEndX - p.x;
+          const dz = cr.curbEndZ - p.z;
+          const dist = Math.hypot(dx, dz);
+          p.isCrossingStreet = true;
+          if (dist < 0.8) {
+            p.x = cr.curbEndX;
+            p.z = cr.curbEndZ;
+            p.isCrossingStreet = false;
+            if (cr.isJaywalk) {
+              p.crossing = null;
+            } else {
+              cr.phase = 'exit_curb';
+            }
+            handledStepMove = true;
+          } else {
+            p.heading = Math.atan2(dx, dz);
+            const mv = Math.min(dist, speed * stepDt);
+            p.x += (dx / dist) * mv;
+            p.z += (dz / dist) * mv;
+            handledStepMove = true;
+          }
+        } else if (cr.phase === 'exit_curb') {
+          p.isCrossingStreet = false;
+          const dx = cr.endCornerX - p.x;
+          const dz = cr.endCornerZ - p.z;
+          const dist = Math.hypot(dx, dz);
+          if (dist < 0.85) {
+            p.x = cr.endCornerX;
+            p.z = cr.endCornerZ;
+            p.crossing = null;
+            handledStepMove = true;
+          } else {
+            p.heading = Math.atan2(dx, dz);
+            const mv = Math.min(dist, speed * stepDt);
+            p.x += (dx / dist) * mv;
+            p.z += (dz / dist) * mv;
+            handledStepMove = true;
+          }
+        }
+      } else if (p.swFrom && p.swTo && NODES[p.swFrom] && NODES[p.swTo]) {
+        p.isCrossingStreet = false;
+        const seg = this.computeSidewalkPoint(p.swFrom, p.swTo, 1.0, p.swSide);
+        const dx = seg.endX - p.x;
+        const dz = seg.endZ - p.z;
+        const dist = Math.hypot(dx, dz);
+
+        // Rare ~4% Ann Arbor jaywalker check once per quiet mid-block (>= 70m)
+        const blockKey = `${p.swFrom}->${p.swTo}`;
+        if (
+          p.jaywalkCooldown <= 0
+          && p.jaywalkCheckedBlock !== blockKey
+          && seg.len >= 70
+          && dist > seg.len * 0.32
+          && dist < seg.len * 0.65
+        ) {
+          p.jaywalkCheckedBlock = blockKey;
+          if (Math.random() < JAYWALK_CHANCE) {
+            const oppX = p.x - seg.rx * (SIDEWALK_TRACK_OFFSET * 2);
+            const oppZ = p.z - seg.rz * (SIDEWALK_TRACK_OFFSET * 2);
+            const busy = this.hasApproachingVehicleForCrossing(p.x, p.z, oppX, oppZ, vehicles, 28.0);
+            if (!busy && !isInHuronRiver(oppX, oppZ)) {
+              p.swSide = -p.swSide;
+              p.jaywalkCooldown = 36 + Math.random() * 20;
+              p.crossing = {
+                nodeId: p.swTo,
+                walkAxis: Math.abs(seg.fx) > Math.abs(seg.fz) ? 'ns' : 'ew',
+                curbStartX: p.x,
+                curbStartZ: p.z,
+                curbEndX: oppX,
+                curbEndZ: oppZ,
+                endCornerX: oppX,
+                endCornerZ: oppZ,
+                phase: 'cross',
+                waitTimer: 0,
+                isJaywalk: true,
+              };
+              p.isCrossingStreet = true;
+              p.heading = Math.atan2(oppX - p.x, oppZ - p.z);
+              handledStepMove = true;
+            }
+          }
+        }
+
+        if (!handledStepMove) {
+          if (dist < 1.6) {
+            const prev = p.swFrom;
+            const arrivedNode = p.swTo;
+            const neighbors = (ADJACENCY[arrivedNode] || []).filter((e) => !e.road.isBridge);
+            const nonBack = neighbors.filter((e) => e.to !== prev);
+            const pool = nonBack.length ? nonBack : neighbors;
+            if (pool.length) {
+              const nextTo = pool[Math.floor(Math.random() * pool.length)].to;
+              this.planIntersectionTransition(p, prev, arrivedNode, nextTo);
+            }
+          } else {
+            p.heading = Math.atan2(dx, dz);
+            const mv = Math.min(dist, speed * stepDt);
+            p.x += (dx / dist) * mv;
+            p.z += (dz / dist) * mv;
+            handledStepMove = true;
+          }
         }
       } else if (p.quadWaypoints && p.quadWaypoints.length >= 2) {
+        p.isCrossingStreet = false;
         const tgt = p.quadWaypoints[p.quadWpIdx || 0];
         const dx = tgt.x - p.x;
         const dz = tgt.z - p.z;
@@ -982,6 +1338,7 @@ export class PedestrianManager {
           p.heading = Math.atan2(dx, dz);
         }
       } else if (p.isPlazaWalker && p.plazaCenter) {
+        p.isCrossingStreet = false;
         p.turnTimer -= stepDt;
         const distFromPlaza = Math.hypot(p.x - p.plazaCenter.x, p.z - p.plazaCenter.z);
         if (distFromPlaza > p.plazaCenter.r) {
@@ -991,15 +1348,28 @@ export class PedestrianManager {
           p.turnTimer = 2.2 + Math.random() * 3.5;
           p.heading += (Math.random() - 0.5) * 1.4;
         }
+        // Strictly prevent plaza walkers from stepping onto active road asphalt
+        const nextX = p.x + Math.sin(p.heading) * speed * stepDt;
+        const nextZ = p.z + Math.cos(p.heading) * speed * stepDt;
+        if (isPointOnRoadAsphalt(nextX, nextZ, 0.85)) {
+          p.heading = Math.atan2(p.plazaCenter.x - p.x, p.plazaCenter.z - p.z);
+          p.turnTimer = 2.0;
+          speed *= 0.4;
+        }
       } else {
-        p.turnTimer -= stepDt;
-        if (p.turnTimer <= 0) {
-          p.turnTimer = 2 + Math.random() * 4;
-          p.heading += (Math.random() - 0.5) * 1.6;
+        // Fallback: attach stray ambient civilian to nearest sidewalk instead of wandering into traffic
+        if (p.role === 'civilian') {
+          this.attachToNearestSidewalk(p);
+        } else {
+          p.turnTimer -= stepDt;
+          if (p.turnTimer <= 0) {
+            p.turnTimer = 2 + Math.random() * 4;
+            p.heading += (Math.random() - 0.5) * 1.6;
+          }
         }
       }
 
-      if (speed > 0) {
+      if (!handledStepMove && speed > 0) {
         p.x += Math.sin(p.heading) * speed * stepDt;
         p.z += Math.cos(p.heading) * speed * stepDt;
       }
@@ -1047,6 +1417,19 @@ export class PedestrianManager {
             }
           });
         }
+
+        // Keep non-fleeing, non-crossing civilians cleanly off road asphalt even after collider deflection
+        if (p.role === 'civilian' && p.fleeTimer <= 0 && !p.isCrossingStreet && !(p.crossing && p.crossing.phase === 'cross')) {
+          if (isPointOnRoadAsphalt(p.x, p.z, 0.25)) {
+            const safe = pushPointOffRoadAsphalt(p.x, p.z, SIDEWALK_TRACK_OFFSET);
+            p.x = safe.x;
+            p.z = safe.z;
+          }
+        }
+      }
+
+      if (p.isCrossingStreet) {
+        this.crossingPeds.push(p);
       }
 
       // Distance-culled & mid-range throttled biomechanical joint animation (full 60Hz <65m, 30Hz 65..120m, culled >120m)

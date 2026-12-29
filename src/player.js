@@ -499,6 +499,7 @@ export class PlayerController {
     target.isParked = false;
     target.hasDriver = true;
     target.aiChase = false;
+    target.isPursuing = false;
     target.aiFlee = false;
 
     this.inVehicle = target;

@@ -440,6 +440,104 @@ export function getIntersectionInfo(nodeId) {
   return { ewName, nsName, branches };
 }
 
+// Precomputed axis-aligned road rects & per-node branch lookup for fast O(1)/microsecond pedestrian & traffic queries
+export const ROAD_RECTS = ROADS.map((r) => {
+  const na = NODES[r.a];
+  const nb = NODES[r.b];
+  const isNS = Math.abs(na.x - nb.x) < 1;
+  return {
+    road: r,
+    a: r.a,
+    b: r.b,
+    name: r.name,
+    isNS,
+    isBridge: Boolean(r.isBridge),
+    axisCoord: isNS ? na.x : na.z,
+    minX: Math.min(na.x, nb.x),
+    maxX: Math.max(na.x, nb.x),
+    minZ: Math.min(na.z, nb.z),
+    maxZ: Math.max(na.z, nb.z),
+    len: Math.hypot(nb.x - na.x, nb.z - na.z),
+  };
+});
+
+export const INTERSECTION_INFO_CACHE = {};
+for (const nodeId of Object.keys(NODES)) {
+  INTERSECTION_INFO_CACHE[nodeId] = getIntersectionInfo(nodeId);
+}
+
+// Returns true if (x, z) falls inside any active road asphalt carriageway (including intersection boxes)
+export function isPointOnRoadAsphalt(x, z, margin = 0) {
+  const hw = ROAD_WIDTH * 0.5 + margin;
+  for (let i = 0; i < ROAD_RECTS.length; i++) {
+    const r = ROAD_RECTS[i];
+    if (r.isNS) {
+      if (Math.abs(x - r.axisCoord) <= hw && z >= r.minZ - hw && z <= r.maxZ + hw) {
+        return true;
+      }
+    } else if (Math.abs(z - r.axisCoord) <= hw && x >= r.minX - hw && x <= r.maxX + hw) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// Returns true if (x, z) lies inside a painted intersection crosswalk strip (between curb ramps)
+export function isPointInCrosswalk(x, z, pad = 0.85) {
+  const halfRoad = ROAD_WIDTH * 0.5; // 8.0
+  const cwMin = halfRoad - pad;
+  const cwMax = halfRoad + 2.85 + pad;
+  const span = halfRoad + 1.4;
+  for (const [nodeId, node] of Object.entries(NODES)) {
+    const dx = x - node.x;
+    const dz = z - node.z;
+    if (Math.abs(dx) > cwMax || Math.abs(dz) > cwMax) continue;
+    const info = INTERSECTION_INFO_CACHE[nodeId];
+    if (!info) continue;
+    const b = info.branches;
+    // Crossing N/S branches (crosswalk runs horizontally at z = node.z +/- 9.35)
+    if (b.north && dz <= -cwMin && dz >= -cwMax && Math.abs(dx) <= span) return true;
+    if (b.south && dz >= cwMin && dz <= cwMax && Math.abs(dx) <= span) return true;
+    // Crossing E/W branches (crosswalk runs vertically at x = node.x +/- 9.35)
+    if (b.west && dx <= -cwMin && dx >= -cwMax && Math.abs(dz) <= span) return true;
+    if (b.east && dx >= cwMin && dx <= cwMax && Math.abs(dz) <= span) return true;
+  }
+  return false;
+}
+
+// Push a point off active road asphalt onto the nearest raised sidewalk edge (returns { x, z, moved })
+export function pushPointOffRoadAsphalt(x, z, targetOffset = 9.8) {
+  let px = x;
+  let pz = z;
+  let moved = false;
+  const hw = ROAD_WIDTH * 0.5 + 0.25;
+  for (let pass = 0; pass < 3; pass++) {
+    let hit = false;
+    for (let i = 0; i < ROAD_RECTS.length; i++) {
+      const r = ROAD_RECTS[i];
+      if (r.isNS) {
+        const dx = px - r.axisCoord;
+        if (Math.abs(dx) <= hw && pz >= r.minZ - hw && pz <= r.maxZ + hw) {
+          const sign = dx >= 0 ? 1 : -1;
+          px = r.axisCoord + sign * targetOffset;
+          hit = true;
+          moved = true;
+        }
+      } else {
+        const dz = pz - r.axisCoord;
+        if (Math.abs(dz) <= hw && px >= r.minX - hw && px <= r.maxX + hw) {
+          const sign = dz >= 0 ? 1 : -1;
+          pz = r.axisCoord + sign * targetOffset;
+          hit = true;
+          moved = true;
+        }
+      }
+    }
+    if (!hit) break;
+  }
+  return { x: px, z: pz, moved };
+}
+
 export const MAIZE_N_SPRAY = {
   x: -172,
   z: 205,

@@ -266,6 +266,7 @@ export class PoliceManager {
     for (const v of this.vehicleMgr.vehicles) {
       if (v.isPolice && !v.isPlayerControlled) {
         v.aiChase = false;
+        v.isPursuing = false;
       }
     }
     for (const p of this.pedMgr.peds) {
@@ -378,6 +379,7 @@ export class PoliceManager {
     const altitudeLoss = (player.y || 0) * 2.35;
     for (const c of activeCops) {
       c.aiChase = true;
+      c.isPursuing = true;
       const d = Math.hypot(c.x - player.x, c.z - player.z, altitudeLoss);
       if (d < closestCopDist) closestCopDist = d;
     }
@@ -412,6 +414,7 @@ export class PoliceManager {
           speed: 30,
         });
         cop.aiChase = true;
+        cop.isPursuing = true;
 
         if (player.wantedLevel >= 3 && this.pedMgr.peds.filter((p) => p.role === 'cop' && !p.dead).length < 3) {
           this.pedMgr.spawnPed(bestNode.x + 3, bestNode.z + 3, { role: 'cop' });
