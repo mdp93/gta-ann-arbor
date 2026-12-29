@@ -521,7 +521,7 @@ export class ShopsAndSafehousesManager {
       player.cash += bonus;
       this.audio.playMissionPassed();
       this.cb.onBanner(
-        count === total ? 'ALL 10 UNIQUE STUNTS!' : `UNIQUE STUNT ${count} OF ${total}!`,
+        count === total ? `ALL ${total} UNIQUE STUNTS!` : `UNIQUE STUNT ${count} OF ${total}!`,
         `+$${bonus.toLocaleString()} • ${ramp.label.toUpperCase()}`,
         'gold',
         3.4

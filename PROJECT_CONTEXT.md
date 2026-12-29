@@ -9,7 +9,7 @@ Concise architectural reference for future sessions. Built as a **zero-build nat
 ### `src/` (35 modules)
 - `src/main.js` — App entry point, Three.js renderer/scene setup, main `animate()` loop, input/camera controller (including dynamic aerial chase & cockpit flight cameras), shop/map modal UI, and HUD updates.
 - `src/worldData.js` — Single source of truth for `WORLD_BOUNDS` (`X: -365..725`, `Z: -890..1180`), Huron River bounds, `HIGHWAY_CORRIDOR_BOUNDS` (`Z: 822..928`), UM Golf off-road surface zones, `NODES`, `ROADS`, `ADJACENCY`, districts, elevation lookup, and `computeGpsPath()`.
-- `src/worldBuilder.js` — Assembles terrain, Huron River Quay barriers, streetscape, landmarks, 10 Unique Stunt Jump ramps, destructible props, `colliders`, and `mapBuildings`.
+- `src/worldBuilder.js` — Assembles terrain, Huron River Quay barriers, streetscape, landmarks, 18 Unique Stunt Jump ramps, destructible props, `colliders`, and `mapBuildings`.
 - `src/architecture3D.js` — Shared procedural 3D architectural materials (`ARCH_MATS`), masonry/shingle/metal-panel texture generator, recessed-glass/cornice wing builder (`build3DArchitecturalWing`), and instanced high-rise podium, curtain-wall shaft, balcony, window-glow, and rooftop sky-terrace crown builders (`createBatchedBoxInstances`, `buildHighRisePodium3D`, `buildHighRiseTowerShaft3D`, `buildHighRiseRooftopCrown3D`).
 - `src/landmarks3D.js` — Native 3D + hybrid photo-facade PBR hero models for core UM landmarks (Michigan Stadium / The Big House, Michigan Union, Law Quad & Lawyers Club Gatehouse, Hatcher Graduate Library North & South, Lurie Bell Tower with 60-bell belfry & twilight uplighting, Angell Hall, Burton Tower, Ross, Hill, Yost, Beyster, Duderstadt).
 - `src/kerrytown3D.js` — Procedural 3D models for Kerrytown Market, Zingerman's Deli, Hands-On Museum, Braun Court, and courtyard details.
@@ -34,7 +34,7 @@ Concise architectural reference for future sessions. Built as a **zero-build nat
 - `src/pedestrians.js` — `PedestrianManager` ambient crowd spawning, strict sidewalk/plaza/quad containment, intersection crosswalk routing & signal/traffic waiting, rare Ann Arbor jaywalkers, fleeing, and rival NPC combat.
 - `src/police.js` — `PoliceManager` heat/wanted-level escalation, witness checks, pursuit cruiser spawning, evade timer, and bust detection.
 - `src/missions.js` — `MISSION_DEFS` and `MissionManager` (beacons, active mission state machine, GPS route updates, rewards, cleanup).
-- `src/collectibles.js` — `CollectiblesManager` for 18 hidden 3D weapon pickups and 20 GTA Hidden Packages with milestone cash bonuses.
+- `src/collectibles.js` — `CollectiblesManager` for 18 hidden 3D weapon pickups and 32 GTA Hidden Packages with milestone cash bonuses.
 - `src/shopsAndSafehouses.js` — `VENUES`, `CUSTOM_PAINTS`, `ShopsAndSafehousesManager` (food buffs, M-Den outfits, Maize 'n' Spray customs, safehouses, carports, stunt tracking, and `localStorage` save/load).
 - `src/minimap.js` — `MinimapRenderer` for the bottom-left radar and interactive `[M]` full-screen GPS map (zoom, pan, filters, hover inspector, collision-free screen-space labels).
 - `src/sideHustles.js` — Repeatable street side hustles (`[V]`) integrated with GPS routing, HUD objectives, and persistent saves.

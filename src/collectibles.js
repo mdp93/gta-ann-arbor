@@ -35,7 +35,7 @@ export const WEAPON_SPAWNS = [
   { weaponId: 'launcher', x: 302.0,  z: 45.0,   location: 'The Arb Overlook Gazebo' },
 ];
 
-// 20 Classic GTA III / Vice City Hidden Packages tucked in obscure alleys, courtyards & quiet map edges across Ann Arbor!
+// 32 Classic GTA III / Vice City Hidden Packages tucked in obscure alleys, courtyards & quiet map edges across Ann Arbor!
 export const HIDDEN_PACKAGE_SPOTS = [
   { id: 1,  x: -215.0, z: -258.5, hint: 'Behind Argo Canoe Livery West Corner' },
   { id: 2,  x: -159.0, z: -96.0,  hint: 'Pretzel Bell / Justice Center Back Alley' },
@@ -57,6 +57,19 @@ export const HIDDEN_PACKAGE_SPOTS = [
   { id: 18, x: -42.0,  z: 357.0,  hint: 'Rear of Crisler Center' },
   { id: 19, x: 290.0,  z: -678.0, hint: 'Behind NCRC Research Complex' },
   { id: 20, x: -84.5,  z: -520.0, hint: 'Stamps Studio North Courtyard Edge' },
+  // Underserved Expansion Areas (North Campus Expansion, Huron High, Burns Park / South U, South Side)
+  { id: 21, x: 473.4,  z: -663.2, hint: 'Behind Mcity Urban Cafe Truss Facade' },
+  { id: 22, x: 356.0,  z: -629.0, hint: 'UMTRI Rear Loading Bay Alcove' },
+  { id: 23, x: 210.0,  z: -650.0, hint: 'Northwood IV Wooded Courtyard' },
+  { id: 24, x: 186.0,  z: -826.0, hint: 'Behind Kroger Loading Dock' },
+  { id: 25, x: -157.5, z: -778.0, hint: 'Behind Lucky Kitchen & No Thai! Plaza' },
+  { id: 26, x: 661.0,  z: -636.0, hint: 'DoubleTree Courtyard Corner' },
+  { id: 27, x: 156.0,  z: 373.5,  hint: 'Behind Burns Park Warming House' },
+  { id: 28, x: 205.0,  z: 187.0,  hint: 'South U Rendezvous Rear Alley' },
+  { id: 29, x: 192.8,  z: -472.5, hint: 'Behind Huron High Bleachers & Press Box' },
+  { id: 30, x: -135.0, z: 529.0,  hint: 'UM Golf Course Far Green Bunker' },
+  { id: 31, x: 336.0,  z: 1020.0, hint: 'Behind Costco Wholesale Loading Dock' },
+  { id: 32, x: -152.0, z: 1042.5, hint: 'Behind ARB Michigan Flyers Hangar' },
 ];
 
 // Build a detailed floating 3D miniature weapon mesh inside a glowing color-coded GTA pickup halo!
@@ -335,6 +348,11 @@ export class CollectiblesManager {
             player.grantWeapon('smg', 120, false);
           } else if (count === 15) {
             player.grantWeapon('rifle', 120, false);
+          } else if (count === 20) {
+            player.grantWeapon('launcher', 6, false);
+          } else if (count >= 25) {
+            player.grantWeapon('rifle', 150, false);
+            player.grantWeapon('launcher', 4, false);
           }
           this.audio.playMissionPassed();
           this.cb.onBanner(

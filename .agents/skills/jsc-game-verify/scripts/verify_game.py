@@ -394,8 +394,8 @@ const minimap = new E.MinimapRenderer(radarCanvas, fullMapCanvas, world.mapBuild
 
 print('World built: colliders=' + world.colliders.length + ', ramps=' + world.ramps.length + ', vehicles=' + vehicleMgr.vehicles.length);
 
-// --- CHECK 1: 10 Unique Stunt Jumps clear of colliders & river ---
-assert(world.ramps.length === 10, 'Expected 10 Unique Stunt Jumps, got ' + world.ramps.length);
+// --- CHECK 1: 18 Unique Stunt Jumps clear of colliders & river ---
+assert(world.ramps.length === 18, 'Expected 18 Unique Stunt Jumps, got ' + world.ramps.length);
 const rampIds = new Set();
 for (const r of world.ramps) {
   assert(r.id && !rampIds.has(r.id), 'Duplicate or missing ramp id: ' + r.id);
@@ -406,7 +406,7 @@ for (const r of world.ramps) {
       `${r.id} overlaps collider '${c.label}'`);
   }
 }
-print('CHECK 1 PASSED: All 10 Unique Stunt Ramps clear of colliders & river.');
+print('CHECK 1 PASSED: All 18 Unique Stunt Ramps clear of colliders & river.');
 
 // --- CHECK 2: Venues & Safehouse Garage Carports clear of colliders & river ---
 assert(E.VENUES.length === 8, 'Expected 8 venues, got ' + E.VENUES.length);

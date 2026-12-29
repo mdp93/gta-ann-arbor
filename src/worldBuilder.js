@@ -313,6 +313,14 @@ export function createAnnArborWorldBuilder(scene) {
     ['stunt_8',  355,  -356, 1,  0, 'Fuller Court Bluff Megajump', 18.8],
     ['stunt_9',  296,  18,   0,  1, 'Nichols Arboretum Overlook Jump', 18.8],
     ['stunt_10', -166, -54,  0, -1, 'Downtown Courthouse Alley Jump', 18.8],
+    ['stunt_11', 302.5, 735.0,  0, -1, 'Buhr Park Sled Hill Launch', 21.5],
+    ['stunt_12', -112.0, 1084.0, 1,  0, 'ARB Airport Hangar Edge Jump', 20.5],
+    ['stunt_13', -238.0, 710.0,  0, -1, 'Briarwood Mall Ring Road Launch', 19.2],
+    ['stunt_14', 352.0,  995.0,  0, -1, 'Costco Loading Dock Launch', 19.2],
+    ['stunt_15', 512.0, -622.0, -1,  0, 'Mcity Test Track Curve Launch', 20.0],
+    ['stunt_16', 186.0, -834.0, -1,  0, 'Kroger Rear Service Lot Launch', 18.8],
+    ['stunt_17', 630.0, -616.0, -1,  0, 'DoubleTree Rear Lot Launch', 19.0],
+    ['stunt_18', 218.0, -458.0,  0, -1, 'Huron High Trackside Launch', 19.0],
   ];
 
   // Core safehouse, venue, garage carport & key mission start beacon exclusion zones
@@ -2034,7 +2042,7 @@ export function createAnnArborWorldBuilder(scene) {
     }
   }
 
-  // 10. TEN UNIQUE STUNT JUMP RAMPS ACROSS ANN ARBOR (With GTA Slow-Motion Cinematic Camera!)
+  // 10. 18 UNIQUE STUNT JUMP RAMPS ACROSS ANN ARBOR (With GTA Slow-Motion Cinematic Camera!)
   const rampMat = new THREE.MeshStandardMaterial({ color: 0xffcb05, roughness: 0.32, metalness: 0.45 });
   const chevronMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
   function addStuntRamp(id, x, z, dirX, dirZ, label, boostVy = 18.8) {
@@ -2053,7 +2061,8 @@ export function createAnnArborWorldBuilder(scene) {
     strip.position.set(0, 1.88, 4.1);
     group.add(strip);
 
-    group.position.set(x, 0, z);
+    const baseY = getSurfaceElevation(x, z);
+    group.position.set(x, baseY, z);
     group.rotation.y = Math.atan2(dirX, dirZ);
     worldGroup.add(group);
 
