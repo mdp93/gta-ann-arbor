@@ -6,44 +6,44 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <title>Grand Theft Auto: Ann Arbor</title>
-  <link rel="stylesheet" href="./styles.css?v=65" />
+  <link rel="stylesheet" href="./styles.css?v=66" />
   <script type="importmap">
     {
       "imports": {
         "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js",
         "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
-        "./src/worldData.js": "./src/worldData.js?v=65",
-        "./src/pbrTextures.js": "./src/pbrTextures.js?v=65",
-        "./src/photoTextures.js": "./src/photoTextures.js?v=65",
-        "./src/architecture3D.js": "./src/architecture3D.js?v=65",
-        "./src/landmarks3D.js": "./src/landmarks3D.js?v=65",
-        "./src/kerrytown3D.js": "./src/kerrytown3D.js?v=65",
-        "./src/stateStreet3D.js": "./src/stateStreet3D.js?v=65",
-        "./src/medicalAndArb3D.js": "./src/medicalAndArb3D.js?v=65",
-        "./src/northCampus3D.js": "./src/northCampus3D.js?v=65",
-        "./src/downtownAndAmtrak3D.js": "./src/downtownAndAmtrak3D.js?v=65",
-        "./src/southSide3D.js": "./src/southSide3D.js?v=65",
-        "./src/burnsPark3D.js": "./src/burnsPark3D.js?v=65",
-        "./src/centralInfill3D.js": "./src/centralInfill3D.js?v=65",
-        "./src/streetscape.js": "./src/streetscape.js?v=65",
-        "./src/parkingLots.js": "./src/parkingLots.js?v=65",
-        "./src/worldBuilder.js": "./src/worldBuilder.js?v=65",
-        "./src/environment.js": "./src/environment.js?v=65",
-        "./src/weather.js": "./src/weather.js?v=65",
-        "./src/minimap.js": "./src/minimap.js?v=65",
-        "./src/vehicles.js": "./src/vehicles.js?v=65",
-        "./src/aircraft.js": "./src/aircraft.js?v=65",
-        "./src/jetpack.js": "./src/jetpack.js?v=65",
-        "./src/characterModel.js": "./src/characterModel.js?v=65",
-        "./src/player.js": "./src/player.js?v=65",
-        "./src/pedestrians.js": "./src/pedestrians.js?v=65",
-        "./src/police.js": "./src/police.js?v=65",
-        "./src/missions.js": "./src/missions.js?v=65",
-        "./src/collectibles.js": "./src/collectibles.js?v=65",
-        "./src/shopsAndSafehouses.js": "./src/shopsAndSafehouses.js?v=65",
-        "./src/sideHustles.js": "./src/sideHustles.js?v=65",
-        "./src/touchControls.js": "./src/touchControls.js?v=65",
-        "./src/audio.js": "./src/audio.js?v=65"
+        "./src/worldData.js": "./src/worldData.js?v=66",
+        "./src/pbrTextures.js": "./src/pbrTextures.js?v=66",
+        "./src/photoTextures.js": "./src/photoTextures.js?v=66",
+        "./src/architecture3D.js": "./src/architecture3D.js?v=66",
+        "./src/landmarks3D.js": "./src/landmarks3D.js?v=66",
+        "./src/kerrytown3D.js": "./src/kerrytown3D.js?v=66",
+        "./src/stateStreet3D.js": "./src/stateStreet3D.js?v=66",
+        "./src/medicalAndArb3D.js": "./src/medicalAndArb3D.js?v=66",
+        "./src/northCampus3D.js": "./src/northCampus3D.js?v=66",
+        "./src/downtownAndAmtrak3D.js": "./src/downtownAndAmtrak3D.js?v=66",
+        "./src/southSide3D.js": "./src/southSide3D.js?v=66",
+        "./src/burnsPark3D.js": "./src/burnsPark3D.js?v=66",
+        "./src/centralInfill3D.js": "./src/centralInfill3D.js?v=66",
+        "./src/streetscape.js": "./src/streetscape.js?v=66",
+        "./src/parkingLots.js": "./src/parkingLots.js?v=66",
+        "./src/worldBuilder.js": "./src/worldBuilder.js?v=66",
+        "./src/environment.js": "./src/environment.js?v=66",
+        "./src/weather.js": "./src/weather.js?v=66",
+        "./src/minimap.js": "./src/minimap.js?v=66",
+        "./src/vehicles.js": "./src/vehicles.js?v=66",
+        "./src/aircraft.js": "./src/aircraft.js?v=66",
+        "./src/jetpack.js": "./src/jetpack.js?v=66",
+        "./src/characterModel.js": "./src/characterModel.js?v=66",
+        "./src/player.js": "./src/player.js?v=66",
+        "./src/pedestrians.js": "./src/pedestrians.js?v=66",
+        "./src/police.js": "./src/police.js?v=66",
+        "./src/missions.js": "./src/missions.js?v=66",
+        "./src/collectibles.js": "./src/collectibles.js?v=66",
+        "./src/shopsAndSafehouses.js": "./src/shopsAndSafehouses.js?v=66",
+        "./src/sideHustles.js": "./src/sideHustles.js?v=66",
+        "./src/touchControls.js": "./src/touchControls.js?v=66",
+        "./src/audio.js": "./src/audio.js?v=66"
       }
     }
   </script>
@@ -52,35 +52,81 @@
   <div id="game-container"></div>
   <div id="respawn-fade" aria-hidden="true"></div>
 
-  <!-- Title / Splash Screen -->
-  <div id="title-screen" class="overlay-screen">
-    <div class="title-card">
-      <div class="title-badge">WASHTENAW COUNTY UNDERGROUND</div>
-      <h1 class="gta-logo">
-        <span class="gta-top">grand theft auto</span>
-        <span class="gta-sub">ANN ARBOR</span>
-      </h1>
-      <p class="title-tagline">
-        From Kerrytown to The Big House, across the Huron River to North Campus.<br />
-        Hijack Blue Buses, outrun AAPD cruisers, and pull off UM-themed heists.
-      </p>
-      <div class="controls-grid">
-        <div><kbd>W A S D</kbd> / <kbd>Arrows</kbd> Move, Drive or Fly</div>
-        <div><kbd>F</kbd> / <kbd>E</kbd> / <kbd>Enter</kbd> Carjack, Board Plane or Exit</div>
-        <div><kbd>Space</kbd> Handbrake Drift / Jump</div>
-        <div><kbd>Shift</kbd> Sprint / Nitro Boost</div>
-        <div><kbd>Click</kbd> or <kbd>J</kbd> Attack / Fire Weapon</div>
-        <div><kbd>Q</kbd> / <kbd>E</kbd> Look Left/Right (Car) &bull; Weapon</div>
-        <div><kbd>G</kbd> Enter Shop / Safehouse / Customs</div>
-        <div><kbd>B</kbd> Rearview &nbsp; <kbd>C</kbd> Camera View</div>
-        <div><kbd>T</kbd> Time &nbsp; <kbd>Y</kbd> Weather &nbsp; <kbd>P</kbd> Graphics</div>
-        <div><kbd>R</kbd> Radio &nbsp; <kbd>H</kbd> Horn &nbsp; <kbd>M</kbd> Map</div>
+  <!-- Title / GTA III & Vice City Style Loading Screen -->
+  <div id="title-screen" class="overlay-screen title-screen is-loading">
+    <!-- Stylized Diagonal Ann Arbor Collage Backdrop -->
+    <div class="loading-backdrop" aria-hidden="true">
+      <div class="collage-panels">
+        <div class="collage-panel panel-1">
+          <div class="collage-photo" style="background-image: url('./assets/buildings/michigan_stadium_aerial.jpg');"></div>
+          <span class="collage-caption">THE BIG HOUSE</span>
+        </div>
+        <div class="collage-panel panel-2">
+          <div class="collage-photo" style="background-image: url('./assets/buildings/michigan_theater_marquee.jpg');"></div>
+          <span class="collage-caption">STATE ST &bull; LIBERTY</span>
+        </div>
+        <div class="collage-panel panel-3">
+          <div class="collage-photo" style="background-image: url('./assets/buildings/lurie_tower_front.jpg');"></div>
+          <span class="collage-caption">NORTH CAMPUS</span>
+        </div>
+        <div class="collage-panel panel-4">
+          <div class="collage-photo" style="background-image: url('./assets/buildings/michigan_union_night.jpg');"></div>
+          <span class="collage-caption">CENTRAL CAMPUS</span>
+        </div>
       </div>
-      <div class="title-btn-row">
-        <button id="start-btn" class="gta-btn">HIT THE STREETS</button>
-        <button id="new-game-btn" class="gta-btn secondary hidden">NEW GAME</button>
+      <div class="loading-vignette"></div>
+      <div class="loading-scanlines"></div>
+    </div>
+
+    <!-- Foreground Title, Ready Controls & Bottom Progress Dock -->
+    <div class="loading-stage">
+      <div class="loading-hero">
+        <div class="title-badge">WASHTENAW COUNTY UNDERGROUND</div>
+        <h1 class="gta-logo">
+          <span class="gta-top">grand theft auto</span>
+          <span class="gta-sub">ANN ARBOR</span>
+        </h1>
+        <p class="title-tagline">
+          From Kerrytown to The Big House, across the Huron River to North Campus &amp; ARB Airfield.
+        </p>
+      </div>
+
+      <!-- Revealed smoothly once loading hits 100% -->
+      <div id="title-ready-panel" class="title-ready-panel">
+        <div class="title-btn-row">
+          <button id="start-btn" class="gta-btn" disabled>HIT THE STREETS</button>
+          <button id="new-game-btn" class="gta-btn secondary hidden">NEW GAME</button>
+        </div>
+        <div class="controls-grid">
+          <div><kbd>W A S D</kbd> / <kbd>Arrows</kbd> Move, Drive or Fly</div>
+          <div><kbd>F</kbd> / <kbd>E</kbd> / <kbd>Enter</kbd> Carjack, Board Plane or Exit</div>
+          <div><kbd>Space</kbd> Handbrake Drift / Jump</div>
+          <div><kbd>Shift</kbd> Sprint / Nitro Boost</div>
+          <div><kbd>Click</kbd> or <kbd>J</kbd> Attack / Fire Weapon</div>
+          <div><kbd>Q</kbd> / <kbd>E</kbd> Look Left/Right (Car) &bull; Weapon</div>
+          <div><kbd>G</kbd> Enter Shop / Safehouse / Customs</div>
+          <div><kbd>B</kbd> Rearview &nbsp; <kbd>C</kbd> Camera View</div>
+          <div><kbd>T</kbd> Time &nbsp; <kbd>Y</kbd> Weather &nbsp; <kbd>P</kbd> Graphics</div>
+          <div><kbd>R</kbd> Radio &nbsp; <kbd>H</kbd> Horn &nbsp; <kbd>M</kbd> Map</div>
+        </div>
+      </div>
+
+      <!-- Classic Bottom GTA Progress Bar & Rotating Ann Arbor Tips -->
+      <div id="loading-dock" class="loading-dock" role="status" aria-live="polite">
+        <div class="loading-meta">
+          <span id="loading-status" class="loading-status">Initializing renderer &amp; shaders...</span>
+          <span id="loading-percent" class="loading-percent">0%</span>
+        </div>
+        <div class="loading-bar-track" aria-hidden="true">
+          <div id="loading-bar-fill" class="loading-bar-fill" style="width: 0%"></div>
+        </div>
+        <div class="loading-tip-row">
+          <span class="loading-tip-tag">A2 TIP</span>
+          <span id="loading-tip" class="loading-tip">Press [M] for the full Ann Arbor GPS map — zoom, pan &amp; filter landmarks.</span>
+        </div>
       </div>
     </div>
+
     <div id="title-version" class="version-badge"></div>
   </div>
 
@@ -279,6 +325,6 @@
   <!-- Toast Feed (Carjack alerts, police chatter, stunts) -->
   <div id="toast-feed"></div>
 
-  <script type="module" src="./src/main.js?v=65"></script>
+  <script type="module" src="./src/main.js?v=66"></script>
 </body>
 </html>

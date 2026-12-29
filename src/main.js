@@ -5,7 +5,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { getDistrictAt, getSurfaceElevation } from './worldData.js';
 import { configurePbrAnisotropy, getPbrAnisotropy } from './pbrTextures.js';
-import { buildAnnArborWorld } from './worldBuilder.js';
+import { createAnnArborWorldBuilder } from './worldBuilder.js';
 import { buildPbrEnvironment, AtmosphereController, configureSunShadows } from './environment.js';
 import { WeatherController } from './weather.js';
 import { MinimapRenderer } from './minimap.js';
@@ -26,6 +26,12 @@ import { SoundEngine } from './audio.js';
 // --- DOM Elements ---
 const container = document.getElementById('game-container');
 const titleScreen = document.getElementById('title-screen');
+const titleReadyPanel = document.getElementById('title-ready-panel');
+const loadingDock = document.getElementById('loading-dock');
+const loadingStatusEl = document.getElementById('loading-status');
+const loadingPercentEl = document.getElementById('loading-percent');
+const loadingBarFillEl = document.getElementById('loading-bar-fill');
+const loadingTipEl = document.getElementById('loading-tip');
 const startBtn = document.getElementById('start-btn');
 const newGameBtn = document.getElementById('new-game-btn');
 const hud = document.getElementById('hud');
@@ -95,26 +101,74 @@ const flightHintEl = document.getElementById('flight-hint');
 const toastFeed = document.getElementById('toast-feed');
 const gfxQualityBtn = document.getElementById('gfx-quality-btn');
 
-// Sync subtle version badge with ?v= query parameter on main.js script tag
+// Sync subtle version badge with ?v= query parameter on main.js script tag (never flash a stale hardcoded version)
 (function syncVersionBadge() {
   const mainScript = typeof document.querySelector === 'function'
     ? document.querySelector('script[src*="./src/main.js"]')
     : null;
-  let ver = '15';
+  let ver = '';
   if (mainScript) {
     try {
       const url = new URL(mainScript.src, window.location.href);
-      ver = url.searchParams.get('v') || ver;
+      ver = url.searchParams.get('v') || '';
     } catch {
-      // keep fallback version
+      ver = '';
     }
   }
-  const label = `v${ver}`;
+  const label = ver ? `v${ver}` : '';
   for (const id of ['title-version', 'hud-version']) {
     const el = document.getElementById(id);
     if (el) el.textContent = label;
   }
 })();
+
+// --- GTA III / Vice City Loading Progress & Rotating Ann Arbor Tips ---
+const LOADING_TIPS = [
+  'Press [M] for the full Ann Arbor GPS map — zoom, pan & filter landmarks.',
+  'Check behind the hangars at ARB Airport and Ford Robotics for hidden surprises.',
+  'Lose the AAPD by breaking line of sight or rolling into Maize \'n\' Spray.',
+  'Board the Wolverine Skyhawk 172 on ARB Runway 06/24 to fly over The Big House.',
+  'Press [G] at Zingerman\'s, M-Den, or your safehouses to gear up, customize & save.',
+  'Press [V] anywhere for repeatable Ann Arbor side hustles and fast cash.',
+  'Press [R] inside any ride to cycle custom Ann Arbor radio stations.',
+  'Press [T] for Golden Hour, Midday, or Twilight Neon — [Y] cycles Michigan weather.',
+];
+
+let loadingTipIdx = 0;
+let loadingTipInterval = null;
+let loadingTipSwapTimeout = null;
+
+function setLoadingProgress(pct, label) {
+  const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+  if (loadingStatusEl && label) loadingStatusEl.textContent = label;
+  if (loadingPercentEl) loadingPercentEl.textContent = `${clamped}%`;
+  if (loadingBarFillEl) loadingBarFillEl.style.width = `${clamped}%`;
+}
+
+function startLoadingTips() {
+  if (!loadingTipEl || loadingTipInterval) return;
+  loadingTipEl.textContent = LOADING_TIPS[0];
+  loadingTipInterval = setInterval(() => {
+    loadingTipIdx = (loadingTipIdx + 1) % LOADING_TIPS.length;
+    loadingTipEl.classList.add('is-fading');
+    if (loadingTipSwapTimeout) clearTimeout(loadingTipSwapTimeout);
+    loadingTipSwapTimeout = setTimeout(() => {
+      loadingTipEl.textContent = LOADING_TIPS[loadingTipIdx];
+      loadingTipEl.classList.remove('is-fading');
+    }, 260);
+  }, 3200);
+}
+
+function stopLoadingTips() {
+  if (loadingTipInterval) {
+    clearInterval(loadingTipInterval);
+    loadingTipInterval = null;
+  }
+  if (loadingTipSwapTimeout) {
+    clearTimeout(loadingTipSwapTimeout);
+    loadingTipSwapTimeout = null;
+  }
+}
 
 // --- UI Helpers ---
 function showToast(msg, type = 'normal') {
@@ -271,49 +325,36 @@ let activeGfxPreset = GFX_PRESETS[graphicsQuality];
 let postProcessingEnabled = activeGfxPreset.bloom;
 let renderFrameCount = 0;
 
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-const initialDpr = Math.min(window.devicePixelRatio || 1, activeGfxPreset.dprCap);
-renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(initialDpr);
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = graphicsQuality === 'low' && THREE.PCFShadowMap !== undefined
-  ? THREE.PCFShadowMap
-  : THREE.PCFSoftShadowMap;
-renderer.shadowMap.autoUpdate = activeGfxPreset.shadowEveryNFrames <= 1;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.12;
-configurePbrAnisotropy(renderer, activeGfxPreset.maxAniso);
-container.appendChild(renderer.domElement);
-
-const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x74b3e8);
-scene.fog = new THREE.FogExp2(0x9ec5e6, 0.00115);
-
-// Bake PBR reflection environment so automotive clearcoat paint, alloy rims, and glass facades gleam!
-const envTexture = buildPbrEnvironment(renderer);
-if (envTexture) {
-  scene.environment = envTexture;
-}
-
-const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.35, 1380);
-
-const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x4b5544, 0.95);
-scene.add(hemiLight);
-
-const sunLight = new THREE.DirectionalLight(0xffe4b5, 2.1);
-sunLight.position.set(140, 115, 95);
-sunLight.castShadow = true;
-configureSunShadows(sunLight, { quality: graphicsQuality });
-scene.add(sunLight);
-scene.add(sunLight.target);
-
-const atmosphere = new AtmosphereController(scene, renderer, hemiLight, sunLight);
-
-// Subtle HDR Post-Processing (EffectComposer + RenderPass + Half/Full-Res UnrealBloomPass + OutputPass)
-// Respects ACESFilmicToneMapping via OutputPass and skips composer cleanly on Low quality.
+let renderer = null;
+let initialDpr = 1;
+let scene = null;
+let camera = null;
+let hemiLight = null;
+let sunLight = null;
+let atmosphere = null;
 let composer = null;
 let bloomPass = null;
+let audio = null;
+let worldBuilder = null;
+let world = null;
+let minimap = null;
+let vehicleMgr = null;
+let parkingLotMgr = null;
+let aircraftMgr = null;
+let jetpackMgr = null;
+let player = null;
+let pedMgr = null;
+let policeMgr = null;
+let missionMgr = null;
+let collectiblesMgr = null;
+let weather = null;
+let shopsMgr = null;
+let sideHustleMgr = null;
+let touchControls = null;
+let startupReady = false;
+
 function syncRendererAndComposerSize(w, h, preset) {
+  if (!renderer) return;
   const safeW = Math.max(1, w || 1280);
   const safeH = Math.max(1, h || 800);
   const targetDpr = Math.min(window.devicePixelRatio || 1, preset.dprCap);
@@ -336,42 +377,6 @@ function syncRendererAndComposerSize(w, h, preset) {
   }
 }
 
-try {
-  const initW = Math.max(1, window.innerWidth || 1280);
-  const initH = Math.max(1, window.innerHeight || 800);
-  let renderTarget = undefined;
-  if (THREE.WebGLRenderTarget) {
-    const rtOpts = {};
-    if (THREE.HalfFloatType !== undefined) rtOpts.type = THREE.HalfFloatType;
-    // Avoid expensive 4x MSAA HalfFloat resolve blits every frame
-    renderTarget = new THREE.WebGLRenderTarget(initW, initH, rtOpts);
-  }
-  composer = new EffectComposer(renderer, renderTarget);
-  const renderPass = new RenderPass(scene, camera);
-  const initBloom = atmosphere.getBloomParams();
-  const initScale = activeGfxPreset.bloomScale || 0.5;
-  bloomPass = new UnrealBloomPass(
-    new THREE.Vector2(
-      Math.max(1, Math.floor(initW * initialDpr * initScale)),
-      Math.max(1, Math.floor(initH * initialDpr * initScale))
-    ),
-    initBloom.strength,
-    initBloom.radius,
-    initBloom.threshold
-  );
-  const outputPass = new OutputPass();
-
-  composer.addPass(renderPass);
-  composer.addPass(bloomPass);
-  composer.addPass(outputPass);
-  syncRendererAndComposerSize(initW, initH, activeGfxPreset);
-} catch (err) {
-  console.warn('Post-processing fallback to direct WebGLRenderer:', err);
-  composer = null;
-  bloomPass = null;
-  postProcessingEnabled = false;
-}
-
 function updateGfxQualityPill() {
   if (gfxQualityBtn) {
     gfxQualityBtn.textContent = `GFX: ${activeGfxPreset.shortLabel}`;
@@ -385,18 +390,21 @@ function setGraphicsQuality(mode, persist = true) {
   activeGfxPreset = GFX_PRESETS[graphicsQuality];
   postProcessingEnabled = Boolean(activeGfxPreset.bloom && composer && bloomPass);
 
-  renderer.shadowMap.type = graphicsQuality === 'low' && THREE.PCFShadowMap !== undefined
-    ? THREE.PCFShadowMap
-    : THREE.PCFSoftShadowMap;
-  renderer.shadowMap.autoUpdate = activeGfxPreset.shadowEveryNFrames <= 1;
-  renderer.shadowMap.needsUpdate = true;
+  if (renderer) {
+    renderer.shadowMap.type = graphicsQuality === 'low' && THREE.PCFShadowMap !== undefined
+      ? THREE.PCFShadowMap
+      : THREE.PCFSoftShadowMap;
+    renderer.shadowMap.autoUpdate = activeGfxPreset.shadowEveryNFrames <= 1;
+    renderer.shadowMap.needsUpdate = true;
 
-  configurePbrAnisotropy(renderer, activeGfxPreset.maxAniso);
-  configureSunShadows(sunLight, { quality: graphicsQuality });
+    configurePbrAnisotropy(renderer, activeGfxPreset.maxAniso);
+  }
+  if (sunLight) configureSunShadows(sunLight, { quality: graphicsQuality });
   syncRendererAndComposerSize(window.innerWidth, window.innerHeight, activeGfxPreset);
   const cullScale = graphicsQuality === 'low' ? 0.78 : graphicsQuality === 'high' ? 1.15 : 0.95;
-  if (typeof vehicleMgr !== 'undefined' && vehicleMgr) vehicleMgr.cullScale = cullScale;
-  if (typeof pedMgr !== 'undefined' && pedMgr) pedMgr.cullScale = cullScale;
+  if (vehicleMgr) vehicleMgr.cullScale = cullScale;
+  if (parkingLotMgr) parkingLotMgr.cullScale = cullScale;
+  if (pedMgr) pedMgr.cullScale = cullScale;
   updateGfxQualityPill();
 
   if (persist) {
@@ -413,7 +421,7 @@ function cycleGraphicsQuality() {
   const idx = GFX_QUALITY_ORDER.indexOf(graphicsQuality);
   const nextMode = GFX_QUALITY_ORDER[(idx + 1) % GFX_QUALITY_ORDER.length];
   setGraphicsQuality(nextMode, true);
-  audio.playClick();
+  audio?.playClick();
   flashTopPill(activeGfxPreset.toast);
   return nextMode;
 }
@@ -425,11 +433,8 @@ if (gfxQualityBtn) {
   });
 }
 
-if (renderer.info) {
-  renderer.info.autoReset = false;
-}
-
 function renderScene() {
+  if (!renderer || !scene || !camera) return;
   renderFrameCount++;
   if (renderer.info && typeof renderer.info.reset === 'function') {
     renderer.info.reset();
@@ -448,27 +453,8 @@ function renderScene() {
   }
 }
 
-window.__gtaGraphics = {
-  getQuality: () => graphicsQuality,
-  setQuality: (mode) => setGraphicsQuality(mode, true),
-  cycleQuality: () => cycleGraphicsQuality(),
-  getPreset: () => ({ ...activeGfxPreset }),
-  isBloomActive: () => Boolean(postProcessingEnabled && composer && bloomPass),
-  getBloomResolution: () => (bloomPass?.resolution ? { x: bloomPass.resolution.x, y: bloomPass.resolution.y } : null),
-  getBloomParams: () => (bloomPass ? { strength: bloomPass.strength, threshold: bloomPass.threshold, radius: bloomPass.radius } : null),
-  getPixelRatio: () => (renderer.getPixelRatio ? renderer.getPixelRatio() : initialDpr),
-  getShadowMapSize: () => sunLight.shadow?.mapSize?.width || 0,
-  getAnisotropy: () => getPbrAnisotropy(),
-  getRenderStats: () => ({
-    calls: renderer.info?.render?.calls || 0,
-    triangles: renderer.info?.render?.triangles || 0,
-    geometries: renderer.info?.memory?.geometries || 0,
-    textures: renderer.info?.memory?.textures || 0,
-  }),
-  atmosphere,
-};
-
 window.addEventListener('resize', () => {
+  if (!camera) return;
   const w = Math.max(1, window.innerWidth);
   const h = Math.max(1, window.innerHeight);
   camera.aspect = w / h;
@@ -476,85 +462,7 @@ window.addEventListener('resize', () => {
   syncRendererAndComposerSize(w, h, activeGfxPreset);
 });
 
-// --- Build Ann Arbor World & Game Systems ---
-const audio = new SoundEngine();
-const world = buildAnnArborWorld(scene);
-const minimap = new MinimapRenderer(radarCanvas, fullMapCanvas, world.mapBuildings);
-const vehicleMgr = new VehicleManager(scene, world, audio, showToast);
-vehicleMgr.cullScale = graphicsQuality === 'low' ? 0.78 : graphicsQuality === 'high' ? 1.15 : 0.95;
-vehicleMgr.spawnInitialVehicles();
-
-// Time-of-day dynamic parked cars across Briarwood Mall, Costco, ARB Airport, Revel & Roll, Crisler & North Campus
-const parkingAvoidPoints = [
-  ...MISSION_DEFS.map((m) => ({ x: m.startX, z: m.startZ, r: 8.5 })),
-  ...VENUES.map((v) => ({ x: v.x, z: v.z, r: 7.0 })),
-  ...VENUES.filter((v) => v.garageSpot).map((v) => ({ x: v.garageSpot.x, z: v.garageSpot.z, r: 7.0 })),
-  // Briarwood Drift & Dash ring-road checkpoints & Costco cart corrals
-  { x: -60,  z: 668, r: 10 }, { x: -24,  z: 710, r: 10 }, { x: -60,  z: 752, r: 10 },
-  { x: -240, z: 752, r: 10 }, { x: -276, z: 710, r: 10 }, { x: -240, z: 668, r: 10 },
-  { x: 186,  z: 998, r: 5.5 }, { x: 186, z: 1030, r: 5.5 }, { x: 212, z: 1014, r: 5.5 },
-];
-if (world.pruneCircleColliders) {
-  world.pruneCircleColliders([
-    ...MISSION_DEFS.map((m) => ({ x: m.startX, z: m.startZ, r: 4.5 })),
-    ...VENUES.map((v) => ({ x: v.x, z: v.z, r: 4.0 })),
-    ...VENUES.filter((v) => v.garageSpot).map((v) => ({ x: v.garageSpot.x, z: v.garageSpot.z, r: 5.5 })),
-    ...JETPACK_SPAWNS.map((j) => ({ x: j.x, z: j.z, r: 3.5 })),
-  ]);
-}
-const parkingLotMgr = new ParkingLotManager(scene, world, {
-  initialDayPhase: atmosphere.dayPhase,
-  avoidPoints: parkingAvoidPoints,
-  existingVehicles: vehicleMgr.vehicles,
-});
-parkingLotMgr.cullScale = vehicleMgr.cullScale;
-vehicleMgr.parkingLotMgr = parkingLotMgr;
-
-const aircraftMgr = new AircraftManager(scene, world, vehicleMgr, audio, {
-  onToast: showToast,
-  onBanner: showBanner,
-});
-
-const jetpackMgr = new JetpackManager(scene, world, audio, {
-  onToast: showToast,
-  onBanner: showBanner,
-});
-
-const player = new PlayerController(scene, world, vehicleMgr, audio, showToast);
-player.aircraftMgr = aircraftMgr;
-player.jetpackMgr = jetpackMgr;
-const pedMgr = new PedestrianManager(scene, world, audio, showToast);
-pedMgr.cullScale = graphicsQuality === 'low' ? 0.78 : graphicsQuality === 'high' ? 1.15 : 0.95;
-pedMgr.spawnAmbientCrowd();
-
-const policeMgr = new PoliceManager(scene, vehicleMgr, pedMgr, audio, showToast);
-const missionMgr = new MissionManager(scene, vehicleMgr, pedMgr, policeMgr, audio, {
-  onToast: showToast,
-  onBanner: showBanner,
-}, atmosphere);
-const collectiblesMgr = new CollectiblesManager(scene, audio, {
-  onToast: showToast,
-  onBanner: showBanner,
-});
-const weather = new WeatherController(scene, world, vehicleMgr, atmosphere);
-const shopsMgr = new ShopsAndSafehousesManager(
-  scene, world, vehicleMgr, policeMgr, missionMgr, collectiblesMgr, audio,
-  { onToast: showToast, onBanner: showBanner }
-);
-const sideHustleMgr = new SideHustleManager(scene, vehicleMgr, missionMgr, audio, {
-  onToast: showToast,
-  onBanner: showBanner,
-  onSave: () => shopsMgr.saveGame(player, true),
-});
-shopsMgr.sideHustleMgr = sideHustleMgr;
-
-// Update title screen buttons if a saved game exists in localStorage!
-if (shopsMgr.hasSavedGame()) {
-  startBtn.textContent = 'CONTINUE SAVED GAME';
-  newGameBtn.classList.remove('hidden');
-}
-
-const onCrime = (heat, reason, opts) => policeMgr.reportCrime(player, heat, reason, opts);
+const onCrime = (heat, reason, opts) => policeMgr?.reportCrime(player, heat, reason, opts);
 
 // --- Input & Camera Modes ---
 const input = {
@@ -588,9 +496,9 @@ let activeStuntCam = null;
 let lastMissionCount = 0;
 let lastPackageCount = 0;
 let respawnLockTimer = 0;
-let cameraYaw = player.heading;
+let cameraYaw = 0;
 let cameraPitch = 0.32;
-let camYawTarget = player.heading;
+let camYawTarget = 0;
 let camPitchTarget = 0.32;
 let onFootFreeLookTimer = 0;
 let lookDragActive = false;
@@ -1316,80 +1224,89 @@ window.addEventListener('blur', () => {
   input.lookLeft = input.lookRight = input.lookBack = false;
 });
 
-const touchControls = new TouchControls({
-  input,
-  lookSurface: renderer.domElement,
-  actions: {
-    onLookDelta: (dx, dy) => {
-      if (!gameStarted || mapOpen || shopOpen || player.inVehicle || player.inAircraft) return;
-      applyFreeLookDelta(dx, dy, 0.0065, 0.0042);
-    },
-    onMap: () => {
-      if (gameStarted) toggleFullMap();
-    },
-    onShop: () => {
-      if (gameStarted && !mapOpen) tryOpenNearbyVenue();
-    },
-    onRadio: () => {
-      if (gameStarted && !mapOpen && !shopOpen && (player.inVehicle || player.inAircraft)) {
-        audio.cycleRadioStation();
-        showRadioStationBadge(audio.getCurrentStationInfo());
-      }
-    },
-    onCancel: () => {
-      if (!gameStarted || mapOpen || shopOpen) return;
-      if (sideHustleMgr.active) {
-        sideHustleMgr.cancel('SIDE HUSTLE CANCELLED');
-      } else if (missionMgr.active) {
-        missionMgr.failMission('MISSION CANCELLED');
-      }
-    },
-    onCycleWeapon: () => {
-      if (gameStarted && !mapOpen && !shopOpen && !player.inVehicle && !player.inAircraft) {
-        player.cycleWeapon(1);
-      }
-    },
-    onVehicleToggle: () => {
-      if (gameStarted && !mapOpen && !shopOpen && respawnLockTimer <= 0) {
-        input.lookLeft = false;
-        input.lookRight = false;
-        input.lookBack = false;
-        player.tryEnterOrExitVehicle(pedMgr, onCrime);
-        if (player.inVehicle || player.inAircraft) {
-          releaseCameraLook();
-          camYawTarget = cameraYaw;
-          camPitchTarget = cameraPitch;
+function bindRendererPointerAndTouchEvents() {
+  touchControls = new TouchControls({
+    input,
+    lookSurface: renderer.domElement,
+    actions: {
+      onLookDelta: (dx, dy) => {
+        if (!gameStarted || mapOpen || shopOpen || player.inVehicle || player.inAircraft) return;
+        applyFreeLookDelta(dx, dy, 0.0065, 0.0042);
+      },
+      onMap: () => {
+        if (gameStarted) toggleFullMap();
+      },
+      onShop: () => {
+        if (gameStarted && !mapOpen) tryOpenNearbyVenue();
+      },
+      onRadio: () => {
+        if (gameStarted && !mapOpen && !shopOpen && (player.inVehicle || player.inAircraft)) {
+          audio.cycleRadioStation();
           showRadioStationBadge(audio.getCurrentStationInfo());
         }
-      }
+      },
+      onCancel: () => {
+        if (!gameStarted || mapOpen || shopOpen) return;
+        if (sideHustleMgr.active) {
+          sideHustleMgr.cancel('SIDE HUSTLE CANCELLED');
+        } else if (missionMgr.active) {
+          missionMgr.failMission('MISSION CANCELLED');
+        }
+      },
+      onCycleWeapon: () => {
+        if (gameStarted && !mapOpen && !shopOpen && !player.inVehicle && !player.inAircraft) {
+          player.cycleWeapon(1);
+        }
+      },
+      onVehicleToggle: () => {
+        if (gameStarted && !mapOpen && !shopOpen && respawnLockTimer <= 0) {
+          input.lookLeft = false;
+          input.lookRight = false;
+          input.lookBack = false;
+          player.tryEnterOrExitVehicle(pedMgr, onCrime);
+          if (player.inVehicle || player.inAircraft) {
+            releaseCameraLook();
+            camYawTarget = cameraYaw;
+            camPitchTarget = cameraPitch;
+            showRadioStationBadge(audio.getCurrentStationInfo());
+          }
+        }
+      },
+      onDropJetpack: () => {
+        if (gameStarted && !mapOpen && !shopOpen && !player.inVehicle && !player.inAircraft && player.hasJetpack) {
+          jetpackMgr.dropJetpack(player);
+        }
+      },
     },
-    onDropJetpack: () => {
-      if (gameStarted && !mapOpen && !shopOpen && !player.inVehicle && !player.inAircraft && player.hasJetpack) {
-        jetpackMgr.dropJetpack(player);
-      }
-    },
-  },
-});
+  });
 
-renderer.domElement.addEventListener('contextmenu', (e) => {
-  if (gameStarted && !mapOpen && !shopOpen) {
-    e.preventDefault();
-  }
-});
-
-renderer.domElement.addEventListener('mousedown', (e) => {
-  if (!gameStarted || mapOpen || shopOpen) return;
-  if (e.button === 0 || e.button === 2) {
-    lookDragActive = true;
-    lookDragButton = e.button;
-    lookDragMoved = false;
-    lookDragLastX = e.clientX;
-    lookDragLastY = e.clientY;
-    if (e.button === 0 && (document.pointerLockElement === renderer.domElement || player.inVehicle || player.inAircraft)) {
-      input.attack = true;
+  renderer.domElement.addEventListener('contextmenu', (e) => {
+    if (gameStarted && !mapOpen && !shopOpen) {
+      e.preventDefault();
     }
-  }
-});
+  });
+
+  renderer.domElement.addEventListener('mousedown', (e) => {
+    if (!gameStarted || mapOpen || shopOpen) return;
+    if (e.button === 0 || e.button === 2) {
+      lookDragActive = true;
+      lookDragButton = e.button;
+      lookDragMoved = false;
+      lookDragLastX = e.clientX;
+      lookDragLastY = e.clientY;
+      if (e.button === 0 && (document.pointerLockElement === renderer.domElement || player.inVehicle || player.inAircraft)) {
+        input.attack = true;
+      }
+    }
+  });
+
+  renderer.domElement.addEventListener('wheel', (e) => {
+    if (!gameStarted || mapOpen || shopOpen) return;
+    if (player.inVehicle || player.inAircraft) return;
+    e.preventDefault();
+    applyFreeLookDelta(e.deltaX, e.deltaY, 0.0042, 0.0026);
+  }, { passive: false });
+}
 
 window.addEventListener('mouseup', (e) => {
   const wasClick = lookDragActive && lookDragButton === 0 && !lookDragMoved;
@@ -1401,7 +1318,7 @@ window.addEventListener('mouseup', (e) => {
   if (e.button === 0) {
     input.attack = false;
     if (wasClick && gameStarted && !mapOpen && !shopOpen && !player.inVehicle && !player.inAircraft) {
-      if (document.pointerLockElement !== renderer.domElement) {
+      if (renderer && document.pointerLockElement !== renderer.domElement) {
         renderer.domElement.requestPointerLock?.();
       }
     }
@@ -1409,7 +1326,7 @@ window.addEventListener('mouseup', (e) => {
 });
 
 window.addEventListener('mousemove', (e) => {
-  if (!gameStarted || mapOpen || shopOpen) return;
+  if (!gameStarted || mapOpen || shopOpen || !player || !renderer) return;
   const onFoot = !player.inVehicle && !player.inAircraft;
   if (document.pointerLockElement === renderer.domElement) {
     if (onFoot) {
@@ -1437,14 +1354,9 @@ window.addEventListener('mousemove', (e) => {
   }
 });
 
-renderer.domElement.addEventListener('wheel', (e) => {
-  if (!gameStarted || mapOpen || shopOpen) return;
-  if (player.inVehicle || player.inAircraft) return;
-  e.preventDefault();
-  applyFreeLookDelta(e.deltaX, e.deltaY, 0.0042, 0.0026);
-}, { passive: false });
-
 function launchGame(loadSaved = true) {
+  if (!startupReady) return;
+  stopLoadingTips();
   gameStarted = true;
   titleScreen.classList.add('hidden');
   hud.classList.remove('hidden');
@@ -1599,8 +1511,8 @@ function triggerRespawn(mode) {
 }
 
 // --- Modern Multi-Mode 3D Camera (Dynamic Chase / Low Action / Hood Driver Cam) ---
-const camCurrentPos = new THREE.Vector3(player.x - 12, 8, player.z - 12);
-const camCurrentLook = new THREE.Vector3(player.x, 2, player.z);
+const camCurrentPos = new THREE.Vector3(-12, 8, -12);
+const camCurrentLook = new THREE.Vector3(0, 2, 0);
 let camCollisionPullT = 1.0;
 let camShakeTimer = 0;
 let camShakeDuration = 0.28;
@@ -2353,4 +2265,278 @@ function animate(now) {
   renderScene();
 }
 
-requestAnimationFrame(animate);
+// --- Real Startup Milestones (with requestAnimationFrame paint yields in browsers) ---
+function step1InitRendererAndShaders() {
+  renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  initialDpr = Math.min(window.devicePixelRatio || 1, activeGfxPreset.dprCap);
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(initialDpr);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = graphicsQuality === 'low' && THREE.PCFShadowMap !== undefined
+    ? THREE.PCFShadowMap
+    : THREE.PCFSoftShadowMap;
+  renderer.shadowMap.autoUpdate = activeGfxPreset.shadowEveryNFrames <= 1;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.12;
+  configurePbrAnisotropy(renderer, activeGfxPreset.maxAniso);
+  if (renderer.info) {
+    renderer.info.autoReset = false;
+  }
+  container.appendChild(renderer.domElement);
+
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x74b3e8);
+  scene.fog = new THREE.FogExp2(0x9ec5e6, 0.00115);
+
+  const envTexture = buildPbrEnvironment(renderer);
+  if (envTexture) {
+    scene.environment = envTexture;
+  }
+
+  camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.35, 1380);
+
+  hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x4b5544, 0.95);
+  scene.add(hemiLight);
+
+  sunLight = new THREE.DirectionalLight(0xffe4b5, 2.1);
+  sunLight.position.set(140, 115, 95);
+  sunLight.castShadow = true;
+  configureSunShadows(sunLight, { quality: graphicsQuality });
+  scene.add(sunLight);
+  scene.add(sunLight.target);
+
+  atmosphere = new AtmosphereController(scene, renderer, hemiLight, sunLight);
+
+  try {
+    const initW = Math.max(1, window.innerWidth || 1280);
+    const initH = Math.max(1, window.innerHeight || 800);
+    let renderTarget = undefined;
+    if (THREE.WebGLRenderTarget) {
+      const rtOpts = {};
+      if (THREE.HalfFloatType !== undefined) rtOpts.type = THREE.HalfFloatType;
+      renderTarget = new THREE.WebGLRenderTarget(initW, initH, rtOpts);
+    }
+    composer = new EffectComposer(renderer, renderTarget);
+    const renderPass = new RenderPass(scene, camera);
+    const initBloom = atmosphere.getBloomParams();
+    const initScale = activeGfxPreset.bloomScale || 0.5;
+    bloomPass = new UnrealBloomPass(
+      new THREE.Vector2(
+        Math.max(1, Math.floor(initW * initialDpr * initScale)),
+        Math.max(1, Math.floor(initH * initialDpr * initScale))
+      ),
+      initBloom.strength,
+      initBloom.radius,
+      initBloom.threshold
+    );
+    const outputPass = new OutputPass();
+
+    composer.addPass(renderPass);
+    composer.addPass(bloomPass);
+    composer.addPass(outputPass);
+    syncRendererAndComposerSize(initW, initH, activeGfxPreset);
+  } catch (err) {
+    console.warn('Post-processing fallback to direct WebGLRenderer:', err);
+    composer = null;
+    bloomPass = null;
+    postProcessingEnabled = false;
+  }
+
+  window.__gtaGraphics = {
+    getQuality: () => graphicsQuality,
+    setQuality: (mode) => setGraphicsQuality(mode, true),
+    cycleQuality: () => cycleGraphicsQuality(),
+    getPreset: () => ({ ...activeGfxPreset }),
+    isBloomActive: () => Boolean(postProcessingEnabled && composer && bloomPass),
+    getBloomResolution: () => (bloomPass?.resolution ? { x: bloomPass.resolution.x, y: bloomPass.resolution.y } : null),
+    getBloomParams: () => (bloomPass ? { strength: bloomPass.strength, threshold: bloomPass.threshold, radius: bloomPass.radius } : null),
+    getPixelRatio: () => (renderer.getPixelRatio ? renderer.getPixelRatio() : initialDpr),
+    getShadowMapSize: () => sunLight.shadow?.mapSize?.width || 0,
+    getAnisotropy: () => getPbrAnisotropy(),
+    getRenderStats: () => ({
+      calls: renderer.info?.render?.calls || 0,
+      triangles: renderer.info?.render?.triangles || 0,
+      geometries: renderer.info?.memory?.geometries || 0,
+      textures: renderer.info?.memory?.textures || 0,
+    }),
+    atmosphere,
+  };
+
+  audio = new SoundEngine();
+}
+
+function step2BuildRoadsAndTerrain() {
+  worldBuilder = createAnnArborWorldBuilder(scene);
+  worldBuilder.buildRoadsAndTerrain();
+}
+
+function step3BuildLandmarks() {
+  world = worldBuilder.buildLandmarksAndProps();
+  minimap = new MinimapRenderer(radarCanvas, fullMapCanvas, world.mapBuildings);
+}
+
+function step4PopulateEntities() {
+  const cullScale = graphicsQuality === 'low' ? 0.78 : graphicsQuality === 'high' ? 1.15 : 0.95;
+  vehicleMgr = new VehicleManager(scene, world, audio, showToast);
+  vehicleMgr.cullScale = cullScale;
+  vehicleMgr.spawnInitialVehicles();
+
+  // Time-of-day dynamic parked cars across Briarwood Mall, Costco, ARB Airport, Revel & Roll, Crisler & North Campus
+  const parkingAvoidPoints = [
+    ...MISSION_DEFS.map((m) => ({ x: m.startX, z: m.startZ, r: 8.5 })),
+    ...VENUES.map((v) => ({ x: v.x, z: v.z, r: 7.0 })),
+    ...VENUES.filter((v) => v.garageSpot).map((v) => ({ x: v.garageSpot.x, z: v.garageSpot.z, r: 7.0 })),
+    { x: -60,  z: 668, r: 10 }, { x: -24,  z: 710, r: 10 }, { x: -60,  z: 752, r: 10 },
+    { x: -240, z: 752, r: 10 }, { x: -276, z: 710, r: 10 }, { x: -240, z: 668, r: 10 },
+    { x: 186,  z: 998, r: 5.5 }, { x: 186, z: 1030, r: 5.5 }, { x: 212, z: 1014, r: 5.5 },
+  ];
+  if (world.pruneCircleColliders) {
+    world.pruneCircleColliders([
+      ...MISSION_DEFS.map((m) => ({ x: m.startX, z: m.startZ, r: 4.5 })),
+      ...VENUES.map((v) => ({ x: v.x, z: v.z, r: 4.0 })),
+      ...VENUES.filter((v) => v.garageSpot).map((v) => ({ x: v.garageSpot.x, z: v.garageSpot.z, r: 5.5 })),
+      ...JETPACK_SPAWNS.map((j) => ({ x: j.x, z: j.z, r: 3.5 })),
+    ]);
+  }
+  parkingLotMgr = new ParkingLotManager(scene, world, {
+    initialDayPhase: atmosphere.dayPhase,
+    avoidPoints: parkingAvoidPoints,
+    existingVehicles: vehicleMgr.vehicles,
+  });
+  parkingLotMgr.cullScale = cullScale;
+  vehicleMgr.parkingLotMgr = parkingLotMgr;
+
+  aircraftMgr = new AircraftManager(scene, world, vehicleMgr, audio, {
+    onToast: showToast,
+    onBanner: showBanner,
+  });
+
+  jetpackMgr = new JetpackManager(scene, world, audio, {
+    onToast: showToast,
+    onBanner: showBanner,
+  });
+
+  player = new PlayerController(scene, world, vehicleMgr, audio, showToast);
+  player.aircraftMgr = aircraftMgr;
+  player.jetpackMgr = jetpackMgr;
+  cameraYaw = player.heading;
+  camYawTarget = player.heading;
+  camCurrentPos.set(player.x - 12, 8, player.z - 12);
+  camCurrentLook.set(player.x, 2, player.z);
+
+  pedMgr = new PedestrianManager(scene, world, audio, showToast);
+  pedMgr.cullScale = cullScale;
+  pedMgr.spawnAmbientCrowd();
+}
+
+function step5LoadMissionsAndSystems() {
+  policeMgr = new PoliceManager(scene, vehicleMgr, pedMgr, audio, showToast);
+  missionMgr = new MissionManager(scene, vehicleMgr, pedMgr, policeMgr, audio, {
+    onToast: showToast,
+    onBanner: showBanner,
+  }, atmosphere);
+  collectiblesMgr = new CollectiblesManager(scene, audio, {
+    onToast: showToast,
+    onBanner: showBanner,
+  });
+  weather = new WeatherController(scene, world, vehicleMgr, atmosphere);
+  shopsMgr = new ShopsAndSafehousesManager(
+    scene, world, vehicleMgr, policeMgr, missionMgr, collectiblesMgr, audio,
+    { onToast: showToast, onBanner: showBanner }
+  );
+  sideHustleMgr = new SideHustleManager(scene, vehicleMgr, missionMgr, audio, {
+    onToast: showToast,
+    onBanner: showBanner,
+    onSave: () => shopsMgr.saveGame(player, true),
+  });
+  shopsMgr.sideHustleMgr = sideHustleMgr;
+
+  bindRendererPointerAndTouchEvents();
+
+  if (shopsMgr.hasSavedGame()) {
+    startBtn.textContent = 'CONTINUE SAVED GAME';
+    newGameBtn.classList.remove('hidden');
+  }
+}
+
+function step6FinalizeReady(animateTransition) {
+  camera.position.set(127, 52, 25);
+  camera.lookAt(35, 16, 25);
+  atmosphere.update(35, 25, 0, 0, 35, 25);
+  renderScene();
+
+  startupReady = true;
+  if (startBtn) startBtn.disabled = false;
+
+  const revealReadyState = () => {
+    titleScreen?.classList.remove('is-loading');
+    titleScreen?.classList.add('is-ready');
+    if (loadingDock) loadingDock.setAttribute?.('aria-hidden', 'true');
+    if (titleReadyPanel) titleReadyPanel.setAttribute?.('aria-hidden', 'false');
+  };
+
+  if (animateTransition) {
+    setTimeout(revealReadyState, 240);
+  } else {
+    revealReadyState();
+  }
+
+  prevTime = performance.now();
+  requestAnimationFrame(animate);
+}
+
+const yieldPaintFrame = () => new Promise((resolve) => requestAnimationFrame(() => resolve()));
+const canYieldFrames = typeof document !== 'undefined'
+  && typeof document.readyState === 'string'
+  && typeof requestAnimationFrame === 'function';
+
+async function runStartupAsync() {
+  startLoadingTips();
+  setLoadingProgress(8, 'Initializing renderer & shaders...');
+  await yieldPaintFrame();
+  step1InitRendererAndShaders();
+
+  setLoadingProgress(22, 'Building Ann Arbor roads & terrain...');
+  await yieldPaintFrame();
+  step2BuildRoadsAndTerrain();
+
+  setLoadingProgress(45, 'Constructing campus, downtown & South Side landmarks...');
+  await yieldPaintFrame();
+  step3BuildLandmarks();
+
+  setLoadingProgress(70, 'Populating traffic, parked cars & pedestrians...');
+  await yieldPaintFrame();
+  step4PopulateEntities();
+
+  setLoadingProgress(88, 'Loading missions, shops & radio stations...');
+  await yieldPaintFrame();
+  step5LoadMissionsAndSystems();
+
+  setLoadingProgress(100, 'Ready to hit the streets!');
+  await yieldPaintFrame();
+  step6FinalizeReady(true);
+}
+
+function runStartupSync() {
+  setLoadingProgress(15, 'Initializing renderer & shaders...');
+  step1InitRendererAndShaders();
+  setLoadingProgress(34, 'Building Ann Arbor roads & terrain...');
+  step2BuildRoadsAndTerrain();
+  setLoadingProgress(60, 'Constructing campus, downtown & South Side landmarks...');
+  step3BuildLandmarks();
+  setLoadingProgress(80, 'Populating traffic, parked cars & pedestrians...');
+  step4PopulateEntities();
+  setLoadingProgress(94, 'Loading missions, shops & radio stations...');
+  step5LoadMissionsAndSystems();
+  setLoadingProgress(100, 'Ready to hit the streets!');
+  step6FinalizeReady(false);
+}
+
+if (canYieldFrames) {
+  runStartupAsync().catch((err) => {
+    console.error('Startup error:', err);
+    if (loadingStatusEl) loadingStatusEl.textContent = 'Startup error — check console.';
+  });
+} else {
+  runStartupSync();
+}

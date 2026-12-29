@@ -192,7 +192,7 @@ export function makeLabelTexture(text, {
   return tex;
 }
 
-export function buildAnnArborWorld(scene) {
+export function createAnnArborWorldBuilder(scene) {
   const colliders = [];
   const circleColliders = [];
   const mapBuildings = [];
@@ -568,6 +568,7 @@ export function buildAnnArborWorld(scene) {
     });
   }
 
+  function buildRoadsAndTerrain() {
   // 1. TERRAIN & HURON RIVER VALLEY
   const northGrassMat = createTiledPbrMaterial('grass', {
     width: 1100,
@@ -743,7 +744,9 @@ export function buildAnnArborWorld(scene) {
   addBusShelter(-158, -573, Math.PI);
   addBusShelter(132, -162, -Math.PI / 2);
   addBusShelter(-132, 626, Math.PI);
+  }
 
+  function buildLandmarksAndProps() {
   // Shared batched deciduous tree collector (declared up front so Central & North Campus trees batch into 5 global InstancedMeshes!)
   const trunkMat = new THREE.MeshStandardMaterial({ color: 0x4f3623, roughness: 0.94 });
   const canopyMats = [
@@ -2298,4 +2301,16 @@ export function buildAnnArborWorld(scene) {
       }
     },
   };
+  }
+
+  return {
+    buildRoadsAndTerrain,
+    buildLandmarksAndProps,
+  };
+}
+
+export function buildAnnArborWorld(scene) {
+  const builder = createAnnArborWorldBuilder(scene);
+  builder.buildRoadsAndTerrain();
+  return builder.buildLandmarksAndProps();
 }
