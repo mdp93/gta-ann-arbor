@@ -433,7 +433,7 @@ const SIGNALIZED_NODES = new Set([
   'hur_div', 'lib_div',
   'hur_state', 'lib_state', 'wil_state', 'sou_state', 'hoo_state', 'sta_state',
   'hur_eastu', 'dep_med', 'sou_eastu',
-  'bon_beal', 'bon_div', 'bon_glen', 'ply_beal', 'ply_glen',
+  'bon_beal', 'bon_div', 'bon_glen', 'ply_div', 'ply_beal', 'ply_glen', 'ply_hur', 'ply_grn',
   'eis_main', 'eis_briar', 'eis_state', 'eis_ind', 'eis_stone',
   'bri_se', 'ell_state', 'ell_air',
 ]);

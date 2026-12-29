@@ -78,6 +78,7 @@ MODULES = [
     'stateStreet3D.js',
     'medicalAndArb3D.js',
     'northCampus3D.js',
+    'northExpansion3D.js',
     'downtownAndAmtrak3D.js',
     'southSide3D.js',
     'burnsPark3D.js',
@@ -1026,6 +1027,73 @@ for (const ped of pedMgr.peds) {
   });
 }
 print(`CHECK 8F PASSED: 2-Tier Prop Collisions verified (${world.circleColliders.length} solid circle colliders [${treeColliders.length} trees], ${world.props.length} knockable props across ${propKinds.size} categories, 20m spatial grid, zero road/ramp/bay/beacon overlap).`);
+
+// --- CHECK 8G: North Campus & Plymouth Rd Expansion (Mcity Drivability, UMTRI, Kellogg Eye, Northwood I-V & Plymouth Strip) ---
+assert(E.WORLD_BOUNDS.minZ <= -820 && E.WORLD_BOUNDS.maxX >= 550, `Expected expanded North WORLD_BOUNDS, got minZ=${E.WORLD_BOUNDS.minZ}, maxX=${E.WORLD_BOUNDS.maxX}`);
+const expectedNorthLandmarks = [
+  'Mcity Test Facility',
+  'UMTRI',
+  'Kellogg Eye Center',
+  'Kellogg Eye Parking Deck',
+  'Northwood I',
+  'Northwood II',
+  'Northwood III',
+  'Northwood IV',
+  'Northwood V',
+  'Kroger',
+  'Plymouth Green Crossings',
+  'Plum Market',
+  'CVS Pharmacy',
+  'Lucky Kitchen & No Thai! Plaza',
+  "Carson's American Bistro",
+  'Rappourt',
+  'Evergreen Restaurant',
+  'Panera Bread',
+  'DoubleTree by Hilton Ann Arbor North',
+  'Red Roof Inn PLUS+',
+  'Residence Inn Ann Arbor North',
+];
+const mapLabels = new Set(world.mapBuildings.map((b) => b.label).filter(Boolean));
+for (const reqLabel of expectedNorthLandmarks) {
+  assert(mapLabels.has(reqLabel), `Missing North Campus expansion landmark in mapBuildings: '${reqLabel}'`);
+}
+
+// Verify multi-node GPS routing from The Diag to new North Campus & Plymouth Rd destinations
+for (const [destName, tx, tz] of [
+  ['Mcity Test Facility', 428, -432],
+  ['UMTRI', 394, -514],
+  ['Kellogg Eye Center', 80, -245],
+  ['Kroger Plymouth Rd', 26, -678],
+  ['DoubleTree Ann Arbor North', 398, -652],
+  ['Northwood V Townhomes', 240, -782],
+]) {
+  const gps = E.computeGpsPath(10, 52, tx, tz);
+  assert(gps.length >= 5, `Expected multi-node GPS route to ${destName}, got ${gps.length}`);
+}
+
+// Verify drivable waypoints inside Mcity (gates, 4-lane highway loop, roundabout ring, mock RR crossing), DoubleTree portico & Northwood drives are 100% clear of blocking colliders
+const drivableProbePoints = [
+  ['Mcity West Gate', 360, -432],
+  ['Mcity North Gate', 428, -470],
+  ['Mcity South Gate', 428, -394],
+  ['Mcity North Highway Straight', 430, -462.5],
+  ['Mcity South Highway Straight', 430, -401.5],
+  ['Mcity East Highway Straight', 492.5, -432],
+  ['Mcity Roundabout Driving Ring', 428, -422],
+  ['Mcity Mock Railroad Crossing', 464, -432],
+  ['DoubleTree Porte-Cochere Drive-Under', 398, -637],
+  ['Northwood IV Access Loop', -252, -708],
+  ['Northwood V Access Drive', 240, -782],
+];
+for (const [pName, px, pz] of drivableProbePoints) {
+  for (const c of world.colliders) {
+    assert(
+      !(px + 1.2 > c.minX && px - 1.2 < c.maxX && pz + 1.2 > c.minZ && pz - 1.2 < c.maxZ),
+      `Drivable probe '${pName}' (${px},${pz}) blocked by collider '${c.label}'`
+    );
+  }
+}
+print(`CHECK 8G PASSED: North Campus & Plymouth Rd Expansion verified (${expectedNorthLandmarks.length} landmarks, Mcity gates/loop/roundabout/RR crossing drivable, GPS routing active).`);
 """
 
 DOM_MOCK = r"""

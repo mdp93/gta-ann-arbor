@@ -123,6 +123,7 @@ import {
 } from './southSide3D.js';
 import { buildSouthUAndBurnsParkDistrict3D } from './burnsPark3D.js';
 import { buildCentralCampusInfill3D } from './centralInfill3D.js';
+import { buildNorthCampusExpansion3D } from './northExpansion3D.js';
 
 const labelTexCache = new Map();
 
@@ -569,10 +570,16 @@ export function createAnnArborWorldBuilder(scene) {
   }
 
   function buildRoadsAndTerrain() {
-  // 1. TERRAIN & HURON RIVER VALLEY
+  // 1. TERRAIN & HURON RIVER VALLEY (dynamically sized from WORLD_BOUNDS)
+  const terrainCenterX = (WORLD_BOUNDS.minX + WORLD_BOUNDS.maxX) * 0.5;
+  const terrainSpanW = (WORLD_BOUNDS.maxX - WORLD_BOUNDS.minX) + 260;
+  const northSouthEdge = -334.5;
+  const northFarEdge = WORLD_BOUNDS.minZ - 85;
+  const northDepth = northSouthEdge - northFarEdge;
+
   const northGrassMat = createTiledPbrMaterial('grass', {
-    width: 1100,
-    depth: 360,
+    width: terrainSpanW,
+    depth: northDepth,
     tileMeters: 22,
     tintHex: 0x335d36,
     variant: 'natural',
@@ -581,8 +588,8 @@ export function createAnnArborWorldBuilder(scene) {
     normalScale: 0.52,
   });
 
-  const northGround = new THREE.Mesh(new THREE.BoxGeometry(1100, 3, 360), northGrassMat);
-  northGround.position.set(55, -1.5, -514.5);
+  const northGround = new THREE.Mesh(new THREE.BoxGeometry(terrainSpanW, 3, northDepth), northGrassMat);
+  northGround.position.set(terrainCenterX, -1.5, (northSouthEdge + northFarEdge) * 0.5);
   northGround.receiveShadow = true;
   worldGroup.add(northGround);
 
@@ -590,7 +597,7 @@ export function createAnnArborWorldBuilder(scene) {
   const southFarEdge = WORLD_BOUNDS.maxZ + 80;
   const southDepth = southFarEdge - southNorthEdge;
   const southGrassMat = createTiledPbrMaterial('grass', {
-    width: 1160,
+    width: terrainSpanW + 40,
     depth: southDepth,
     tileMeters: 22,
     tintHex: 0x335d36,
@@ -599,16 +606,16 @@ export function createAnnArborWorldBuilder(scene) {
     metalness: 0.0,
     normalScale: 0.52,
   });
-  const southGround = new THREE.Mesh(new THREE.BoxGeometry(1160, 3, southDepth), southGrassMat);
-  southGround.position.set(55, -1.5, (southNorthEdge + southFarEdge) / 2);
+  const southGround = new THREE.Mesh(new THREE.BoxGeometry(terrainSpanW + 40, 3, southDepth), southGrassMat);
+  southGround.position.set(terrainCenterX, -1.5, (southNorthEdge + southFarEdge) / 2);
   southGround.receiveShadow = true;
   worldGroup.add(southGround);
 
   const riverBed = new THREE.Mesh(
-    new THREE.BoxGeometry(1100, 1, RIVER_HALF_WIDTH * 2 + 12),
+    new THREE.BoxGeometry(terrainSpanW, 1, RIVER_HALF_WIDTH * 2 + 12),
     new THREE.MeshStandardMaterial({ color: 0x152c26, roughness: 0.95 })
   );
-  riverBed.position.set(55, -2.6, RIVER_Z);
+  riverBed.position.set(terrainCenterX, -2.6, RIVER_Z);
   worldGroup.add(riverBed);
 
   const waterMat = new THREE.MeshStandardMaterial({
@@ -619,21 +626,21 @@ export function createAnnArborWorldBuilder(scene) {
     opacity: 0.92,
   });
   const waterMesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(1100, RIVER_HALF_WIDTH * 2 + 4, 34, 4),
+    new THREE.PlaneGeometry(terrainSpanW, RIVER_HALF_WIDTH * 2 + 4, 34, 4),
     waterMat
   );
   waterMesh.rotation.x = -Math.PI / 2;
-  waterMesh.position.set(55, -1.35, RIVER_Z);
+  waterMesh.position.set(terrainCenterX, -1.35, RIVER_Z);
   worldGroup.add(waterMesh);
 
   // Sculpted 3D Cut-Limestone Huron River Quays, Waterfront Promenades & Wrought-Iron Divider Barriers!
   // Eliminates coplanar riverbank Z-fighting and physically blocks vehicles & players from falling into the river!
   const quayPaverMat = getMasonryMaterial('#8c4637', '#59271d', { style: 'brick', repeatX: 12, repeatY: 2 });
   const quaySpans = [
-    [-380.0, -121.2], // West of Broadway Bridge (Amtrak, Argo, West North Campus)
-    [-98.8,  10.0],   // Broadway Bridge to Huron River Stunt Ramp gap
-    [26.0,   228.8],  // Huron River Stunt Ramp gap to Fuller Rd Bridge (Gandy Dancer, Moore Music, Medical Bluff)
-    [251.2,  450.0],  // East of Fuller Rd Bridge (Huron Towers & Nichols Arboretum)
+    [WORLD_BOUNDS.minX - 15, -121.2], // West of Broadway Bridge (Amtrak, Argo, West North Campus)
+    [-98.8,  10.0],                   // Broadway Bridge to Huron River Stunt Ramp gap
+    [26.0,   228.8],                  // Huron River Stunt Ramp gap to Fuller Rd Bridge (Gandy Dancer, Kellogg Eye, Medical Bluff)
+    [251.2,  WORLD_BOUNDS.maxX + 15], // East of Fuller Rd Bridge (Huron Towers, Mcity Bluff & Nichols Arboretum)
   ];
 
   for (const bankDir of [-1, 1]) {
@@ -1901,6 +1908,19 @@ export function createAnnArborWorldBuilder(scene) {
   worldGroup.add(gallupPark);
   mapBuildings.push({ x: 168, z: -350.5, w: 96, d: 28, color: '#166534', label: 'Gallup Park' });
 
+  // 8B. NORTH CAMPUS & PLYMOUTH RD EXPANSION — MCITY, UMTRI, KELLOGG EYE CENTER, NORTHWOOD I–V & PLYMOUTH RD CORRIDOR!
+  buildNorthCampusExpansion3D({
+    worldGroup,
+    placeLandmark3D,
+    colliders,
+    mapBuildings,
+    props,
+    animated,
+    makeLabelTexture,
+    addTree,
+    registerCircleCollider,
+  });
+
   // Paved commuter & event parking lot pads + batched white stall striping for ARB Airport, Crisler & North Campus
   buildAdditionalParkingLotPads3D(worldGroup);
 
@@ -1946,7 +1966,7 @@ export function createAnnArborWorldBuilder(scene) {
     if (Math.abs(tx - (-110)) < 22 || Math.abs(tx - 240) < 22) continue;
     const skipNorthBank = (tx > -68 && tx < 40) || (tx > 258 && tx < 328);
     if (!skipNorthBank) addTree(tx, RIVER_Z - 44, 1.1);
-    const skipSouthBank = (tx > -46 && tx < 10) || (tx > 316 && tx < 340);
+    const skipSouthBank = (tx > -46 && tx < 216) || (tx > 316 && tx < 340);
     if (!skipSouthBank) addTree(tx, RIVER_Z + 44, 1.1);
   }
 

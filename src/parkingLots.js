@@ -264,6 +264,79 @@ export const PARKING_LOT_DEFS = [
       { axis: 'x', z: -366.0, x0: 85, x1: 102, spacing: 4.3, heading: 0 },
     ],
   },
+  {
+    id: 'plymouth_kroger',
+    name: 'Kroger Plymouth Rd Plaza',
+    lotType: 'retail',
+    centerX: 26,
+    centerZ: -628,
+    radius: 62,
+    rows: [
+      { axis: 'x', z: -645.0, x0: -15.6, x1: 15.2, spacing: 4.4, heading: 0 },
+      { axis: 'x', z: -645.0, x0: 36.8,  x1: 67.6, spacing: 4.4, heading: 0 },
+      { axis: 'x', z: -628.0, x0: -15.6, x1: 15.2, spacing: 4.4, heading: Math.PI },
+      { axis: 'x', z: -628.0, x0: 36.8,  x1: 67.6, spacing: 4.4, heading: Math.PI },
+      { axis: 'x', z: -611.0, x0: -15.6, x1: 15.2, spacing: 4.4, heading: 0 },
+      { axis: 'x', z: -611.0, x0: 36.8,  x1: 67.6, spacing: 4.4, heading: 0 },
+    ],
+  },
+  {
+    id: 'plymouth_lucky_nothai',
+    name: 'Lucky Kitchen & No Thai! Courtyard Lot',
+    lotType: 'entertainment',
+    centerX: -157.5,
+    centerZ: -608,
+    radius: 36,
+    rows: [
+      { axis: 'x', z: -608.0, x0: -178.85, x1: -135.85, spacing: 4.3, heading: 0 },
+    ],
+  },
+  {
+    id: 'plymouth_plum_market',
+    name: 'Plum Market Plymouth Rd Lot',
+    lotType: 'retail',
+    centerX: 292,
+    centerZ: -613.5,
+    radius: 42,
+    rows: [
+      { axis: 'x', z: -613.5, x0: 264.0, x1: 320.0, spacing: 4.4, heading: 0 },
+    ],
+  },
+  {
+    id: 'plymouth_hotels_north',
+    name: 'Plymouth & Green Hotel Cluster Lots',
+    lotType: 'hotel',
+    centerX: 432,
+    centerZ: -640,
+    radius: 82,
+    rows: [
+      { axis: 'x', z: -612.0, x0: 370.0, x1: 426.0, spacing: 4.4, heading: 0 },
+      { axis: 'x', z: -614.0, x0: 454.2, x1: 489.8, spacing: 4.4, heading: 0 },
+      { axis: 'x', z: -691.5, x0: 404.2, x1: 463.8, spacing: 4.4, heading: 0 },
+    ],
+  },
+  {
+    id: 'umtri_research',
+    name: 'UMTRI Research & Test Fleet Lot',
+    lotType: 'office',
+    centerX: 462,
+    centerZ: -514,
+    radius: 36,
+    rows: [
+      { axis: 'x', z: -514.0, x0: 439.0, x1: 485.0, spacing: 4.4, heading: 0 },
+    ],
+  },
+  {
+    id: 'kellogg_eye_lot',
+    name: 'Kellogg Eye Center Visitor Lot',
+    lotType: 'office',
+    centerX: 193,
+    centerZ: -244.5,
+    radius: 28,
+    rows: [
+      { axis: 'x', z: -244.5, x0: 178.0, x1: 208.0, spacing: 4.4, heading: Math.PI },
+    ],
+  },
 ];
 
 // ============================================================================

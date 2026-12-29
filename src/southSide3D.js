@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {
+  WORLD_BOUNDS,
   UM_GOLF_SAND_ZONES,
   UM_GOLF_WATER_ZONES,
 } from './worldData.js';
@@ -3426,7 +3427,7 @@ export function buildHighwayCorridorRightOfWay3D(worldGroup, makeSign, colliders
     [-362, -315],
     [-285, -15],
     [15,   225],
-    [255,  432],
+    [255,  WORLD_BOUNDS.maxX - 3],
   ];
 
   for (const [x0, x1] of corridorSpans) {

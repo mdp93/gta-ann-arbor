@@ -25,6 +25,13 @@ const TIER1_LANDMARK_PATTERNS = [
   'Huron Towers',
   'Duderstadt',
   'Bursley Hall',
+  'Mcity Test Facility',
+  'UMTRI',
+  'Kellogg Eye Center',
+  'Kroger',
+  'Plum Market',
+  'Lucky Kitchen',
+  'DoubleTree',
   'Zingerman',
   'Amtrak Station',
   'Michigan Theater',
@@ -1049,6 +1056,9 @@ export class MinimapRenderer {
 
     // Priority 3: Clean District Headers (soft gold-blue cartographic headers)
     const districtAnchors = [
+      { name: 'PLYMOUTH RD CORRIDOR', wx: 26, wz: -628 },
+      { name: 'NORTHWOOD HOUSING', wx: -205, wz: -715 },
+      { name: 'MCITY & UMTRI', wx: 430, wz: -432 },
       { name: 'NORTH CAMPUS', wx: 32, wz: -472 },
       { name: 'HURON RIVER', wx: 65, wz: RIVER_Z },
       { name: 'KERRYTOWN & DEPOT', wx: -120, wz: -222 },
@@ -1080,7 +1090,10 @@ export class MinimapRenderer {
 
     // Priority 4: Major Street Corridor Labels (progressive with zoom)
     const streetCorridors = [
+      { name: 'TRAVERWOOD DR', wx: 25, wz: -755, minZoom: 1.4 },
       { name: 'PLYMOUTH RD', wx: 25, wz: -585, minZoom: 1.0 },
+      { name: 'GREEN RD', wx: 515, wz: -535, minZoom: 1.35 },
+      { name: 'BAXTER / HUBBARD RD', wx: 430, wz: -380, minZoom: 1.45 },
       { name: 'BONISTEEL BLVD', wx: 35, wz: -380, minZoom: 1.45 },
       { name: 'BEAL AVE', wx: 162, wz: -485, minZoom: 1.6 },
       { name: 'E HURON ST', wx: -95, wz: -120, minZoom: 1.15 },
@@ -1185,6 +1198,10 @@ export class MinimapRenderer {
     ctx.fillStyle = '#254f2c';
     ctx.fillRect(10 * scale, -18 * scale, 100 * scale, 150 * scale);
     ctx.fillRect(-95 * scale, -569 * scale, 242 * scale, 173 * scale); // North Campus Quad / Gerstacker Grove
+    ctx.fillRect(-298 * scale, -568 * scale, 76 * scale, 176 * scale); // Northwood I & II Wooded Courtyards
+    ctx.fillRect(177 * scale, -694 * scale, 48 * scale, 88 * scale);   // Northwood III Courtyard
+    ctx.fillRect(-288 * scale, -740 * scale, 164 * scale, 62 * scale); // Northwood IV Wooded Enclave
+    ctx.fillRect(176 * scale, -816 * scale, 156 * scale, 48 * scale);  // Northwood V Wooded Enclave
     ctx.fillRect(134 * scale, 254 * scale, 92 * scale, 142 * scale); // Burns Park
     ctx.fillRect(254 * scale, 629 * scale, 97 * scale, 162 * scale); // Buhr Park
     ctx.fillRect(379 * scale, 631 * scale, 50 * scale, 158 * scale); // Buhr Park East Meadow
@@ -1307,8 +1324,13 @@ export class MinimapRenderer {
       ctx.restore();
     }
 
-    // Briarwood Mall Ring Road / Parking Expanse, East Eisenhower Lots, Costco Parking Lot & ARB Airport Tarmac/Taxiways
+    // Briarwood Mall Ring Road / Parking Expanse, East Eisenhower Lots, Costco Parking Lot, ARB Airport, Plymouth Plazas & Mcity Track!
     ctx.fillStyle = detailed ? '#262f3d' : '#2d3644';
+    ctx.fillRect(-22 * scale, -655 * scale, 96 * scale, 53 * scale);   // Kroger Plymouth Rd Lot
+    ctx.fillRect(-186 * scale, -625 * scale, 57 * scale, 24 * scale);  // Lucky Kitchen & No Thai! Lot
+    ctx.fillRect(258 * scale, -627 * scale, 68 * scale, 26 * scale);   // Plum Market Lot
+    ctx.fillRect(364 * scale, -639 * scale, 132 * scale, 38 * scale);  // DoubleTree & Red Roof Inn Lots
+    ctx.fillRect(360 * scale, -470 * scale, 140 * scale, 76 * scale);  // Mcity Test Track Compound
     ctx.fillRect(-285 * scale, 630 * scale, 270 * scale, 160 * scale); // Briarwood Ring Road & Lots
     ctx.fillRect(14 * scale, 630 * scale, 92 * scale, 160 * scale);    // Revel & Roll, Kensington & Victors Way Lots
     ctx.fillRect(134 * scale, 630 * scale, 92 * scale, 160 * scale);   // Boardwalk Office Park Lots
@@ -1323,6 +1345,12 @@ export class MinimapRenderer {
       ctx.strokeStyle = 'rgba(250, 204, 21, 0.32)';
       ctx.lineWidth = 1.3;
       ctx.strokeRect(-262 * scale, 648 * scale, 224 * scale, 124 * scale);
+      // Mcity 4-lane mini highway loop & central roundabout outline on Full Map
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.48)';
+      ctx.strokeRect(367.5 * scale, -462.5 * scale, 125 * scale, 61 * scale);
+      ctx.beginPath();
+      ctx.arc(428 * scale, -432 * scale, 13.5 * scale, 0, Math.PI * 2);
+      ctx.stroke();
     }
 
     // Road casing + asphalt fill for crisp cartographic contrast
