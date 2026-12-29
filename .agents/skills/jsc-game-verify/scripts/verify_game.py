@@ -84,6 +84,7 @@ MODULES = [
     'burnsPark3D.js',
     'centralInfill3D.js',
     'streetscape.js',
+    'potholes.js',
     'environment.js',
     'parkingLots.js',
     'worldBuilder.js',
@@ -1094,6 +1095,66 @@ for (const [pName, px, pz] of drivableProbePoints) {
   }
 }
 print(`CHECK 8G PASSED: North Campus & Plymouth Rd Expansion verified (${expectedNorthLandmarks.length} landmarks, Mcity gates/loop/roundabout/RR crossing drivable, GPS routing active).`);
+
+// --- CHECK 8H: Ann Arbor Potholes (Real-World Corridor Distribution, Rain Puddles, Suspension Physics & Audio) ---
+assert(Array.isArray(world.potholes) && world.potholes.length >= 60, `Expected >=60 potholes across Ann Arbor, got ${world.potholes?.length}`);
+assert(typeof world.forEachNearbyPothole === 'function', 'world.forEachNearbyPothole missing');
+assert(typeof world.setPotholeRainMode === 'function', 'world.setPotholeRainMode missing');
+
+const potholeByRoad = {};
+for (const p of world.potholes) {
+  potholeByRoad[p.roadName] = (potholeByRoad[p.roadName] || 0) + 1;
+}
+assert(potholeByRoad['Plymouth Rd'] >= 6, `Expected Plymouth Rd potholes, got ${potholeByRoad['Plymouth Rd'] || 0}`);
+assert(potholeByRoad['S State St'] >= 6, `Expected S State St potholes, got ${potholeByRoad['S State St'] || 0}`);
+assert((potholeByRoad['W Ellsworth Rd'] || 0) + (potholeByRoad['E Ellsworth Rd'] || 0) >= 6, 'Expected Ellsworth Rd potholes');
+assert((potholeByRoad['E Stadium Blvd'] || 0) + (potholeByRoad['Packard St'] || 0) + (potholeByRoad['Hill St'] || 0) >= 6, 'Expected Washtenaw/Packard/Stadium corridor potholes');
+
+// Verify rain mode toggle does not throw
+world.setPotholeRainMode(true);
+world.setPotholeRainMode(false);
+
+// Verify vehicle physics: two-wheeler jolts harder than heavy bus, steering tug, camera shake, damage & toast cooldown
+const deepHole = world.potholes.find((p) => p.depth >= 0.72);
+assert(Boolean(deepHole), 'Expected at least one deep pothole (depth >= 0.72)');
+const origPotholeToast = vehicleMgr.onToast;
+const origPotholeThud = audio.playPotholeThud;
+const potholeToasts = [];
+let potholeThuds = 0;
+vehicleMgr.onToast = (msg) => potholeToasts.push(msg);
+audio.playPotholeThud = () => { potholeThuds++; };
+vehicleMgr._lastPotholeToastAt = -99;
+
+function probePotholeHit(typeId) {
+  const v = vehicleMgr.spawnVehicle(typeId, deepHole.x - 0.35, deepHole.z - 0.4, 0);
+  v.isPlayerControlled = true;
+  v.speed = 46;
+  const startHp = v.hp;
+  const startHeading = v.heading;
+  let shakes = 0;
+  vehicleMgr.updatePlayerVehicle(v, 0.016, { forward: true }, { onCameraShake: () => { shakes++; } });
+  const res = {
+    dipVel: v.potholeDipVel,
+    roll: Math.abs(v.bodyRoll),
+    pitch: Math.abs(v.bodyPitch),
+    headingDelta: Math.abs(v.heading - startHeading),
+    dmg: startHp - v.hp,
+    shakes,
+  };
+  vehicleMgr.removeVehicle(v);
+  return res;
+}
+
+const scooterHit = probePotholeHit('scooter');
+const busHit = probePotholeHit('blue_bus');
+vehicleMgr.onToast = origPotholeToast;
+audio.playPotholeThud = origPotholeThud;
+
+assert(scooterHit.dipVel < busHit.dipVel, `Expected scooter dipVel (${scooterHit.dipVel}) sharper than bus (${busHit.dipVel})`);
+assert(scooterHit.shakes >= 1 && scooterHit.headingDelta > 0 && scooterHit.dmg > 0, 'Expected shake, steering tug & heavy-hit wear on scooter');
+assert(potholeThuds >= 2, `Expected pothole thud SFX calls, got ${potholeThuds}`);
+assert(potholeToasts.length === 1 && potholeToasts[0].includes('POTHOLE'), `Expected 1 throttled pothole toast, got ${JSON.stringify(potholeToasts)}`);
+print(`CHECK 8H PASSED: Ann Arbor Potholes verified (${world.potholes.length} potholes, ${world.potholePatches.length} cold-patches, Plymouth=${potholeByRoad['Plymouth Rd']}, S State=${potholeByRoad['S State St']}, Ellsworth=${(potholeByRoad['W Ellsworth Rd']||0)+(potholeByRoad['E Ellsworth Rd']||0)}, scooter jolt ${scooterHit.dipVel.toFixed(2)} vs bus ${busHit.dipVel.toFixed(2)}).`);
 """
 
 DOM_MOCK = r"""

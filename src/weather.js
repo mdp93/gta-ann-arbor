@@ -204,6 +204,11 @@ export class WeatherController {
       r.mat.metalness = mode.roadMetalness;
     }
 
+    // Reflective rain puddle glints inside deep Ann Arbor potholes during rainstorms
+    if (this.world && typeof this.world.setPotholeRainMode === 'function') {
+      this.world.setPotholeRainMode(mode.id === 'rain');
+    }
+
     // Snow-blanketed Michigan grass & frost-dusted trees during Winter Blizzard!
     for (const n of this.cachedNatureMats) {
       if (mode.id === 'snow') {

@@ -2025,6 +2025,8 @@ export class VehicleManager {
       scene.add(this.playerHeadlight.target);
     }
     this.headlightsForced = false;
+    this.potholeClock = 0;
+    this._lastPotholeToastAt = -10;
   }
 
   spawnVehicle(typeId, x, z, heading = 0, opts = {}) {
@@ -3330,6 +3332,119 @@ export class VehicleManager {
       v.speed *= Math.max(0.92, 1 - 0.35 * dt);
     }
 
+    // Ann Arbor Pothole suspension jolt, steering tug, camera shake, heavy-hit wear & thud SFX
+    if (v.potholeDip === undefined) v.potholeDip = 0;
+    if (v.potholeDipVel === undefined) v.potholeDipVel = 0;
+    if (Math.abs(v.potholeDip) > 0.0005 || Math.abs(v.potholeDipVel) > 0.0005) {
+      // Underdamped suspension spring: quick dip into crater followed by brief upward rebound hop
+      const springK = 115;
+      const springDamp = 11.5;
+      const acc = -springK * v.potholeDip - springDamp * v.potholeDipVel;
+      v.potholeDipVel += acc * dt;
+      v.potholeDip += v.potholeDipVel * dt;
+      v.potholeDip = Math.max(-0.26, Math.min(0.28, v.potholeDip));
+    } else {
+      v.potholeDip = 0;
+      v.potholeDipVel = 0;
+    }
+
+    if (isPlayer) {
+      this.potholeClock += dt;
+      if (v.y <= 0.1 && Math.abs(v.speed) > 4.5 && this.world?.forEachNearbyPothole) {
+        const absSpd = Math.abs(v.speed);
+        const halfW = v.spec.width * 0.5;
+        const halfL = v.spec.length * 0.5;
+        const lastHitAt = v._lastPotholeHitAt ?? -10;
+        const lastHitId = v._lastPotholeId ?? -1;
+
+        // Motorcycles / two-wheelers feel noticeably sharper jolts than heavy SUVs / buses
+        let joltMult = 1.0;
+        if (v.spec.bodyStyle === 'scooter' || v.spec.mass < 0.7) {
+          joltMult = 1.55;
+        } else if (v.spec.bodyStyle === 'bus' || v.spec.bodyStyle === 'swat' || v.spec.mass >= 3.0) {
+          joltMult = 0.45;
+        } else if (v.spec.bodyStyle === 'police_suv' || v.spec.bodyStyle === 'sprinter' || v.spec.bodyStyle === 'limo' || v.spec.mass >= 1.7) {
+          joltMult = 0.68;
+        }
+
+        if (this.potholeClock - lastHitAt >= 0.11) {
+          let hitPothole = null;
+          let hitLocalLeft = 0;
+
+          this.world.forEachNearbyPothole(v.x, v.z, halfL + 1.8, (p) => {
+            if (hitPothole) return;
+            if (p.id === lastHitId && this.potholeClock - lastHitAt < 0.65) return;
+            const relX = p.x - v.x;
+            const relZ = p.z - v.z;
+            const localF = relX * fx + relZ * fz;
+            const localLeft = relX * fz - relZ * fx;
+            // Check wheel track footprint so players can cleanly swerve/slalom around potholes!
+            if (Math.abs(localF) <= halfL + p.r * 0.55 && Math.abs(localLeft) <= halfW + p.r * 0.62) {
+              hitPothole = p;
+              hitLocalLeft = localLeft;
+            }
+          });
+
+          if (hitPothole) {
+            v._lastPotholeHitAt = this.potholeClock;
+            v._lastPotholeId = hitPothole.id;
+
+            const speedNorm = Math.min(1.0, (absSpd - 4.0) / 50.0);
+            const hitStrength = hitPothole.depth * (0.34 + 0.66 * speedNorm) * joltMult;
+            const wheelSide = hitLocalLeft >= 0 ? 1 : -1; // +1 = left wheel, -1 = right wheel
+            const travelSign = Math.sign(v.speed) || 1;
+            const isHeavyHit = hitPothole.depth >= 0.66 && absSpd >= 34;
+
+            // 1. Suspension jolt: vertical dip/hop + pitch & asymmetric roll kick
+            v.potholeDipVel = Math.max(-2.6, Math.min(-0.55, -1.45 * hitStrength));
+            if (v.bodyGroup) {
+              v.bodyPitch = Math.max(-0.14, Math.min(0.16, (v.bodyPitch || 0) + (0.036 + 0.052 * hitStrength) * travelSign));
+              v.bodyRoll = Math.max(-0.16, Math.min(0.16, (v.bodyRoll || 0) - wheelSide * (0.032 + 0.055 * hitStrength)));
+            }
+
+            // 2. Speed bump drag
+            const speedLoss = Math.min(0.14, (0.025 + 0.068 * hitPothole.depth * speedNorm) * Math.min(1.3, joltMult));
+            v.speed *= (1 - speedLoss);
+
+            // 3. Brief subtle steering tug toward the wheel that dropped into the pothole
+            const tugRad = Math.min(0.085, (0.015 + 0.034 * hitStrength)) * wheelSide * travelSign;
+            v.heading += tugRad;
+
+            // 4. Camera shake
+            if (playerState?.onCameraShake) {
+              playerState.onCameraShake(
+                Math.min(0.38, 0.075 + hitStrength * 0.21),
+                Math.min(0.22, 0.09 + hitStrength * 0.09)
+              );
+            }
+
+            // 5. Punchy suspension thud / clunk SFX
+            if (typeof this.audio.playPotholeThud === 'function') {
+              this.audio.playPotholeThud(Math.min(1.0, 0.24 + hitStrength * 0.72), isHeavyHit);
+            } else {
+              this.audio.playCurbThump(Math.min(1.0, 0.3 + hitStrength * 0.65));
+            }
+
+            // 6. Rain splash or dusty gravel puff on deeper impacts
+            if (hitPothole.depth >= 0.52 && absSpd > 14) {
+              const sprayHex = this.weatherMode === 'rain' ? 0xbae6fd : 0x78716c;
+              this.emitSmoke(hitPothole.x, 0.26, hitPothole.z, sprayHex, 0.58, 0.26);
+            }
+
+            // 7. Heavy high-speed hit: minor vehicle wear/damage + throttled Michigan toast
+            if (isHeavyHit) {
+              const wearDmg = Math.min(14, (3.2 + hitPothole.depth * 4.8) * (absSpd / 55) * Math.min(1.3, joltMult));
+              this.damageVehicle(v, wearDmg, false);
+              if (this.onToast && this.potholeClock - this._lastPotholeToastAt >= 6.5) {
+                this._lastPotholeToastAt = this.potholeClock;
+                this.onToast('OUCH! MICHIGAN POTHOLE', 'warn');
+              }
+            }
+          }
+        }
+      }
+    }
+
     // Tier-1 Solid Circle Colliders (tree trunks, heavy utility/signal/floodlight poles, statues, bollards) via O(1) spatial grid
     if (this.world?.forEachNearbyCircleCollider) {
       this.world.forEachNearbyCircleCollider(v.x, v.z, r + 1.1, (c) => {
@@ -3482,7 +3597,7 @@ export class VehicleManager {
       }
     }
 
-    v.mesh.position.set(v.x, v.y + (v.curbLift || 0), v.z);
+    v.mesh.position.set(v.x, v.y + (v.curbLift || 0) + (v.potholeDip || 0), v.z);
     v.mesh.rotation.y = v.heading;
   }
 

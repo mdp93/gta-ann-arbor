@@ -147,6 +147,7 @@ export class SoundEngine {
     this.lastScreech = 0;
     this.lastTrunkThud = 0;
     this.lastPropKnock = 0;
+    this.lastPotholeThud = 0;
 
     // Dedicated lookahead timer decoupled from requestAnimationFrame
     this._radioTimerId = null;
@@ -711,6 +712,36 @@ export class SoundEngine {
     osc.start(t0);
     osc.stop(t0 + 0.11);
     this.noise(0.055, vol * 0.35, 340);
+  }
+
+  playPotholeThud(intensity = 0.6, isHeavy = false) {
+    if (!this.ready) return;
+    const now = this.ctx.currentTime;
+    if (now - this.lastPotholeThud < 0.09) return;
+    this.lastPotholeThud = now;
+
+    const clamped = Math.max(0.2, Math.min(1.0, intensity));
+    const vol = Math.min(0.42, 0.13 + clamped * 0.25);
+
+    // 1. Punchy tire drop & spring compression thud (fast low-frequency pitch dive)
+    const thudOsc = this.ctx.createOscillator();
+    const thudGain = this.ctx.createGain();
+    thudOsc.type = 'triangle';
+    thudOsc.frequency.setValueAtTime(148 + clamped * 26, now);
+    thudOsc.frequency.exponentialRampToValueAtTime(38, now + 0.095);
+    thudGain.gain.setValueAtTime(vol, now);
+    thudGain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+    thudOsc.connect(thudGain);
+    thudGain.connect(this.master);
+    thudOsc.start(now);
+    thudOsc.stop(now + 0.13);
+
+    // 2. Suspension strut bottom-out metallic clunk + gravel rattle burst
+    this.tone(isHeavy ? 195 : 235, isHeavy ? 0.075 : 0.05, 'square', vol * (isHeavy ? 0.34 : 0.2), now + 0.012);
+    this.noise(isHeavy ? 0.12 : 0.075, vol * (isHeavy ? 0.72 : 0.46), isHeavy ? 460 : 560, now);
+    if (isHeavy) {
+      this.tone(410, 0.06, 'triangle', vol * 0.28, now + 0.02);
+    }
   }
 
   playExplosion() {

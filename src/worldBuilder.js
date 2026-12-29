@@ -12,6 +12,7 @@ import {
   ROADS,
 } from './worldData.js';
 import { buildRealisticStreetsAndSigns } from './streetscape.js';
+import { buildAnnArborPotholes } from './potholes.js';
 import { buildAdditionalParkingLotPads3D, PARKING_LOT_DEFS } from './parkingLots.js';
 import { createTiledPbrMaterial } from './pbrTextures.js';
 import {
@@ -569,6 +570,8 @@ export function createAnnArborWorldBuilder(scene) {
     });
   }
 
+  let potholeSystem = null;
+
   function buildRoadsAndTerrain() {
   // 1. TERRAIN & HURON RIVER VALLEY (dynamically sized from WORLD_BOUNDS)
   const terrainCenterX = (WORLD_BOUNDS.minX + WORLD_BOUNDS.maxX) * 0.5;
@@ -726,6 +729,9 @@ export function createAnnArborWorldBuilder(scene) {
 
   // 2. LANE-MARKED STREETS, GREEN BIKE LANES, RAISED SIDEWALKS & STREET SIGNS
   buildRealisticStreetsAndSigns(worldGroup, colliders, props, registerCircleCollider);
+
+  // 2B. AUTHENTIC ANN ARBOR POTHOLES & COLD-PATCH ASPHALT DECALS
+  potholeSystem = buildAnnArborPotholes(worldGroup);
 
   // UM Blue Bus Shelters
   function addBusShelter(x, z, rotY = 0) {
@@ -2280,6 +2286,14 @@ export function createAnnArborWorldBuilder(scene) {
     props,
     ramps,
     trees,
+    potholes: potholeSystem ? potholeSystem.potholes : [],
+    potholePatches: potholeSystem ? potholeSystem.patches : [],
+    forEachNearbyPothole(x, z, searchRadius, cb) {
+      if (potholeSystem) potholeSystem.forEachNearbyPothole(x, z, searchRadius, cb);
+    },
+    setPotholeRainMode(isRain) {
+      if (potholeSystem) potholeSystem.setRainMode(isRain);
+    },
     registerCircleCollider,
     pruneCircleColliders,
     forEachNearbyCircleCollider(x, z, searchRadius, cb) {
