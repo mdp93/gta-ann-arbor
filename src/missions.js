@@ -102,6 +102,39 @@ export const MISSION_DEFS = [
     startZ: 24,
     reward: 6200,
   },
+  {
+    id: 'mcity_autonomous_hijack',
+    shortLabel: 'H',
+    title: 'Autonomous Hijack',
+    category: 'campus',
+    order: 8,
+    requires: ['rooftop_sky_run'],
+    startX: 476,
+    startZ: -594.5,
+    reward: 5600,
+  },
+  {
+    id: 'plymouth_takeout_dash',
+    shortLabel: 'F',
+    title: 'Plymouth Rd Takeout Dash',
+    category: 'campus',
+    order: 9,
+    requires: ['mcity_autonomous_hijack'],
+    startX: -158,
+    startZ: -750,
+    reward: 4800,
+  },
+  {
+    id: 'doubletree_valet_sting',
+    shortLabel: 'W',
+    title: 'DoubleTree Valet Sting',
+    category: 'campus',
+    order: 10,
+    requires: ['plymouth_takeout_dash'],
+    startX: 630,
+    startZ: -662,
+    reward: 5800,
+  },
 
   // --- Act 2 / Downtown & Heist Chain ---
   {
@@ -438,6 +471,44 @@ function createGolfFlagCheckpointMesh() {
   group.userData.flagPivot = flagPivot;
   group.userData.ring = ring;
   return group;
+}
+
+function createAutonomousLidarRig() {
+  const rig = new THREE.Group();
+  const rackMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.55 });
+  const headMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.3, metalness: 0.7 });
+  const lensMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+  const scanMat = new THREE.MeshBasicMaterial({
+    color: 0x38bdf8,
+    transparent: true,
+    opacity: 0.42,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+
+  // Low-profile roof sensor rack bar
+  const rack = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.08, 0.52), rackMat);
+  rack.position.y = 0.04;
+  rig.add(rack);
+
+  // Spinning Velodyne-style LiDAR puck assembly
+  const spinner = new THREE.Group();
+  spinner.position.y = 0.24;
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.14, 14), rackMat);
+  const head = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.22, 16), headMat);
+  head.position.y = 0.16;
+  const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.208, 0.208, 0.07, 16), lensMat);
+  lens.position.y = 0.16;
+  const emitter = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.05, 0.08), new THREE.MeshBasicMaterial({ color: 0xffcb05 }));
+  emitter.position.y = 0.29;
+  const scanRing = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.85, 22), scanMat);
+  scanRing.rotation.x = -Math.PI / 2;
+  scanRing.position.y = 0.15;
+  spinner.add(base, head, lens, emitter, scanRing);
+  rig.add(spinner);
+
+  rig.userData.spinner = spinner;
+  return rig;
 }
 
 export class MissionManager {
@@ -1298,6 +1369,131 @@ export class MissionManager {
         this.active.targetPos = { x: this.active.jetpackPos.x, z: this.active.jetpackPos.z };
         this.cb.onToast('Grab the prototype jetpack on The Diag Plaza, then soar over Ann Arbor!');
       }
+    } else if (def.id === 'mcity_autonomous_hijack') {
+      // Prototype white autonomous test SUV inside Mcity South Main Gate with spinning roof LiDAR puck
+      const suv = this.vehicleMgr.spawnVehicle('student_car', 491, -624, Math.PI, {
+        isParked: true,
+        isMissionVehicle: true,
+        maxHp: 300,
+        color: 0xf8fafc,
+        variant: 'crossover',
+        label: 'MCITY AUTONOMOUS SUV',
+      });
+      const lidarRig = createAutonomousLidarRig();
+      lidarRig.position.set(0, 1.56, -0.18);
+      if (suv.bodyGroup) {
+        suv.bodyGroup.add(lidarRig);
+      } else {
+        suv.mesh.add(lidarRig);
+      }
+      this.active.suv = suv;
+      this.active.lidarSpinner = lidarRig.userData.spinner;
+      this.active.spawnedVehicles.push(suv);
+
+      // Rival Mcity security/test engineers near the staging lane
+      for (const [gx, gz] of [[484, -626], [498, -626]]) {
+        const g = this.pedMgr.spawnPed(gx, gz, { role: 'rival', missionTag: def.id });
+        this.active.spawnedPeds.push(g);
+      }
+
+      // Fast Mcity track lap: Mini Roundabout -> Mock Railroad Crossing -> Fake Highway Curve -> West Gate
+      this.active.checkpoints = [
+        { x: 491,   z: -660,   label: 'Mcity Mini Roundabout' },
+        { x: 521,   z: -649.5, label: 'Mcity Mock Railroad Crossing' },
+        { x: 543.5, z: -686,   label: 'Mcity Fake Highway Curve' },
+        { x: 442,   z: -649.5, label: 'Mcity West Gate Exit' },
+      ];
+      this.active.cpIdx = 0;
+      this.active.umtriPoint = { x: 356, z: -594.5, label: 'UMTRI Research Complex (Baxter Rd)' };
+      this.active.dropPos = { x: 45.5, z: -353.0, label: 'Huron Towers Research Garage' };
+      this.active.timer = 155;
+      this.active.progress = 0;
+      this.active.objective = 'Enter Mcity & steal the prototype Autonomous Test SUV!';
+      this.active.targetPos = { x: suv.x, z: suv.z };
+      this.cb.onToast('Head through the Mcity South Gate and hijack the white LiDAR test SUV!');
+    } else if (def.id === 'plymouth_takeout_dash') {
+      // Zippy orange takeout hatchback in the Lucky Kitchen & No Thai! front parking apron
+      const car = this.vehicleMgr.spawnVehicle('student_car', -146, -750, Math.PI / 2, {
+        isParked: true,
+        isMissionVehicle: true,
+        maxHp: 240,
+        color: 0xea580c,
+        variant: 'hatch',
+        label: 'TAKEOUT EXPRESS HATCH',
+      });
+      this.active.car = car;
+      this.active.spawnedVehicles.push(car);
+
+      // Multi-stop run past Kroger & weaving through wooded Northwood I–V apartment courtyards
+      this.active.stops = [
+        { x: 186, z: -780.5, label: 'Kroger Traver Village Curbside' },
+        { x: 354, z: -535,   label: 'Northwood V Wooded Townhomes (Stone Rd)' },
+        { x: 210, z: -668,   label: 'Northwood IV Courtyard (McIntyre Dr)' },
+        { x: 82,  z: -638,   label: 'Northwood II Courtyard (Cram Place)' },
+        { x: -31, z: -638,   label: 'Northwood III Courtyard (Murfin Ave)' },
+      ];
+      this.active.stopIdx = 0;
+      this.active.timer = 145;
+      this.active.progress = 0;
+      this.active.objective = 'Hop into the Takeout Express Hatch at Lucky Kitchen & No Thai!';
+      this.active.targetPos = { x: car.x, z: car.z };
+      this.cb.onToast('Hot Pad Thai & General Tso loaded! Keep collisions light for a bigger tip bonus!');
+    } else if (def.id === 'doubletree_valet_sting') {
+      // Fast getaway GT staged at the west end of the DoubleTree front valet loop
+      const getaway = this.vehicleMgr.spawnVehicle('wolverine_gt', 612, -662, Math.PI, {
+        isParked: true,
+        isMissionVehicle: true,
+        maxHp: 280,
+      });
+      this.active.getaway = getaway;
+      this.active.spawnedVehicles.push(getaway);
+
+      // Fleeing rival courier circling the DoubleTree front valet apron with glowing briefcase
+      const courier = this.pedMgr.spawnPed(648, -662, {
+        role: 'civilian',
+        archetypeKind: 'jogger',
+        missionTag: def.id,
+      });
+      courier.baseSpeed = 5.8;
+      courier.quadWaypoints = [
+        { x: 648, z: -662 },
+        { x: 652, z: -674 },
+        { x: 608, z: -674 },
+        { x: 608, z: -654 },
+        { x: 648, z: -654 },
+      ];
+      courier.quadWpIdx = 1;
+      courier.quadWpDir = 1;
+
+      const courierRing = new THREE.Mesh(
+        new THREE.RingGeometry(0.55, 0.85, 18),
+        new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide })
+      );
+      courierRing.rotation.x = -Math.PI / 2;
+      courierRing.position.y = 0.16;
+      courier.mesh.add(courierRing);
+
+      const caseProp = new THREE.Mesh(
+        new THREE.BoxGeometry(0.42, 0.34, 0.16),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+      );
+      caseProp.position.set(0.36, 0.95, 0.16);
+      courier.mesh.add(caseProp);
+
+      this.active.courier = courier;
+      this.active.spawnedPeds.push(courier);
+
+      // Rival valet guard backing up the courier
+      const guard = this.pedMgr.spawnPed(644, -658, { role: 'rival', missionTag: def.id });
+      this.active.spawnedPeds.push(guard);
+
+      // Safe drop-off at the west end of Plymouth Rd (off Upland/Murfin apron)
+      this.active.dropPos = { x: -194, z: -742, label: 'West Plymouth Rd Safe Drop' };
+      this.active.timer = 140;
+      this.active.progress = 0;
+      this.active.objective = 'Intercept the rival courier at the DoubleTree valet loop & grab the briefcase!';
+      this.active.targetPos = { x: courier.x, z: courier.z };
+      this.cb.onToast('Rival courier spotted under the DoubleTree canopy! Grab their briefcase & run west down Plymouth Rd!');
     }
   }
 
@@ -2259,10 +2455,201 @@ export class MissionManager {
       }
     }
 
-    // Recompute GPS path along Ann Arbor roads every 0.35s (skip road routing during aerial/golf-course sprints)
+    // Mission 24: Autonomous Hijack (Campus Chain #8 — Mcity & UMTRI)
+    else if (m.def.id === 'mcity_autonomous_hijack') {
+      if (m.suv.destroyed) {
+        this.failMission('The prototype Autonomous Test SUV was destroyed!');
+        return;
+      }
+      if (m.lidarSpinner) {
+        m.lidarSpinner.rotation.y = t * 9.5;
+      }
+      const integrityPct = Math.max(0, Math.min(100, Math.round((m.suv.hp / m.suv.maxHp) * 100)));
+
+      if (m.stage === 0) {
+        m.targetPos = { x: m.suv.x, z: m.suv.z };
+        m.objective = 'Enter Mcity & steal the prototype Autonomous Test SUV!';
+        this.objectiveBeacon.visible = true;
+        this.objectiveBeacon.position.set(m.suv.x, 0, m.suv.z);
+        if (player.inVehicle === m.suv) {
+          m.stage = 1;
+          const cp0 = m.checkpoints[0];
+          m.targetPos = { x: cp0.x, z: cp0.z };
+          m.objective = `Mcity Lap 1/${m.checkpoints.length}: ${cp0.label}`;
+          this.gpsTimer = 0;
+          this.cb.onToast('LiDAR online! Tear through Mcity: Roundabout, Mock Railroad & Highway Curve!');
+        }
+      } else if (m.stage === 1) {
+        if (player.inVehicle !== m.suv) {
+          m.objective = 'Get back inside the Mcity Autonomous Test SUV!';
+          m.targetPos = { x: m.suv.x, z: m.suv.z };
+          this.objectiveBeacon.visible = true;
+          this.objectiveBeacon.position.set(m.suv.x, 0, m.suv.z);
+        } else {
+          const cp = m.checkpoints[m.cpIdx];
+          m.targetPos = { x: cp.x, z: cp.z };
+          m.progress = (m.cpIdx / (m.checkpoints.length + 2)) * 100;
+          m.objective = `Mcity Lap ${m.cpIdx + 1}/${m.checkpoints.length}: ${cp.label}`;
+          this.objectiveBeacon.visible = true;
+          this.objectiveBeacon.position.set(cp.x, 0, cp.z);
+
+          if (Math.hypot(player.x - cp.x, player.z - cp.z) < 11.5) {
+            this.audio.playCash();
+            m.cpIdx++;
+            if (m.cpIdx >= m.checkpoints.length) {
+              m.stage = 2;
+              m.progress = 70;
+              this.policeMgr.setWantedLevel(player, 2, 'MCITY PROTOTYPE THEFT — 2 STARS');
+              m.targetPos = m.umtriPoint;
+              this.gpsTimer = 0;
+              this.cb.onToast('Mcity telemetry tripped! Blast past UMTRI on Baxter Rd & shake the 2-star pursuit!');
+            } else {
+              const nxt = m.checkpoints[m.cpIdx];
+              this.cb.onToast(`Mcity CP ${m.cpIdx}/${m.checkpoints.length} cleared! Next: ${nxt.label}`);
+            }
+          }
+        }
+      } else if (m.stage === 2) {
+        if (player.inVehicle !== m.suv) {
+          m.objective = 'Get back inside the Mcity Autonomous Test SUV!';
+          m.targetPos = { x: m.suv.x, z: m.suv.z };
+          this.objectiveBeacon.visible = true;
+          this.objectiveBeacon.position.set(m.suv.x, 0, m.suv.z);
+        } else {
+          m.targetPos = m.umtriPoint;
+          m.progress = 75;
+          m.objective = 'Escape west past UMTRI (2901 Baxter Rd) with the prototype SUV!';
+          this.objectiveBeacon.visible = true;
+          this.objectiveBeacon.position.set(m.umtriPoint.x, 0, m.umtriPoint.z);
+          if (Math.hypot(player.x - m.umtriPoint.x, player.z - m.umtriPoint.z) < 14.0) {
+            m.stage = 3;
+            m.progress = 85;
+            this.audio.playCash();
+            this.gpsTimer = 0;
+            this.cb.onToast('Past UMTRI! Lose the 2-star wanted level & deliver the SUV to Huron Towers Garage!');
+          }
+        }
+      } else if (m.stage === 3) {
+        if (player.inVehicle !== m.suv) {
+          m.objective = 'Get back inside the Mcity Autonomous Test SUV!';
+          m.targetPos = { x: m.suv.x, z: m.suv.z };
+          this.objectiveBeacon.visible = true;
+          this.objectiveBeacon.position.set(m.suv.x, 0, m.suv.z);
+        } else if (player.wantedLevel > 0) {
+          m.objective = "Shake AAPD 2-star pursuit before delivering to Huron Towers Garage!";
+          m.targetPos = { x: m.dropPos.x, z: m.dropPos.z };
+          this.objectiveBeacon.visible = true;
+          this.objectiveBeacon.position.set(m.dropPos.x, 0, m.dropPos.z);
+        } else {
+          m.objective = `Deliver the clean Mcity SUV to ${m.dropPos.label} (Chassis: ${integrityPct}%)`;
+          m.targetPos = { x: m.dropPos.x, z: m.dropPos.z };
+          m.progress = 95;
+          this.objectiveBeacon.visible = true;
+          this.objectiveBeacon.position.set(m.dropPos.x, 0, m.dropPos.z);
+          if (Math.hypot(player.x - m.dropPos.x, player.z - m.dropPos.z) < 9.0) {
+            const bonus = integrityPct >= 85 ? 1200 : integrityPct >= 65 ? 600 : 0;
+            const bonusLabel = bonus > 0 ? `+$${bonus.toLocaleString()} Pristine LiDAR Bonus (${integrityPct}%)` : '';
+            this.completeMission(player, bonus, bonusLabel);
+            return;
+          }
+        }
+      }
+    }
+
+    // Mission 25: Plymouth Rd Takeout Dash (Campus Chain #9 — Plymouth Rd & Northwood I–V)
+    else if (m.def.id === 'plymouth_takeout_dash') {
+      if (m.car.destroyed) {
+        this.failMission('The Takeout Express hatchback was wrecked!');
+        return;
+      }
+      const foodIntegrity = Math.max(0, Math.min(100, Math.round((m.car.hp / m.car.maxHp) * 100)));
+
+      if (m.stage === 0) {
+        m.targetPos = { x: m.car.x, z: m.car.z };
+        m.objective = 'Hop into the Takeout Express Hatch at Lucky Kitchen & No Thai!';
+        this.objectiveBeacon.visible = true;
+        this.objectiveBeacon.position.set(m.car.x, 0, m.car.z);
+        if (player.inVehicle === m.car) {
+          m.stage = 1;
+          const s0 = m.stops[0];
+          m.targetPos = { x: s0.x, z: s0.z };
+          this.gpsTimer = 0;
+          this.cb.onToast(`Delivery 1/${m.stops.length}: Head east to ${s0.label}!`);
+        }
+      } else if (m.stage === 1) {
+        if (player.inVehicle !== m.car) {
+          m.objective = `Get back in the Takeout Express Hatch! (Food Integrity: ${foodIntegrity}%)`;
+          m.targetPos = { x: m.car.x, z: m.car.z };
+          this.objectiveBeacon.visible = true;
+          this.objectiveBeacon.position.set(m.car.x, 0, m.car.z);
+        } else {
+          const curStop = m.stops[m.stopIdx];
+          m.targetPos = { x: curStop.x, z: curStop.z };
+          m.progress = (m.stopIdx / m.stops.length) * 100;
+          m.objective = `Stop ${m.stopIdx + 1}/${m.stops.length}: ${curStop.label} (Food: ${foodIntegrity}%)`;
+          this.objectiveBeacon.visible = true;
+          this.objectiveBeacon.position.set(curStop.x, 0, curStop.z);
+
+          if (Math.hypot(player.x - curStop.x, player.z - curStop.z) < 9.5) {
+            this.audio.playCash();
+            this.cb.onToast(`Delivered takeout at ${curStop.label}!`);
+            m.stopIdx++;
+            this.gpsTimer = 0;
+            if (m.stopIdx >= m.stops.length) {
+              const tipBonus = foodIntegrity >= 90 ? 1200 : foodIntegrity >= 75 ? 700 : foodIntegrity >= 55 ? 350 : 0;
+              const bonusLabel = tipBonus > 0 ? `+$${tipBonus.toLocaleString()} Food Integrity Tip (${foodIntegrity}%)` : '';
+              this.completeMission(player, tipBonus, bonusLabel);
+              return;
+            }
+          }
+        }
+      }
+    }
+
+    // Mission 26: DoubleTree Valet Sting (Campus Chain #10 — DoubleTree & Westbound Plymouth Rd)
+    else if (m.def.id === 'doubletree_valet_sting') {
+      if (m.stage === 0) {
+        const courier = m.courier;
+        const dist = Math.hypot(player.x - courier.x, player.z - courier.z);
+        if (courier.dead || courier.hp <= 0 || dist < 4.4) {
+          const idx = this.pedMgr.peds.indexOf(courier);
+          if (idx !== -1) {
+            this.pedMgr.group.remove(courier.mesh);
+            this.pedMgr.peds.splice(idx, 1);
+          }
+          m.stage = 1;
+          m.progress = 50;
+          m.targetPos = m.dropPos;
+          this.gpsTimer = 0;
+          this.audio.playCash();
+          this.policeMgr.setWantedLevel(player, 3, 'DOUBLETREE VALET STING — 3 STARS');
+          this.cb.onToast('Briefcase seized! Race west down Plymouth Rd — dodge potholes & AAPD!');
+        } else {
+          m.progress = Math.max(0, Math.min(45, Math.round((1 - Math.min(1, dist / 65)) * 45)));
+          m.objective = 'Intercept the rival courier at the DoubleTree valet loop & grab the briefcase!';
+          m.targetPos = { x: courier.x, z: courier.z };
+          this.objectiveBeacon.visible = true;
+          this.objectiveBeacon.position.set(courier.x, 0, courier.z);
+        }
+      } else if (m.stage === 1) {
+        m.objective = `Race west down Plymouth Rd to ${m.dropPos.label} (Dodge potholes & AAPD!)`;
+        m.targetPos = m.dropPos;
+        this.objectiveBeacon.visible = true;
+        this.objectiveBeacon.position.set(m.dropPos.x, 0, m.dropPos.z);
+        if (Math.hypot(player.x - m.dropPos.x, player.z - m.dropPos.z) < 9.5) {
+          const speedBonus = m.timer >= 45 ? 1000 : m.timer >= 20 ? 500 : 0;
+          const bonusLabel = speedBonus > 0 ? `+$${speedBonus.toLocaleString()} Plymouth Express Bonus` : '';
+          this.completeMission(player, speedBonus, bonusLabel);
+          return;
+        }
+      }
+    }
+
+    // Recompute GPS path along Ann Arbor roads every 0.35s (skip road routing during aerial/golf-course/Mcity-track sprints)
     if (
       (m.def.id === 'aerial_recon_a2' && m.stage >= 1) ||
       (m.def.id === 'rooftop_sky_run' && m.stage >= 1) ||
+      (m.def.id === 'mcity_autonomous_hijack' && m.stage === 1) ||
       m.def.id === 'clubhouse_cup_run'
     ) {
       this.gpsPath = [];
@@ -2342,6 +2729,51 @@ export class MissionManager {
             missionId: this.active.def.id,
           },
         ];
+      }
+      if (this.active.def.id === 'doubletree_valet_sting' && this.active.stage === 0 && this.active.courier) {
+        return [
+          {
+            x: this.active.courier.x,
+            z: this.active.courier.z,
+            color: '#ef4444',
+            shortLabel: '!',
+            title: 'Rival Courier (DoubleTree Valet)',
+            markerType: 'objective',
+            missionId: this.active.def.id,
+          },
+        ];
+      }
+      if (this.active.def.id === 'mcity_autonomous_hijack' && this.active.stage === 1 && this.active.checkpoints) {
+        const cp = this.active.checkpoints[this.active.cpIdx];
+        if (cp) {
+          return [
+            {
+              x: cp.x,
+              z: cp.z,
+              color: '#ffcb05',
+              shortLabel: String(this.active.cpIdx + 1),
+              title: `Mcity CP ${this.active.cpIdx + 1}/${this.active.checkpoints.length}: ${cp.label}`,
+              markerType: 'objective',
+              missionId: this.active.def.id,
+            },
+          ];
+        }
+      }
+      if (this.active.def.id === 'plymouth_takeout_dash' && this.active.stage === 1 && this.active.stops) {
+        const stop = this.active.stops[this.active.stopIdx];
+        if (stop) {
+          return [
+            {
+              x: stop.x,
+              z: stop.z,
+              color: '#ffcb05',
+              shortLabel: String(this.active.stopIdx + 1),
+              title: `Delivery ${this.active.stopIdx + 1}/${this.active.stops.length}: ${stop.label}`,
+              markerType: 'objective',
+              missionId: this.active.def.id,
+            },
+          ];
+        }
       }
       if (this.active.def.id === 'clubhouse_cup_run' && this.active.checkpoints) {
         const cp = this.active.checkpoints[this.active.cpIdx];
