@@ -1096,6 +1096,7 @@ export function buildRealisticStreetsAndSigns(worldGroup, colliders, props = [],
           maxX: gx + 0.75,
           minZ: RIVER_Z - bridgeLen / 2,
           maxZ: RIVER_Z + bridgeLen / 2,
+          minY: -0.10,
           height: 3.2,
           label: r.name,
         });

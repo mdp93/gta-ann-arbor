@@ -695,7 +695,7 @@ export function createAnnArborWorldBuilder(scene) {
   }
 
   // 2C. FLOWING HURON RIVER, NATURAL SLOPED RIVERBANKS, BRIDGE PIERS & ARGO CANOE LIVERY (WEST OF BROADWAY)
-  buildHuronRiverEnvironment3D({
+  const huronRiverEnv = buildHuronRiverEnvironment3D({
     worldGroup,
     placeLandmark3D,
     colliders,
@@ -2224,6 +2224,7 @@ export function createAnnArborWorldBuilder(scene) {
     props,
     ramps,
     trees,
+    huronRiverEnv,
     potholes: potholeSystem ? potholeSystem.potholes : [],
     potholePatches: potholeSystem ? potholeSystem.patches : [],
     forEachNearbyPothole(x, z, searchRadius, cb) {

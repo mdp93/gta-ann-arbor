@@ -4,6 +4,7 @@ import {
   RIVER_HALF_WIDTH,
   RIVER_WATER_Y,
   isInHuronRiver,
+  isOverBridgeDeck,
   getSurfaceElevation,
   getHuronRiverDepth,
 } from './worldData.js';
@@ -23,6 +24,7 @@ import {
   buildInnerTubeMesh,
   buildWaterRippleRingsMesh,
   getHuronRiverWaterLevel,
+  getHuronRiverCurrentVx,
 } from './huronRiver.js';
 
 // Classic GTA Arsenal: Player starts UNARMED (Fists only)!
@@ -421,7 +423,7 @@ export class PlayerController {
 
     const pr = 0.75;
     for (const c of this.world.colliders) {
-      if (this.y > c.height) continue;
+      if (this.y > c.height || (c.minY !== undefined && this.y + 0.30 < c.minY)) continue;
       const cx = Math.max(c.minX, Math.min(this.x, c.maxX));
       const cz = Math.max(c.minZ, Math.min(this.z, c.maxZ));
       const dx = this.x - cx;
@@ -456,7 +458,7 @@ export class PlayerController {
     // 1. Solid Tier-1 circle colliders (tree trunks, heavy poles, statues, bollards) — smooth radial push-out
     if (this.world?.forEachNearbyCircleCollider) {
       this.world.forEachNearbyCircleCollider(this.x, this.z, pr + 1.1, (c) => {
-        if (this.y > (c.height ?? 7.5)) return;
+        if (this.y > (c.height ?? 7.5) || (c.minY !== undefined && this.y + 0.30 < c.minY)) return;
         const minD = pr + c.r;
         const dx = this.x - c.x;
         const dz = this.z - c.z;
@@ -478,7 +480,7 @@ export class PlayerController {
     if (this.world?.forEachNearbyProp) {
       this.world.forEachNearbyProp(this.x, this.z, pr + 1.2, (p) => {
         if (p.knocked) return;
-        if (this.y > (p.height ?? 3.2)) return;
+        if (this.y > (p.height ?? 3.2) || (p.baseY !== undefined && this.y + 0.55 < p.baseY)) return;
         const effR = Math.min(0.75, Math.max(0.26, (p.radius || 0.45) * 0.82));
         const minD = pr + effR;
         const dx = this.x - p.x;
@@ -878,8 +880,8 @@ export class PlayerController {
       }
 
       const paraWaterY = getHuronRiverWaterLevel(this.idleClock);
-      const paraRiverDepth = getHuronRiverDepth(this.x, this.z, paraWaterY);
-      const paraGroundY = paraRiverDepth >= 0.50 ? paraWaterY : getSurfaceElevation(this.x, this.z);
+      const paraRiverDepth = getHuronRiverDepth(this.x, this.z, paraWaterY, this.y);
+      const paraGroundY = paraRiverDepth >= 0.50 ? paraWaterY : getSurfaceElevation(this.x, this.z, this.y);
       if (this.y <= paraGroundY + 0.08) {
         this.stopParachute();
         this.y = paraGroundY;
@@ -942,7 +944,7 @@ export class PlayerController {
     const moveRight = (input.right ? 1 : 0) - (input.left ? 1 : 0);
 
     // Check Huron River depth before movement to smoothly enter/continue swimming mode!
-    const preRiverDepth = getHuronRiverDepth(this.x, this.z, waterY);
+    const preRiverDepth = getHuronRiverDepth(this.x, this.z, waterY, this.y);
     const wasSwimming = this.isSwimming;
     const shouldSwim = wasSwimming
       ? (preRiverDepth >= 0.42 && this.y <= waterY + 0.55)
@@ -956,14 +958,27 @@ export class PlayerController {
         this.vy = 0;
       }
 
-      let swimSpeed = 0;
+      // Downstream Huron River current (+X East): pushes idle & downriver swimmers, resists upriver (-X) strokes!
+      const currentVx = getHuronRiverCurrentVx(this.x, this.z);
+      let strokeSpeed = 0;
+      let strokeVx = 0;
+      let strokeVz = 0;
       if (moveForward !== 0 || moveRight !== 0) {
         const inputAngle = Math.atan2(moveRight, moveForward);
         this.heading = cameraYaw - inputAngle;
-        swimSpeed = (input.sprint ? 10.4 : 6.4) * (this.sprintMult || 1.0);
-        this.x += Math.sin(this.heading) * swimSpeed * dt;
-        this.z += Math.cos(this.heading) * swimSpeed * dt;
-        this.swimCycle += dt * (input.sprint ? 9.6 : 5.8);
+        strokeSpeed = (input.sprint ? 8.8 : 5.4) * (this.sprintMult || 1.0);
+        strokeVx = Math.sin(this.heading) * strokeSpeed;
+        strokeVz = Math.cos(this.heading) * strokeSpeed;
+
+        // Hydrodynamic resistance when swimming upstream (-X) against the current, flow boost when swimming downstream (+X)
+        if (strokeVx < 0) {
+          strokeVx *= 0.84;
+        } else if (strokeVx > 0) {
+          strokeVx *= 1.06;
+        }
+
+        const upstreamEffort = strokeVx < -0.5 ? 1.15 : 1.0;
+        this.swimCycle += dt * (input.sprint ? 9.8 : 6.0) * upstreamEffort;
 
         this.swimStrokeSfxTimer -= dt;
         if (this.swimStrokeSfxTimer <= 0) {
@@ -974,9 +989,11 @@ export class PlayerController {
         this.swimCycle += dt * 2.4;
       }
 
-      // Gentle downstream Huron River drift (+X East)
-      this.x += 0.82 * dt;
-      this.currentSwimSpeed = swimSpeed;
+      const netSwimVx = strokeVx + currentVx;
+      const netSwimVz = strokeVz;
+      this.x += netSwimVx * dt;
+      this.z += netSwimVz * dt;
+      this.currentSwimSpeed = Math.hypot(netSwimVx, netSwimVz);
 
       // Apply residual knockback if any
       if (Math.abs(this.knockbackVx) > 0.05 || Math.abs(this.knockbackVz) > 0.05) {
@@ -989,7 +1006,7 @@ export class PlayerController {
 
       const prSwim = 0.72;
       for (const c of this.world.colliders) {
-        if (this.y > c.height) continue;
+        if (this.y > c.height || (c.minY !== undefined && this.y + 0.30 < c.minY)) continue;
         const cx = Math.max(c.minX, Math.min(this.x, c.maxX));
         const cz = Math.max(c.minZ, Math.min(this.z, c.maxZ));
         const dx = this.x - cx;
@@ -1005,12 +1022,12 @@ export class PlayerController {
       this._resolveRiverBoulderCollisions(0.68);
 
       // Effortless climb/wade out onto any sloped bank, beach, launch ramp, or low wooden dock!
-      const postRiverDepth = getHuronRiverDepth(this.x, this.z, waterY);
+      const postRiverDepth = getHuronRiverDepth(this.x, this.z, waterY, this.y);
       if (postRiverDepth < 0.42) {
         this.isSwimming = false;
         this.isWading = postRiverDepth > 0.06;
         this.currentSwimSpeed = 0;
-        this.y = getSurfaceElevation(this.x, this.z);
+        this.y = getSurfaceElevation(this.x, this.z, this.y);
         this.vy = input.jump ? 5.5 : 0;
         resetCharacterPose(this.rig);
         this.syncWeaponVisual();
@@ -1021,11 +1038,11 @@ export class PlayerController {
         if (this.rig?.contactShadow) this.rig.contactShadow.visible = false;
         applySwimmingPose(this.rig, {
           swimCycle: this.swimCycle,
-          speed: swimSpeed,
-          isFast: Boolean(input.sprint && swimSpeed > 0),
+          speed: strokeSpeed,
+          isFast: Boolean(input.sprint && strokeSpeed > 0),
           idleTime: this.idleClock,
         });
-        this._updateWaterRipples(waterY, true, swimSpeed > 0 ? (input.sprint ? 1.35 : 0.95) : 0.55);
+        this._updateWaterRipples(waterY, true, strokeSpeed > 0 ? (input.sprint ? 1.35 : 0.95) : 0.55);
         this.mesh.position.set(this.x, this.y, this.z);
         this.mesh.rotation.y = this.heading;
         return;
@@ -1050,6 +1067,9 @@ export class PlayerController {
       this.z += Math.cos(this.heading) * currentSpeed * dt;
       this.walkCycle += dt * (input.sprint ? 15.5 : 9.8) * wadeDrag;
     }
+    if (preWading && preRiverDepth > 0.16) {
+      this.x += getHuronRiverCurrentVx(this.x, this.z) * 0.20 * dt;
+    }
 
     if (Math.abs(this.knockbackVx) > 0.05 || Math.abs(this.knockbackVz) > 0.05) {
       this.x += this.knockbackVx * dt;
@@ -1064,7 +1084,7 @@ export class PlayerController {
 
     const pr = 0.75;
     for (const c of this.world.colliders) {
-      if (this.y > c.height) continue;
+      if (this.y > c.height || (c.minY !== undefined && this.y + 0.30 < c.minY)) continue;
       const cx = Math.max(c.minX, Math.min(this.x, c.maxX));
       const cz = Math.max(c.minZ, Math.min(this.z, c.maxZ));
       const dx = this.x - cx;
@@ -1078,8 +1098,8 @@ export class PlayerController {
     }
     this.resolvePropCollisions(0.65);
 
-    const groundY = getSurfaceElevation(this.x, this.z);
-    const postDepth = getHuronRiverDepth(this.x, this.z, waterY);
+    const groundY = getSurfaceElevation(this.x, this.z, this.y);
+    const postDepth = getHuronRiverDepth(this.x, this.z, waterY, this.y);
 
     // Smooth instant transition if walking/jumping from bank into swimmable river depth this frame!
     if (postDepth >= 0.50 && this.y <= waterY + 0.28 && this.vy <= 0.5) {
@@ -1108,8 +1128,13 @@ export class PlayerController {
     }
 
     if (this.y > groundY || this.vy > 0) {
+      const wasUnderBridge = this.y < -0.32 && isOverBridgeDeck(this.x, this.z);
       this.y += this.vy * dt;
       this.vy -= 30 * dt;
+      if (wasUnderBridge && this.y > -0.42) {
+        this.y = -0.42;
+        if (this.vy > 0) this.vy = 0;
+      }
       if (postDepth >= 0.50 && this.y <= waterY + 0.12 && this.vy < 0) {
         // Plunged from a jump or bridge into deep Huron River water -> zero fall damage, enter swim!
         this.isSwimming = true;

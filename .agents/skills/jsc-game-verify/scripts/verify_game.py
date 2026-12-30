@@ -1469,10 +1469,29 @@ for (const [accName, ax, zMin, zMax] of openAccessCorridors) {
   }
 }
 
-// Verify world.update() animates Huron River water across time-of-day lighting without error
+// Verify world.update() animates Huron River water across time-of-day lighting while keeping ALL rocks, riffle patches & water plane 100% position-stationary!
+assert(world.huronRiverEnv && world.huronRiverEnv.rockInst, 'Expected world.huronRiverEnv.rockInst');
+const rockMatSnapshot = Array.from(world.huronRiverEnv.rockInst.instanceMatrix?.array || []);
+const cascadePosSnapshot = world.huronRiverEnv.cascadeMeshes.map((m) => [m.position.x, m.position.y, m.position.z]);
+const waterYSnapshot = world.huronRiverEnv.waterMesh.position.y;
 world.update(2.5, 0.05, 0.0, 0, -300, 'medium');  // Midday
-world.update(3.0, 0.05, 0.25, 0, -300, 'medium'); // Golden Hour
-world.update(3.5, 0.05, 0.85, 0, -300, 'high');   // Twilight Neon
+world.update(3.1, 0.05, 0.25, 0, -300, 'medium'); // Golden Hour
+world.update(3.9, 0.05, 0.85, 0, -300, 'high');   // Twilight Neon
+assert(
+  world.huronRiverEnv.waterMesh.position.y === waterYSnapshot && E.getHuronRiverWaterLevel(9.7) === E.RIVER_WATER_Y,
+  'Expected steady Huron River waterline so boulder intersections never bob or shift'
+);
+for (let i = 0; i < cascadePosSnapshot.length; i++) {
+  const m = world.huronRiverEnv.cascadeMeshes[i];
+  assert(
+    m.position.x === cascadePosSnapshot[i][0] && m.position.y === cascadePosSnapshot[i][1] && m.position.z === cascadePosSnapshot[i][2],
+    `Expected stationary cascade riffle mesh #${i}`
+  );
+}
+const rockMatAfter = Array.from(world.huronRiverEnv.rockInst.instanceMatrix?.array || []);
+for (let i = 0; i < rockMatSnapshot.length; i++) {
+  assert(rockMatAfter[i] === rockMatSnapshot[i], `Expected rockInst matrix element #${i} to remain 100% stationary`);
+}
 
 // Test On-Foot Swimming: walk from Nichols Arboretum Beach north (-Z) into the Huron River (no instant respawn!)
 const testRiverMgr = new E.HuronRiverManager(scene, world, audio, { onToast: showToast, onBanner: showBanner });
@@ -1496,21 +1515,79 @@ assert(
   `Expected smooth transition into buoyant swimming at waterline, got isSwimming=${player.isSwimming}, z=${player.z.toFixed(1)}, y=${player.y.toFixed(2)}`
 );
 
-// Verify Shift sprint-swimming is faster than normal swimming
-const xBeforeNormal = player.x;
-for (let step = 0; step < 20; step++) {
-  player.update(0.05, swimNorthIn, -Math.PI / 2, pedMgr, () => {}); // cameraYaw = -PI/2 -> forward moves -X (upstream!)
+// Verify Huron River current pushes idle swimmers downstream (+X), boosts downriver swimming, and resists upriver (-X) swimming!
+const swimIdleIn = { forward: false, backward: false, left: false, right: false, sprint: false, jump: false, attack: false };
+player.x = 150.0; player.z = E.RIVER_Z; player.y = E.RIVER_WATER_Y;
+for (let step = 0; step < 20; step++) { // 1.0s idle treading water
+  player.update(0.05, swimIdleIn, 0, pedMgr, () => {});
 }
-const distNormalSwim = Math.abs(player.x - xBeforeNormal);
+const idleDriftDist = player.x - 150.0;
+assert(idleDriftDist > 2.5, `Expected river current to push idle swimmer downstream (+X > 2.5m/s), got ${idleDriftDist.toFixed(2)}m`);
+
+// Normal downriver swim (+X, cameraYaw = +PI/2)
+player.x = 150.0; player.z = E.RIVER_Z;
+for (let step = 0; step < 20; step++) {
+  player.update(0.05, swimNorthIn, Math.PI / 2, pedMgr, () => {});
+}
+const downriverNormalDist = player.x - 150.0;
+
+// Normal upriver swim (-X, cameraYaw = -PI/2) -> noticeable current resistance, still makes upstream headway
+player.x = 150.0; player.z = E.RIVER_Z;
+for (let step = 0; step < 20; step++) {
+  player.update(0.05, swimNorthIn, -Math.PI / 2, pedMgr, () => {});
+}
+const upriverNormalDist = 150.0 - player.x;
+
+// Sprint upriver swim (-X with Shift) -> stronger stroke powers upstream faster than normal swim
 const swimSprintIn = { ...swimNorthIn, sprint: true };
-const xBeforeSprint = player.x;
+player.x = 150.0; player.z = E.RIVER_Z;
 for (let step = 0; step < 20; step++) {
   player.update(0.05, swimSprintIn, -Math.PI / 2, pedMgr, () => {});
 }
-const distSprintSwim = Math.abs(player.x - xBeforeSprint);
-assert(distSprintSwim > distNormalSwim * 1.4, `Expected Shift sprint-swim (${distSprintSwim.toFixed(2)}m) faster than normal swim (${distNormalSwim.toFixed(2)}m)`);
+const upriverSprintDist = 150.0 - player.x;
+assert(
+  downriverNormalDist > 7.8 && upriverNormalDist > 0.5 && upriverNormalDist < 2.6 && downriverNormalDist > upriverNormalDist * 3.5,
+  `Expected strong downstream flow push (${downriverNormalDist.toFixed(2)}m/s) and upstream resistance (${upriverNormalDist.toFixed(2)}m/s)`
+);
+assert(
+  upriverSprintDist > upriverNormalDist * 2.0,
+  `Expected Shift sprint-swim upstream (${upriverSprintDist.toFixed(2)}m/s) faster than normal upstream swim (${upriverNormalDist.toFixed(2)}m/s)`
+);
 
-// Swim back south (+Z) onto Nichols Arboretum Beach -> effortlessly climb/wade back onto dry land!
+// Verify swimming freely PAST / UNDERNEATH both Broadway Bridge (X = -110) and Fuller Rd Bridge (X = +240)!
+player.x = -126.0; player.z = E.RIVER_Z; player.y = E.RIVER_WATER_Y; player.isSwimming = true;
+for (let step = 0; step < 80 && player.x < -92.0; step++) {
+  player.update(0.05, swimNorthIn, Math.PI / 2, pedMgr, () => {}); // Swim downstream (+X) right under Broadway Bridge
+  assert(
+    player.isSwimming && Math.abs(player.y - E.RIVER_WATER_Y) < 0.12,
+    `Swimmer snapped out of water under Broadway Bridge at x=${player.x.toFixed(1)}, y=${player.y.toFixed(2)}, isSwimming=${player.isSwimming}`
+  );
+}
+assert(player.x >= -92.0, `Expected swimmer to pass freely underneath Broadway Bridge (-126 -> -92), stopped at x=${player.x.toFixed(1)}`);
+
+player.x = 256.0; player.z = E.RIVER_Z; player.y = E.RIVER_WATER_Y; player.isSwimming = true;
+for (let step = 0; step < 200 && player.x > 222.0; step++) {
+  player.update(0.05, swimSprintIn, -Math.PI / 2, pedMgr, () => {}); // Swim upstream (-X) right under Fuller Rd Bridge
+  assert(
+    player.isSwimming && Math.abs(player.y - E.RIVER_WATER_Y) < 0.12,
+    `Swimmer snapped out of water under Fuller Rd Bridge at x=${player.x.toFixed(1)}, y=${player.y.toFixed(2)}, isSwimming=${player.isSwimming}`
+  );
+}
+assert(player.x <= 222.0, `Expected swimmer to pass freely upstream underneath Fuller Rd Bridge (256 -> 222), stopped at x=${player.x.toFixed(1)}`);
+
+// Verify walking ON TOP of Broadway Bridge (y = 0.10) stays dry AND is still safely protected by bridge side guardrails!
+player.isSwimming = false;
+player.x = -110.0; player.z = E.RIVER_Z; player.y = E.getSurfaceElevation(-110.0, E.RIVER_Z);
+for (let step = 0; step < 30; step++) {
+  player.update(0.05, swimNorthIn, Math.PI / 2, pedMgr, () => {}); // Try walking East (+X) into Broadway Bridge parapet (-98.9)
+}
+assert(
+  !player.isSwimming && player.y >= 0.08 && player.x < -99.2,
+  `Expected player on top of Broadway Bridge to stay dry & blocked by bridge guardrail, got isSwimming=${player.isSwimming}, x=${player.x.toFixed(2)}, y=${player.y.toFixed(2)}`
+);
+
+// Swim back south (+Z) from mid-river onto Nichols Arboretum Beach -> effortlessly climb/wade back onto dry land!
+player.x = 314.0; player.z = -282.0; player.y = E.RIVER_WATER_Y; player.isSwimming = true;
 for (let step = 0; step < 65 && (player.isSwimming || player.z < -264.5); step++) {
   player.update(0.05, swimSprintIn, 0, pedMgr, () => {}); // cameraYaw = 0 -> forward moves +Z (toward Arb Beach!)
 }

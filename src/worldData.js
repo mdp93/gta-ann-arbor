@@ -746,20 +746,22 @@ export function getHuronRiverBedElevation(x, z) {
   return RIVER_BED_DEEP_Y;
 }
 
-export function getHuronRiverDepth(x, z, waterY = RIVER_WATER_Y) {
-  if (isOverBridgeDeck(x, z)) return 0;
+export function getHuronRiverDepth(x, z, waterY = RIVER_WATER_Y, refY = RIVER_WATER_Y) {
+  // Only treat bridge deck as dry ground when entity is up on/above the bridge deck (y >= -0.28),
+  // allowing swimmers & tubers at water level (y = -1.45) to pass freely underneath bridges!
+  if (refY >= -0.28 && isOverBridgeDeck(x, z)) return 0;
   const bedY = getHuronRiverBedElevation(x, z);
   if (bedY === null) return 0;
   return Math.max(0, waterY - bedY);
 }
 
-export function isSwimmableHuronRiver(x, z, waterY = RIVER_WATER_Y) {
-  return getHuronRiverDepth(x, z, waterY) >= 0.48;
+export function isSwimmableHuronRiver(x, z, waterY = RIVER_WATER_Y, refY = RIVER_WATER_Y) {
+  return getHuronRiverDepth(x, z, waterY, refY) >= 0.48;
 }
 
 // Compute exact ground / raised-sidewalk / sloped-riverbank height at (x, z)
-export function getSurfaceElevation(x, z) {
-  if (!isOverBridgeDeck(x, z)) {
+export function getSurfaceElevation(x, z, refY = 0) {
+  if (!isOverBridgeDeck(x, z) || refY < -0.28) {
     const riverBedY = getHuronRiverBedElevation(x, z);
     if (riverBedY !== null) return riverBedY;
   }

@@ -1584,12 +1584,14 @@ function findCameraWallHitFraction(ax, ay, az, bx, by, bz, colliders) {
   const segMinZ = Math.min(az, bz);
   const segMaxZ = Math.max(az, bz);
   const segMinY = Math.min(ay, by);
+  const segMaxY = Math.max(ay, by);
   const pad = 0.65;
   let bestT = 1.0;
 
   for (let i = 0; i < colliders.length; i++) {
     const c = colliders[i];
     if (segMinY > c.height + 0.35) continue;
+    if (c.minY !== undefined && segMaxY < c.minY - 0.15) continue;
     const minX = c.minX - pad;
     const maxX = c.maxX + pad;
     if (segMaxX < minX || segMinX > maxX) continue;
@@ -1614,7 +1616,7 @@ function findCameraWallHitFraction(ax, ay, az, bx, by, bz, colliders) {
     }
 
     // Y slab
-    const minY = -10;
+    const minY = c.minY !== undefined ? c.minY : -10;
     const maxY = c.height + 0.35;
     if (Math.abs(dy) < 1e-6) {
       if (ay < minY || ay > maxY) continue;
@@ -1900,7 +1902,7 @@ function updateCamera(dt) {
   const idealX = player.x - Math.sin(effectiveYaw) * targetDist;
   const idealZ = player.z - Math.cos(effectiveYaw) * targetDist;
   const getSafeCamFloor = (cx, cz) => {
-    const raw = getSurfaceElevation(cx, cz);
+    const raw = getSurfaceElevation(cx, cz, player.y);
     return Math.abs(cz - RIVER_Z) < RIVER_HALF_WIDTH + 2 ? Math.max(RIVER_WATER_Y + 0.15, raw) : raw;
   };
   const camGroundY = player.inVehicle ? 0 : getSafeCamFloor(idealX, idealZ);

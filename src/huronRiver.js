@@ -80,8 +80,33 @@ export const RIVER_GUARDRAIL_SPANS = [
   { bankDir: 1, x0: 468.0,  x1: WORLD_BOUNDS.maxX + 15, label: 'Huron River SE Bluff Rail' },
 ];
 
-export function getHuronRiverWaterLevel(t = 0) {
-  return RIVER_WATER_Y + Math.sin(t * 1.45) * 0.032;
+export function getHuronRiverWaterLevel() {
+  // Steady waterline so sloped shoreline & mid-river boulders never appear to pulse or shift;
+  // wave motion is driven purely by scrolling water albedo/normal/shimmer UV maps.
+  return RIVER_WATER_Y;
+}
+
+/**
+ * Downstream (+X, West -> East) Huron River current velocity in m/s.
+ * Strongest in the main channel (especially through Argo Cascades), tapering smoothly
+ * near shallow shoreline shelves so wading/climbing out at docks & beaches stays effortless.
+ */
+export function getHuronRiverCurrentVx(x, z) {
+  const distZ = Math.abs(z - RIVER_Z);
+  if (distZ >= 31.5) return 0;
+
+  let channelVx = 3.15;
+  if (x > -245 && x < -135) {
+    // Brisker flow through Argo Cascades (-245..-135)
+    const mid = -190;
+    const norm = Math.max(0, 1 - Math.abs(x - mid) / 55);
+    channelVx += 0.60 * norm;
+  }
+
+  if (distZ <= 21.5) return channelVx;
+  // Smooth taper from main channel (21.5m) toward shallow wading shoreline (30.5m)
+  const shoreT = Math.max(0, Math.min(1, (distZ - 21.5) / (30.5 - 21.5)));
+  return channelVx * (1 - 0.72 * shoreT);
 }
 
 // Procedural seamless 512x512 scrolling water ripple textures (albedo, tangent-space normal, roughness, shimmer)
@@ -627,26 +652,33 @@ export function buildHuronRiverEnvironment3D({
     riverGroup.add(pg);
   }
 
-  // Argo Cascades Whitewater Riffle Ribbons just downstream of Argo Launch (-222..-152)
+  // Argo Cascades stationary whitewater riffle patches (scrolling shimmer UVs only — zero mesh movement!)
   const cascadeStrips = [
-    { x: -214, z: -310, w: 11.0, d: 2.2, rot: 0.08 },
-    { x: -198, z: -298, w: 13.5, d: 2.6, rot: -0.06 },
-    { x: -180, z: -313, w: 10.5, d: 2.0, rot: 0.05 },
-    { x: -162, z: -294, w: 12.0, d: 2.3, rot: -0.07 },
+    { x: -214, z: -310, w: 11.0, d: 2.6, rot: 0.08 },
+    { x: -198, z: -298, w: 13.5, d: 3.0, rot: -0.06 },
+    { x: -180, z: -313, w: 10.5, d: 2.4, rot: 0.05 },
+    { x: -162, z: -294, w: 12.0, d: 2.8, rot: -0.07 },
   ];
+  const cascadeRiffleMat = new THREE.MeshBasicMaterial({
+    map: waterTex.shimmerMap,
+    color: 0xf0f9ff,
+    transparent: true,
+    opacity: 0.30,
+    depthWrite: false,
+  });
   const cascadeMeshes = [];
   for (let i = 0; i < cascadeStrips.length; i++) {
     const cs = cascadeStrips[i];
-    const m = new THREE.Mesh(new THREE.RingGeometry(0.6, cs.d, 16), makeFoamMat(0.38));
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(cs.w, cs.d), cascadeRiffleMat);
     m.rotation.x = -Math.PI / 2;
     m.rotation.z = cs.rot;
-    m.scale.set(cs.w / (cs.d * 2), 1, 1);
-    m.position.set(cs.x, RIVER_WATER_Y + 0.019, cs.z);
+    m.position.set(cs.x, RIVER_WATER_Y + 0.016, cs.z);
     riverGroup.add(m);
-    cascadeMeshes.push({ mesh: m, baseX: cs.x, phase: i * 1.4 });
+    cascadeMeshes.push(m);
   }
 
-  // Batched Shoreline & Mid-River Boulders (1 InstancedMesh!)
+  // Batched Shoreline & Mid-River Boulders (1 stationary InstancedMesh!)
+  let rockInst = null;
   const rockInstances = [];
   // Add mid-river boulders + whitewater foam collars
   for (const rb of HURON_RIVER_BOULDERS) {
@@ -693,7 +725,7 @@ export function buildHuronRiverEnvironment3D({
   if (rockInstances.length > 0) {
     const rockGeo = new THREE.DodecahedronGeometry(1.0, 1);
     const rockMat = new THREE.MeshStandardMaterial({ color: 0x6c6860, roughness: 0.88, metalness: 0.05 });
-    const rockInst = new THREE.InstancedMesh(rockGeo, rockMat, rockInstances.length);
+    rockInst = new THREE.InstancedMesh(rockGeo, rockMat, rockInstances.length);
     const m4 = new THREE.Matrix4();
     const pos = new THREE.Vector3();
     const quat = new THREE.Quaternion();
@@ -969,9 +1001,6 @@ export function buildHuronRiverEnvironment3D({
     animated.push({
       update(t, dt = 0.016, nightFactor = 0.25) {
         const stepDt = Math.min(0.06, Math.max(0.001, dt || 0.016));
-        const waterY = getHuronRiverWaterLevel(t);
-        waterMesh.position.y = waterY;
-        shimmerMesh.position.y = waterY + 0.012;
 
         // Scroll ripples downstream (+X -> negative U offset so texture moves toward +X!)
         waterTex.albedoMap.offset.x = (waterTex.albedoMap.offset.x - stepDt * 0.12) % 1;
@@ -998,15 +1027,10 @@ export function buildHuronRiverEnvironment3D({
           shimmerMat.opacity = 0.20 + nightFactor * 0.14;
         }
 
-        // Gentle pulsing whitewater foam around boulders, cascades & bridge piers
+        // Gentle stationary whitewater foam shimmer around boulders & bridge piers (no position movement!)
         for (let i = 0; i < foamMats.length; i++) {
           const fm = foamMats[i];
-          fm.mat.opacity = fm.baseOpacity * (0.82 + 0.18 * Math.sin(t * 3.1 + fm.phase));
-        }
-        for (let i = 0; i < cascadeMeshes.length; i++) {
-          const cm = cascadeMeshes[i];
-          cm.mesh.position.y = waterY + 0.019;
-          cm.mesh.position.x = cm.baseX + Math.sin(t * 1.9 + cm.phase) * 0.45;
+          fm.mat.opacity = fm.baseOpacity * (0.88 + 0.12 * Math.sin(t * 2.8 + fm.phase));
         }
       },
     });
@@ -1017,6 +1041,8 @@ export function buildHuronRiverEnvironment3D({
     waterMesh,
     waterMat,
     shimmerMesh,
+    rockInst,
+    cascadeMeshes,
   };
 }
 
@@ -1147,7 +1173,7 @@ export class HuronRiverManager {
       player.clearInnerTubeVisual?.();
 
       const distFromCenter = Math.abs(player.z - RIVER_Z);
-      if (toShore || distFromCenter >= 25.2) {
+      if ((toShore || distFromCenter >= 25.2) && !isOverBridgeDeck(player.x, player.z)) {
         // Step cleanly onto the accessible sloped bank, beach, or dock
         const bankSign = player.z < RIVER_Z ? -1 : 1;
         if (distFromCenter < 29.2) {
