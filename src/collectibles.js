@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { getSurfaceElevation } from './worldData.js';
 import { WEAPONS } from './player.js';
 
-// 18 Citywide Hidden Weapon Stashes (Respawn after 45s like classic GTA III / Vice City!)
+// 22 Citywide Hidden Weapon Stashes (Respawn after 45s like classic GTA III / Vice City!)
 export const WEAPON_SPAWNS = [
   // Yost Hockey Stick (Melee)
   { weaponId: 'stick',    x: 14.8,   z: 66.0,   location: 'Angell Hall Steps' },
@@ -14,28 +14,32 @@ export const WEAPON_SPAWNS = [
   { weaponId: 'pistol',   x: -137.0, z: -255.2, location: 'Amtrak Station Boarding Platform' },
   { weaponId: 'pistol',   x: -270.5, z: -14.0,  location: 'Fleetwood / Main St Alley' },
   { weaponId: 'pistol',   x: 28.0,   z: -74.0,  location: 'North Quad Courtyard' },
+  { weaponId: 'pistol',   x: -292.0, z: -342.0, location: 'Argo West Huron River Trail' },
 
   // Sawed-Off Shotgun
   { weaponId: 'shotgun',  x: -270.5, z: 18.0,   location: '8 Ball Saloon Back Alley' },
   { weaponId: 'shotgun',  x: -246.0, z: -343.8, location: 'Argo Canoe Livery Dock' },
   { weaponId: 'shotgun',  x: -155.0, z: 205.0,  location: "Behind Maize 'n' Spray" },
+  { weaponId: 'shotgun',  x: -313.5, z: -438.5, location: 'Kellogg Eye Parking Deck Edge' },
 
   // Rapid SMG
   { weaponId: 'smg',      x: -57.0,  z: 15.0,   location: 'Nickels Arcade West Courtyard' },
   { weaponId: 'smg',      x: -152.5, z: -189.5, location: "Zingerman's Courtyard Tent" },
   { weaponId: 'smg',      x: 155.0,  z: 127.5,  location: "Behind Rick's American Cafe" },
+  { weaponId: 'smg',      x: -154.5, z: -630.5, location: 'NCRB Outdoor Courts Corner' },
 
   // Assault Carbine (M4)
   { weaponId: 'rifle',    x: 78.0,   z: -339.5, location: 'Huron Towers Riverfront Pool' },
   { weaponId: 'rifle',    x: 56.0,   z: 182.0,  location: 'Michigan Law Quad Cloister' },
   { weaponId: 'rifle',    x: 253.0,  z: -519.5, location: 'Ford Robotics Test Pad' },
+  { weaponId: 'rifle',    x: -269.5, z: -538.0, location: 'Beekman South Tower Rear Alcove' },
 
   // Rocket Launcher
   { weaponId: 'launcher', x: -135.0, z: 276.0,  location: 'Big House North Tunnel' },
   { weaponId: 'launcher', x: 302.0,  z: 45.0,   location: 'The Arb Overlook Gazebo' },
 ];
 
-// 32 Classic GTA III / Vice City Hidden Packages tucked in obscure alleys, courtyards & quiet map edges across Ann Arbor!
+// 38 Classic GTA III / Vice City Hidden Packages tucked in obscure alleys, courtyards & quiet map edges across Ann Arbor!
 export const HIDDEN_PACKAGE_SPOTS = [
   { id: 1,  x: -261.5, z: -354.0, hint: 'Behind Argo Canoe Livery West Corner' },
   { id: 2,  x: -159.0, z: -96.0,  hint: 'Pretzel Bell / Justice Center Back Alley' },
@@ -70,6 +74,13 @@ export const HIDDEN_PACKAGE_SPOTS = [
   { id: 30, x: -135.0, z: 529.0,  hint: 'UM Golf Course Far Green Bunker' },
   { id: 31, x: 336.0,  z: 1020.0, hint: 'Behind Costco Wholesale Loading Dock' },
   { id: 32, x: -152.0, z: 1042.5, hint: 'Behind ARB Michigan Flyers Hangar' },
+  // West of Broadway, NCRB & Argo / Huron Riverfront
+  { id: 33, x: -314.5, z: -466.0, hint: 'Behind Kellogg Eye Parking Deck NW Corner' },
+  { id: 34, x: -252.0, z: -679.0, hint: 'Behind Information Entropy Rear Alcove' },
+  { id: 35, x: -269.5, z: -598.0, hint: 'Beekman on Broadway Rear Podium Courtyard' },
+  { id: 36, x: -176.0, z: -692.5, hint: 'Behind NCRB Rear Gym & Fieldhouse Wing' },
+  { id: 37, x: -220.5, z: -337.5, hint: 'Argo Canoe Livery East Dock Boulders' },
+  { id: 38, x: -176.5, z: -337.5, hint: 'Broadway River Landing Bank Boulders' },
 ];
 
 // Build a detailed floating 3D miniature weapon mesh inside a glowing color-coded GTA pickup halo!

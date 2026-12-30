@@ -324,6 +324,11 @@ export function createAnnArborWorldBuilder(scene) {
     ['stunt_16', 186.0, -834.0, -1,  0, 'Kroger Rear Service Lot Launch', 18.8],
     ['stunt_17', 630.0, -616.0, -1,  0, 'DoubleTree Rear Lot Launch', 19.0],
     ['stunt_18', 218.0, -458.0,  0, -1, 'Huron High Trackside Launch', 19.0],
+    // Chainable Stunt Combo Flow: Argo Riverfront Bank -> Kellogg Terrace -> Beekman West -> Information Entropy Lawn
+    ['stunt_19', -166.0, -354.0, -0.96, -0.28, 'Argo Riverfront Bank Launch', 18.8],
+    ['stunt_20', -274.0, -429.0, -0.08, -0.997, 'Kellogg Terrace Corridor Launch', 19.2],
+    ['stunt_21', -297.0, -568.0,  0.00, -1.00, 'Beekman West Terrace Launch', 19.2],
+    ['stunt_22', -274.0, -689.0,  0.96, -0.28, 'Information Entropy Rear Lawn Launch', 19.0],
   ];
 
   // Core safehouse, venue, garage carport & key mission start beacon exclusion zones
@@ -1964,7 +1969,7 @@ export function createAnnArborWorldBuilder(scene) {
     }
   }
 
-  // 10. 18 UNIQUE STUNT JUMP RAMPS ACROSS ANN ARBOR (With GTA Slow-Motion Cinematic Camera!)
+  // 10. 22 UNIQUE STUNT JUMP RAMPS ACROSS ANN ARBOR (With GTA Slow-Motion Cinematic Camera & Chainable Combos!)
   const rampMat = new THREE.MeshStandardMaterial({ color: 0xffcb05, roughness: 0.32, metalness: 0.45 });
   const chevronMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
   function addStuntRamp(id, x, z, dirX, dirZ, label, boostVy = 18.8) {

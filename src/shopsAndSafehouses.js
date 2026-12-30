@@ -162,6 +162,11 @@ export class ShopsAndSafehousesManager {
     this.savedGarageCars = {};
     this.spawnedGarageInstances = {};
     this.completedStunts = new Set();
+    // Chainable Stunt Combo state (10-second window after landing a ramp to hit another ramp!)
+    this.stuntComboCount = 0;
+    this.stuntComboTimer = 0;
+    this.stuntComboLastRampId = null;
+    this.stuntComboWindow = 10.0;
 
     this.markerNodes = [];
     this.clock = 0;
@@ -329,6 +334,19 @@ export class ShopsAndSafehousesManager {
       if (!mn.icon) continue;
       mn.icon.rotation.y = this.clock * 2.1;
       mn.icon.position.y = 1.32 + Math.sin(this.clock * 3.2) * 0.14;
+    }
+
+    // Tick down active Stunt Combo window (pauses while airborne on the next stunt jump!)
+    if (this.stuntComboTimer > 0) {
+      const playerCar = this.vehicleMgr?.vehicles?.find((v) => v.isPlayerControlled);
+      const airborneStunt = Boolean(playerCar && playerCar.activeStuntRamp && playerCar.y > 0.15);
+      if (!airborneStunt) {
+        this.stuntComboTimer = Math.max(0, this.stuntComboTimer - dt);
+        if (this.stuntComboTimer === 0) {
+          this.stuntComboCount = 0;
+          this.stuntComboLastRampId = null;
+        }
+      }
     }
   }
 
@@ -509,30 +527,76 @@ export class ShopsAndSafehousesManager {
     }
   }
 
-  // Record a landed Unique Stunt Jump!
+  // Record a landed Unique Stunt Jump & handle chainable Stunt Combos!
   recordStuntJump(ramp, airTime, player) {
-    if (!ramp || airTime < 0.68) return;
+    if (!ramp || airTime < 0.68) return null;
+
+    // Chain combo if landing a different ramp before the 10-second combo window expires
+    if (this.stuntComboTimer > 0 && ramp.id && ramp.id !== this.stuntComboLastRampId) {
+      this.stuntComboCount = Math.min(8, this.stuntComboCount + 1);
+    } else {
+      this.stuntComboCount = 1;
+    }
+    this.stuntComboLastRampId = ramp.id || null;
+    this.stuntComboTimer = this.stuntComboWindow;
+
+    const isCombo = this.stuntComboCount >= 2;
+    const comboBonus = isCombo ? this.stuntComboCount * 1500 : 0;
     const isNew = ramp.id && !this.completedStunts.has(ramp.id);
+
     if (isNew) {
       this.completedStunts.add(ramp.id);
       const count = this.completedStunts.size;
       const total = this.world.ramps.length;
-      const bonus = count === total ? 15000 : 1500;
-      player.cash += bonus;
+      const baseBonus = count === total ? 15000 : 1500;
+      const totalAward = baseBonus + comboBonus;
+      player.cash += totalAward;
+      this.audio.playMissionPassed();
+
+      if (isCombo) {
+        this.cb.onBanner(
+          count === total
+            ? `ALL ${total} UNIQUE STUNTS!`
+            : `STUNT COMBO x${this.stuntComboCount}! +$${comboBonus.toLocaleString()}`,
+          `UNIQUE STUNT ${count} OF ${total} (+$${baseBonus.toLocaleString()}) • ${ramp.label.toUpperCase()}`,
+          'gold',
+          3.6
+        );
+        this.cb.onToast(
+          `STUNT COMBO x${this.stuntComboCount}! +$${totalAward.toLocaleString()}`,
+          'cash'
+        );
+      } else {
+        this.cb.onBanner(
+          count === total ? `ALL ${total} UNIQUE STUNTS!` : `UNIQUE STUNT ${count} OF ${total}!`,
+          `+$${baseBonus.toLocaleString()} • ${ramp.label.toUpperCase()}`,
+          'gold',
+          3.4
+        );
+      }
+      this.saveGame(player, true);
+    } else if (isCombo) {
+      player.cash += comboBonus;
       this.audio.playMissionPassed();
       this.cb.onBanner(
-        count === total ? `ALL ${total} UNIQUE STUNTS!` : `UNIQUE STUNT ${count} OF ${total}!`,
-        `+$${bonus.toLocaleString()} • ${ramp.label.toUpperCase()}`,
+        `STUNT COMBO x${this.stuntComboCount}! +$${comboBonus.toLocaleString()}`,
+        `${ramp.label.toUpperCase()} • HIT ANOTHER RAMP IN ${Math.round(this.stuntComboWindow)}S!`,
         'gold',
-        3.4
+        3.0
       );
-      this.saveGame(player, true);
+      this.cb.onToast(`STUNT COMBO x${this.stuntComboCount}! +$${comboBonus.toLocaleString()}`, 'cash');
     } else {
       const bonus = Math.round(airTime * 240);
       player.cash += bonus;
       this.audio.playCash();
       this.cb.onToast(`STUNT LANDED (${ramp.label}) +$${bonus}`, 'cash');
     }
+
+    return {
+      comboCount: this.stuntComboCount,
+      comboTimer: this.stuntComboTimer,
+      comboBonus,
+    };
   }
 
   // Map icons for Full-Screen GPS Map [M]

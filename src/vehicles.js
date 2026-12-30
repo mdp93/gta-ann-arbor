@@ -3301,6 +3301,11 @@ export class VehicleManager {
         if (isPlayer && playerState) {
           const finishedRamp = v.activeStuntRamp;
           v.activeStuntRamp = null;
+          if (finishedRamp && v.airTime >= 0.68) {
+            // Reward clean stunt landings with a quick NOS boost top-up to help chain Stunt Combos!
+            v.nos = Math.min(100, (v.nos || 0) + 28);
+            v.lastStuntRampId = finishedRamp.id || null;
+          }
           if (playerState.onStuntLand) {
             playerState.onStuntLand(v, finishedRamp, v.airTime);
           } else if (v.airTime > 0.75) {

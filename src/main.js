@@ -2278,7 +2278,14 @@ function animate(now) {
         camY: 2.35,
         camZ: ramp.z + ramp.dirZ * 18 + perpZ * 12.5,
       };
-      flashTopPill(`🎬 STUNT CAM: ${ramp.label.toUpperCase()}`);
+      const nextCombo = (shopsMgr.stuntComboTimer > 0 && ramp.id && ramp.id !== shopsMgr.stuntComboLastRampId)
+        ? shopsMgr.stuntComboCount + 1
+        : 0;
+      flashTopPill(
+        nextCombo >= 2
+          ? `🎬 STUNT COMBO x${nextCombo}: ${ramp.label.toUpperCase()}`
+          : `🎬 STUNT CAM: ${ramp.label.toUpperCase()}`
+      );
     },
     onStuntLand: (v, ramp, airTime) => {
       activeStuntCam = null;

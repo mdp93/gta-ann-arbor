@@ -395,8 +395,8 @@ const minimap = new E.MinimapRenderer(radarCanvas, fullMapCanvas, world.mapBuild
 
 print('World built: colliders=' + world.colliders.length + ', ramps=' + world.ramps.length + ', vehicles=' + vehicleMgr.vehicles.length);
 
-// --- CHECK 1: 18 Unique Stunt Jumps clear of colliders & river ---
-assert(world.ramps.length === 18, 'Expected 18 Unique Stunt Jumps, got ' + world.ramps.length);
+// --- CHECK 1: 22 Unique Stunt Jumps clear of colliders & river ---
+assert(world.ramps.length === 22, 'Expected 22 Unique Stunt Jumps, got ' + world.ramps.length);
 const rampIds = new Set();
 for (const r of world.ramps) {
   assert(r.id && !rampIds.has(r.id), 'Duplicate or missing ramp id: ' + r.id);
@@ -407,7 +407,7 @@ for (const r of world.ramps) {
       `${r.id} overlaps collider '${c.label}'`);
   }
 }
-print('CHECK 1 PASSED: All 18 Unique Stunt Ramps clear of colliders & river.');
+print('CHECK 1 PASSED: All ' + world.ramps.length + ' Unique Stunt Ramps clear of colliders & river.');
 
 // --- CHECK 2: Venues & Safehouse Garage Carports clear of colliders & river ---
 assert(E.VENUES.length === 8, 'Expected 8 venues, got ' + E.VENUES.length);
@@ -478,7 +478,12 @@ for (let step = 0; step < 90 && !landedInfo; step++) {
   vehicleMgr.update(0.03, zeroInput, pState, () => {});
 }
 assert(landedInfo && shopsMgr.completedStunts.has(ramp1.id), 'Expected stunt landing recorded');
-print('CHECK 4 PASSED: 6 outfits, Maize n Spray upgrades & Unique Stunt Jump verified.');
+assert(shopsMgr.stuntComboCount === 1 && shopsMgr.stuntComboTimer > 8, 'Expected Stunt Combo window opened');
+const ramp2 = world.ramps.find((r) => r.id === 'stunt_19') || world.ramps[1];
+const cashBeforeCombo = player.cash;
+const comboRes = shopsMgr.recordStuntJump(ramp2, 1.15, player);
+assert(comboRes && comboRes.comboCount === 2 && comboRes.comboBonus === 3000 && player.cash === cashBeforeCombo + 4500, 'Expected Stunt Combo x2 bonus');
+print('CHECK 4 PASSED: 6 outfits, Maize n Spray upgrades, Unique Stunt Jump & Stunt Combo x2 verified.');
 
 // --- CHECK 5: Persistent Save/Load & Garage Respawn ---
 player.inVehicle = null;
