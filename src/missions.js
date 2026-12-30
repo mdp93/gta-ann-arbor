@@ -4,6 +4,9 @@ import {
   BIG_HOUSE,
   MAIZE_N_SPRAY,
   UM_GOLF_SAND_ZONES,
+  ARGO_LIVERY_POS,
+  ARB_BEACH_TAKEOUT,
+  RIVER_Z,
   getOffroadSurfaceAt,
   getSurfaceElevation,
 } from './worldData.js';
@@ -135,6 +138,39 @@ export const MISSION_DEFS = [
     startZ: -662,
     reward: 5800,
   },
+  {
+    id: 'ncrb_court_takedown',
+    shortLabel: 'N',
+    title: 'NCRB Court Takedown',
+    category: 'campus',
+    order: 11,
+    requires: ['doubletree_valet_sting'],
+    startX: -156.1,
+    startZ: -656.5,
+    reward: 5400,
+  },
+  {
+    id: 'argo_rapid_escape',
+    shortLabel: 'A',
+    title: 'Argo Rapid Escape',
+    category: 'campus',
+    order: 12,
+    requires: ['ncrb_court_takedown'],
+    startX: -230,
+    startZ: -344.5,
+    reward: 5500,
+  },
+  {
+    id: 'kellogg_stat_delivery',
+    shortLabel: 'K',
+    title: 'Kellogg Stat Delivery',
+    category: 'campus',
+    order: 13,
+    requires: ['argo_rapid_escape'],
+    startX: -243.5,
+    startZ: -436,
+    reward: 5600,
+  },
 
   // --- Act 2 / Downtown & Heist Chain ---
   {
@@ -180,6 +216,17 @@ export const MISSION_DEFS = [
     startX: 132,
     startZ: 159,
     reward: 4600,
+  },
+  {
+    id: 'broadway_midnight_pickup',
+    shortLabel: 'B',
+    title: 'Broadway Midnight Pickup',
+    category: 'heist',
+    order: 5,
+    requires: ['south_u_night_run'],
+    startX: -225,
+    startZ: -643,
+    reward: 5200,
   },
 
   // --- Act 2B / South Side Chain ---
@@ -625,6 +672,32 @@ export class MissionManager {
     if (!this.active) return;
 
     this.active.jetpackMgr?.clearMissionPickup?.();
+
+    // Cleanly exit Huron River inner tube / water on complete, fail, or cancel
+    if (this.active.def.id === 'argo_rapid_escape' && this.active.playerRef) {
+      const p = this.active.playerRef;
+      const riverMgr = this.active.huronRiverMgr || p.huronRiverMgr || null;
+      if (p.isTubing && riverMgr) {
+        riverMgr.stopTubing(p, { toShore: true, silent: true });
+      }
+      if (p.isSwimming || Math.abs(p.z - RIVER_Z) < 28.5) {
+        const nearArb = p.x >= ARB_BEACH_TAKEOUT.triggerX - 20;
+        if (nearArb) {
+          p.x = ARB_BEACH_TAKEOUT.x;
+          p.z = ARB_BEACH_TAKEOUT.z + 4.0;
+        } else {
+          p.x = -230.0;
+          p.z = -344.5;
+        }
+        p.isSwimming = false;
+        p.isWading = false;
+        p.isTubing = false;
+        p.clearInnerTubeVisual?.();
+        p.y = getSurfaceElevation(p.x, p.z);
+        p.vy = 0;
+        p.mesh?.position.set(p.x, p.y, p.z);
+      }
+    }
 
     for (const v of this.active.spawnedVehicles || []) {
       v.isMissionVehicle = false;
@@ -1494,6 +1567,146 @@ export class MissionManager {
       this.active.objective = 'Intercept the rival courier at the DoubleTree valet loop & grab the briefcase!';
       this.active.targetPos = { x: courier.x, z: courier.z };
       this.cb.onToast('Rival courier spotted under the DoubleTree canopy! Grab their briefcase & run west down Plymouth Rd!');
+    } else if (def.id === 'broadway_midnight_pickup') {
+      // Shift and lock atmosphere to Twilight Neon for midnight Lower Town atmosphere
+      if (this.atmosphere) {
+        this._savedAtmo = {
+          autoCycle: this.atmosphere.autoCycle,
+          dayPhase: this.atmosphere.dayPhase,
+          presetIdx: this.atmosphere.presetIdx,
+        };
+        this.atmosphere.autoCycle = false;
+        this.atmosphere.applyPreset(2); // TWILIGHT NEON
+      }
+
+      // Glowing pickup parcel by Information Entropy front steps / south apron (clear of building & parked stalls)
+      const pickupPos = { x: -236, z: -652 };
+      this.briefcaseMesh.position.set(pickupPos.x, 0.9, pickupPos.z);
+      this.briefcaseMesh.visible = true;
+      this.active.pickupPos = pickupPos;
+
+      // Stage a sleek getaway GT in the open south drive aisle facing Broadway St
+      const getaway = this.vehicleMgr.spawnVehicle('wolverine_gt', -234, -640, Math.PI / 2, {
+        isParked: true,
+        isMissionVehicle: true,
+        maxHp: 280,
+      });
+      this.active.getaway = getaway;
+      this.active.spawnedVehicles.push(getaway);
+
+      // Beekman on Broadway luxury high-rise lobby entrance (north side of central motor court)
+      this.active.dropPos = { x: -244, z: -580, label: 'Beekman on Broadway Lobby' };
+      this.active.timer = 150;
+      this.active.progress = 0;
+      this.active.objective = 'Grab the midnight pickup outside Information Entropy!';
+      this.active.targetPos = { x: pickupPos.x, z: pickupPos.z };
+      this.cb.onToast('Grab the midnight pickup outside Information Entropy — expect AAPD heat on Broadway!');
+    } else if (def.id === 'ncrb_court_takedown') {
+      // Lead Buckeye gear runner looping across NCRB basketball/tennis courts & around Bursley Hall
+      const runner = this.pedMgr.spawnPed(-172.5, -642.5, {
+        role: 'civilian',
+        archetypeKind: 'jogger',
+        missionTag: def.id,
+      });
+      runner.baseSpeed = 6.1;
+      runner.quadWaypoints = [
+        { x: -178.0, z: -642.5 }, // NCRB Outdoor Basketball Court
+        { x: -165.0, z: -642.5 }, // NCRB Outdoor Tennis Court
+        { x: -156.1, z: -642.5 }, // East Court Gate / Central Spine
+        { x: -156.1, z: -615.0 }, // NCRB Student Lot Crosswalk
+        { x: -156.1, z: -574.0 }, // North of Bursley Hall
+        { x: -184.0, z: -562.0 }, // West Bursley Lawn
+        { x: -184.0, z: -522.0 }, // SW Bursley Corner
+        { x: -132.0, z: -522.0 }, // SE Bursley Corner
+        { x: -132.0, z: -562.0 }, // East Bursley Lawn
+        { x: -156.1, z: -598.0 }, // Back across Duffield / Cram Dr
+        { x: -156.1, z: -656.5 }, // NCRB South Entry Promenade
+        { x: -172.5, z: -655.2 }, // North Court Gate
+      ];
+      runner.quadWpIdx = 1;
+      runner.quadWpDir = 1;
+
+      const runnerRing = new THREE.Mesh(
+        new THREE.RingGeometry(0.55, 0.85, 18),
+        new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide })
+      );
+      runnerRing.rotation.x = -Math.PI / 2;
+      runnerRing.position.y = 0.16;
+      runner.mesh.add(runnerRing);
+
+      const gearPack = new THREE.Mesh(
+        new THREE.BoxGeometry(0.46, 0.36, 0.24),
+        new THREE.MeshBasicMaterial({ color: 0xffcb05 })
+      );
+      gearPack.position.set(0.34, 1.0, 0.22);
+      runner.mesh.add(gearPack);
+
+      this.active.runner = runner;
+      this.active.spawnedPeds.push(runner);
+
+      // Two Buckeye court escorts on the basketball & tennis courts
+      const escort1 = this.pedMgr.spawnPed(-176.5, -648.0, { role: 'rival', missionTag: def.id });
+      const escort2 = this.pedMgr.spawnPed(-164.5, -636.0, { role: 'rival', missionTag: def.id });
+      this.active.spawnedPeds.push(escort1, escort2);
+      this.active.crew = [runner, escort1, escort2];
+
+      const bagMesh = createDuffelBagMesh();
+      bagMesh.visible = false;
+      this.scene.add(bagMesh);
+      this.active.spawnedProps.push(bagMesh);
+      this.active.bagMesh = bagMesh;
+      this.active.gearPos = null;
+
+      this.active.returnPos = { x: -156.1, z: -656.5, label: 'NCRB Lobby Entrance' };
+      this.active.timer = 135;
+      this.active.progress = 0;
+      this.active.objective = 'Intercept the rival Buckeye crew across the NCRB courts & Bursley (0 / 3)!';
+      this.active.targetPos = { x: runner.x, z: runner.z };
+      this.cb.onToast('A rival Buckeye crew raided the NCRB lockers! Chase them across the courts & Bursley!');
+    } else if (def.id === 'argo_rapid_escape') {
+      const riverMgr = player.huronRiverMgr || null;
+      this.active.huronRiverMgr = riverMgr;
+      this.active.playerRef = player;
+      this.active.launchPos = { x: ARGO_LIVERY_POS.launchPadX, z: ARGO_LIVERY_POS.launchPadZ };
+      this.active.takeoutPos = { x: ARB_BEACH_TAKEOUT.x, z: ARB_BEACH_TAKEOUT.z, label: 'Nichols Arboretum Takeout Beach' };
+      this.active.timer = 95;
+      this.active.progress = 0;
+
+      // Trigger a light 1-star wanted level on start
+      this.policeMgr.setWantedLevel(player, 1, 'ARGO RIVER ESCAPE — 1 STAR');
+
+      if (player.isTubing) {
+        if (riverMgr) riverMgr.awardedArbBonus = true;
+        this.active.stage = 1;
+        this.active.objective = 'Float downstream past the bridges & Arb to Nichols Arboretum Takeout Beach!';
+        this.active.targetPos = { x: this.active.takeoutPos.x, z: this.active.takeoutPos.z };
+        this.cb.onToast('AAPD spotted you at Argo! Paddle [W/Shift] & steer [A/D] past the bridges to Arb Beach!');
+      } else {
+        this.active.stage = 0;
+        this.active.objective = 'Hop into a Huron River inner tube at the Argo Canoe Livery launch ramp [E]!';
+        this.active.targetPos = { x: this.active.launchPos.x, z: this.active.launchPos.z };
+        this.cb.onToast('Light AAPD heat at Argo! Ditch the road and hop into an inner tube at the launch ramp [E]!');
+      }
+    } else if (def.id === 'kellogg_stat_delivery') {
+      // Stage a crisp clinical white STAT medical courier sports coupe under the Kellogg patient drop-off canopy
+      const courierCar = this.vehicleMgr.spawnVehicle('wolverine_gt', -254.0, -436.5, Math.PI / 2, {
+        isParked: true,
+        isMissionVehicle: true,
+        maxHp: 300,
+        label: 'UM STAT COURIER GT',
+      });
+      this.vehicleMgr.resprayVehicle(courierCar, 0xf8fafc);
+      this.vehicleMgr.applyTurboUpgrade(courierCar);
+      this.active.courierCar = courierCar;
+      this.active.spawnedVehicles.push(courierCar);
+
+      // Michigan Medicine (University Hospital) North Entrance drop-off apron facing Fuller Rd
+      this.active.dropPos = { x: 165.0, z: -196.0, label: 'Michigan Medicine (UH) Entrance' };
+      this.active.timer = 65;
+      this.active.progress = 100;
+      this.active.objective = 'Hop into the UM STAT Courier GT under the Kellogg Eye Center canopy!';
+      this.active.targetPos = { x: courierCar.x, z: courierCar.z };
+      this.cb.onToast('STAT medical cargo loaded at Kellogg Eye Center! Cross the Huron River to UH — drive clean for a cash bonus!');
     }
   }
 
@@ -2645,11 +2858,231 @@ export class MissionManager {
       }
     }
 
-    // Recompute GPS path along Ann Arbor roads every 0.35s (skip road routing during aerial/golf-course/Mcity-track sprints)
+    // Mission 27: Broadway Midnight Pickup (Heist Chain #5 — Information Entropy -> Beekman on Broadway)
+    else if (m.def.id === 'broadway_midnight_pickup') {
+      if (m.stage === 0) {
+        m.targetPos = m.pickupPos;
+        m.objective = 'Grab the midnight pickup outside Information Entropy!';
+        this.objectiveBeacon.visible = true;
+        this.objectiveBeacon.position.set(m.pickupPos.x, 0, m.pickupPos.z);
+        if (Math.hypot(player.x - m.pickupPos.x, player.z - m.pickupPos.z) < 4.5) {
+          m.stage = 1;
+          m.progress = 35;
+          this.briefcaseMesh.visible = false;
+          this.audio.playCash();
+          this.policeMgr.setWantedLevel(player, 2, 'BROADWAY MIDNIGHT PICKUP — 2 STARS');
+          this.gpsTimer = 0;
+          this.cb.onToast('Pickup secured! Weave through Broadway & Wall St to shake the 2-star heat!');
+        }
+      } else if (m.stage === 1) {
+        if (player.wantedLevel > 0) {
+          m.progress = 55;
+          m.objective = 'Weave through Broadway & Wall St to shake AAPD 2-star heat!';
+          m.targetPos = { x: m.dropPos.x, z: m.dropPos.z };
+          this.objectiveBeacon.visible = false;
+        } else {
+          m.stage = 2;
+          m.progress = 75;
+          this.gpsTimer = 0;
+          this.cb.onToast('Heat lost! Deliver the package to the Beekman on Broadway luxury lobby!');
+        }
+      } else if (m.stage === 2) {
+        if (player.wantedLevel > 0) {
+          m.stage = 1;
+        } else {
+          m.objective = `Deliver the midnight pickup to ${m.dropPos.label}!`;
+          m.targetPos = { x: m.dropPos.x, z: m.dropPos.z };
+          this.objectiveBeacon.visible = true;
+          this.objectiveBeacon.position.set(m.dropPos.x, 0, m.dropPos.z);
+          if (Math.hypot(player.x - m.dropPos.x, player.z - m.dropPos.z) < 7.5) {
+            const speedBonus = m.timer >= 55 ? 800 : m.timer >= 25 ? 400 : 0;
+            const bonusLabel = speedBonus > 0 ? `+$${speedBonus.toLocaleString()} Smooth Drop Bonus` : '';
+            this.completeMission(player, speedBonus, bonusLabel);
+            return;
+          }
+        }
+      }
+    }
+
+    // Mission 28: NCRB Court Takedown (Campus Chain #11 — NCRB Outdoor Courts & Bursley)
+    else if (m.def.id === 'ncrb_court_takedown') {
+      if (m.bagMesh && m.bagMesh.visible) {
+        for (const sp of m.bagMesh.userData.spinParts || []) {
+          sp.rotation.y = t * 2.2;
+          sp.position.y = 0.85 + Math.sin(t * 2.6) * 0.16;
+        }
+      }
+      if (m.stage === 0) {
+        // Allow close-range tackle interception of the fleeing runner on foot or by vehicle
+        for (const member of m.crew) {
+          if (member.dead || member.hp <= 0) continue;
+          const dist = Math.hypot(player.x - member.x, player.z - member.z);
+          if (member === m.runner && dist < 3.8) {
+            member.dead = true;
+            member.hp = 0;
+            const idx = this.pedMgr.peds.indexOf(member);
+            if (idx !== -1) {
+              this.pedMgr.group.remove(member.mesh);
+              this.pedMgr.peds.splice(idx, 1);
+            }
+            this.audio.playCash();
+            this.cb.onToast('Tackled the Buckeye gear runner!');
+          }
+        }
+
+        const aliveCrew = m.crew.filter((p) => !p.dead && p.hp > 0);
+        const down = m.crew.length - aliveCrew.length;
+        m.progress = (down / m.crew.length) * 55;
+        m.objective = `Intercept the rival Buckeye crew across NCRB courts & Bursley (${down} / ${m.crew.length})!`;
+
+        if (aliveCrew.length === 0) {
+          m.gearPos = { x: m.runner.x, z: m.runner.z };
+          if (Math.hypot(player.x - m.gearPos.x, player.z - m.gearPos.z) < 5.0) {
+            m.stage = 2;
+            m.progress = 75;
+            this.audio.playCash();
+            this.gpsTimer = 0;
+            this.cb.onToast('Stolen gear recovered! Return it to the NCRB lobby entrance!');
+          } else {
+            m.stage = 1;
+            m.progress = 60;
+            if (m.bagMesh) {
+              m.bagMesh.position.set(m.gearPos.x, 0, m.gearPos.z);
+              m.bagMesh.visible = true;
+            }
+            this.gpsTimer = 0;
+            this.cb.onToast('Crew neutralized! Recover the dropped gear bag!');
+          }
+        } else {
+          aliveCrew.sort((a, b) => Math.hypot(a.x - player.x, a.z - player.z) - Math.hypot(b.x - player.x, b.z - player.z));
+          m.targetPos = { x: aliveCrew[0].x, z: aliveCrew[0].z };
+          this.objectiveBeacon.visible = true;
+          this.objectiveBeacon.position.set(aliveCrew[0].x, 0, aliveCrew[0].z);
+        }
+      } else if (m.stage === 1) {
+        m.objective = 'Recover the stolen NCRB gear bag!';
+        m.targetPos = m.gearPos;
+        this.objectiveBeacon.visible = true;
+        this.objectiveBeacon.position.set(m.gearPos.x, 0, m.gearPos.z);
+        if (Math.hypot(player.x - m.gearPos.x, player.z - m.gearPos.z) < 4.8) {
+          m.stage = 2;
+          m.progress = 75;
+          if (m.bagMesh) m.bagMesh.visible = false;
+          this.audio.playCash();
+          this.gpsTimer = 0;
+          this.cb.onToast('Stolen gear secured! Return it to the NCRB lobby entrance!');
+        }
+      } else if (m.stage === 2) {
+        m.objective = `Return the stolen gear to the ${m.returnPos.label}!`;
+        m.targetPos = m.returnPos;
+        this.objectiveBeacon.visible = true;
+        this.objectiveBeacon.position.set(m.returnPos.x, 0, m.returnPos.z);
+        if (Math.hypot(player.x - m.returnPos.x, player.z - m.returnPos.z) < 6.8) {
+          this.completeMission(player);
+          return;
+        }
+      }
+    }
+
+    // Mission 29: Argo Rapid Escape (Campus Chain #12 — Huron River Inner-Tube Escape)
+    else if (m.def.id === 'argo_rapid_escape') {
+      const riverMgr = m.huronRiverMgr || player.huronRiverMgr || null;
+      if (m.stage === 0) {
+        m.targetPos = m.launchPos;
+        m.objective = player.inVehicle
+          ? 'Exit your vehicle and hop into an inner tube at the Argo launch ramp [E]!'
+          : 'Hop into a Huron River inner tube at the Argo Canoe Livery launch ramp [E]!';
+        this.objectiveBeacon.visible = true;
+        this.objectiveBeacon.position.set(
+          m.launchPos.x,
+          getSurfaceElevation(m.launchPos.x, m.launchPos.z),
+          m.launchPos.z
+        );
+        if (player.isTubing) {
+          if (riverMgr) riverMgr.awardedArbBonus = true;
+          m.stage = 1;
+          m.progress = 5;
+          this.audio.playCash();
+          this.cb.onToast('Launched into the Huron River! Dodge boulders & float past the bridges to Arb Beach!');
+        }
+      } else if (m.stage === 1) {
+        if (riverMgr) riverMgr.awardedArbBonus = true;
+        const startX = ARGO_LIVERY_POS.waterLaunchX;
+        const endX = m.takeoutPos.x;
+        const pct = Math.max(0, Math.min(99, Math.round(((player.x - startX) / (endX - startX)) * 100)));
+        m.progress = pct;
+        m.targetPos = m.takeoutPos;
+        m.objective = player.isTubing
+          ? `Float downstream past the bridges to Nichols Arboretum Takeout Beach (${pct}%)!`
+          : `Reach Nichols Arboretum Takeout Beach before time runs out (${pct}%)!`;
+        this.objectiveBeacon.visible = true;
+        this.objectiveBeacon.position.set(
+          m.takeoutPos.x,
+          getSurfaceElevation(m.takeoutPos.x, m.takeoutPos.z),
+          m.takeoutPos.z
+        );
+
+        const distBeach = Math.hypot(player.x - m.takeoutPos.x, player.z - m.takeoutPos.z);
+        const reachedTakeout =
+          (player.x >= m.takeoutPos.x - 16 && distBeach < 28) ||
+          (player.x >= m.takeoutPos.x - 6 && Math.abs(player.z - RIVER_Z) < 42);
+        if (reachedTakeout) {
+          const speedBonus = m.timer >= 25 ? 1000 : m.timer >= 12 ? 500 : 0;
+          const bonusLabel = speedBonus > 0 ? `+$${speedBonus.toLocaleString()} Rapid Current Bonus` : '';
+          this.completeMission(player, speedBonus, bonusLabel);
+          return;
+        }
+      }
+    }
+
+    // Mission 30: Kellogg Stat Delivery (Campus Chain #13 — Kellogg Eye Center -> Michigan Medicine UH)
+    else if (m.def.id === 'kellogg_stat_delivery') {
+      if (m.courierCar.destroyed) {
+        this.failMission('The UM STAT Courier vehicle was wrecked!');
+        return;
+      }
+      const integrityPct = Math.max(0, Math.min(100, Math.round((m.courierCar.hp / m.courierCar.maxHp) * 100)));
+      m.progress = integrityPct;
+
+      if (m.stage === 0) {
+        m.targetPos = { x: m.courierCar.x, z: m.courierCar.z };
+        m.objective = 'Hop into the UM STAT Courier GT under the Kellogg Eye Center canopy!';
+        this.objectiveBeacon.visible = true;
+        this.objectiveBeacon.position.set(m.courierCar.x, 0, m.courierCar.z);
+        if (player.inVehicle === m.courierCar) {
+          m.stage = 1;
+          m.targetPos = m.dropPos;
+          this.gpsTimer = 0;
+          this.audio.playCash();
+          this.cb.onToast('STAT run live! Cross Broadway Bridge to Michigan Medicine (UH) — keep the car clean!');
+        }
+      } else if (m.stage === 1) {
+        if (player.inVehicle !== m.courierCar) {
+          m.objective = `Get back inside the UM STAT Courier GT! (Integrity: ${integrityPct}%)`;
+          m.targetPos = { x: m.courierCar.x, z: m.courierCar.z };
+          this.objectiveBeacon.visible = true;
+          this.objectiveBeacon.position.set(m.courierCar.x, 0, m.courierCar.z);
+        } else {
+          m.objective = `Rush STAT cargo to ${m.dropPos.label} (Integrity: ${integrityPct}%)`;
+          m.targetPos = m.dropPos;
+          this.objectiveBeacon.visible = true;
+          this.objectiveBeacon.position.set(m.dropPos.x, 0, m.dropPos.z);
+          if (Math.hypot(player.x - m.dropPos.x, player.z - m.dropPos.z) < 9.5) {
+            const bonus = integrityPct >= 95 ? 1800 : integrityPct >= 80 ? 1000 : integrityPct >= 60 ? 500 : 0;
+            const bonusLabel = bonus > 0 ? `+$${bonus.toLocaleString()} Clean-Driving STAT Bonus (${integrityPct}%)` : '';
+            this.completeMission(player, bonus, bonusLabel);
+            return;
+          }
+        }
+      }
+    }
+
+    // Recompute GPS path along Ann Arbor roads every 0.35s (skip road routing during aerial/golf-course/Mcity-track/river sprints)
     if (
       (m.def.id === 'aerial_recon_a2' && m.stage >= 1) ||
       (m.def.id === 'rooftop_sky_run' && m.stage >= 1) ||
       (m.def.id === 'mcity_autonomous_hijack' && m.stage === 1) ||
+      (m.def.id === 'argo_rapid_escape' && m.stage >= 1) ||
       m.def.id === 'clubhouse_cup_run'
     ) {
       this.gpsPath = [];
@@ -2738,6 +3171,33 @@ export class MissionManager {
             color: '#ef4444',
             shortLabel: '!',
             title: 'Rival Courier (DoubleTree Valet)',
+            markerType: 'objective',
+            missionId: this.active.def.id,
+          },
+        ];
+      }
+      if (this.active.def.id === 'ncrb_court_takedown' && this.active.stage === 0 && this.active.crew) {
+        const alive = this.active.crew.filter((p) => !p.dead && p.hp > 0);
+        if (alive.length) {
+          return alive.map((p) => ({
+            x: p.x,
+            z: p.z,
+            color: p === this.active.runner ? '#ffcb05' : '#ef4444',
+            shortLabel: '!',
+            title: p === this.active.runner ? 'Buckeye Gear Runner' : 'Rival Buckeye Crew',
+            markerType: 'objective',
+            missionId: this.active.def.id,
+          }));
+        }
+      }
+      if (this.active.def.id === 'argo_rapid_escape' && this.active.targetPos) {
+        return [
+          {
+            x: this.active.targetPos.x,
+            z: this.active.targetPos.z,
+            color: '#06b6d4',
+            shortLabel: '!',
+            title: this.active.stage === 0 ? 'Argo Tube Launch Ramp' : 'Nichols Arboretum Takeout Beach',
             markerType: 'objective',
             missionId: this.active.def.id,
           },

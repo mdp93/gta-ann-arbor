@@ -1285,7 +1285,9 @@ function bindRendererPointerAndTouchEvents() {
       },
       onCancel: () => {
         if (!gameStarted || mapOpen || shopOpen) return;
-        if (player.isTubing && huronRiverMgr) {
+        if (missionMgr.active?.def?.id === 'argo_rapid_escape') {
+          missionMgr.failMission('MISSION CANCELLED');
+        } else if (player.isTubing && huronRiverMgr) {
           huronRiverMgr.stopTubing(player);
         } else if (sideHustleMgr.active) {
           sideHustleMgr.cancel('SIDE HUSTLE CANCELLED');
