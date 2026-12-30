@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { WORLD_BOUNDS, RIVER_Z, RIVER_HALF_WIDTH, RIVER_WATER_Y } from './worldData.js';
 
 export const LIGHTING_PRESETS = [
   {
@@ -370,6 +371,28 @@ export class AtmosphereController {
     this.skyDome = new THREE.Mesh(new THREE.SphereGeometry(1250, 28, 18), this.skyMat);
     scene.add(this.skyDome);
 
+    // Subtle low-lying morning/twilight mist layer drifting over the Huron River (1 lightweight plane, zero z-fighting)
+    this.weatherMistBoost = 0;
+    this.riverMistTex = this._makeRiverMistTexture();
+    this.riverMistMat = new THREE.MeshBasicMaterial({
+      map: this.riverMistTex,
+      color: 0xcbd5e1,
+      transparent: true,
+      opacity: 0.08,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const riverSpanX = (WORLD_BOUNDS.maxX - WORLD_BOUNDS.minX) + 80;
+    const riverMidX = (WORLD_BOUNDS.minX + WORLD_BOUNDS.maxX) * 0.5;
+    this.riverMist = new THREE.Mesh(
+      new THREE.PlaneGeometry(riverSpanX, RIVER_HALF_WIDTH * 2.8),
+      this.riverMistMat
+    );
+    this.riverMist.rotation.x = -Math.PI / 2;
+    this.riverMist.position.set(riverMidX, RIVER_WATER_Y + 1.32, RIVER_Z);
+    this.riverMist.renderOrder = 4;
+    scene.add(this.riverMist);
+
     this._baseFogDensity = LIGHTING_PRESETS[0].fogDensity;
     this._baseHemiIntensity = LIGHTING_PRESETS[0].hemiIntensity;
     this._sunDir = new THREE.Vector3();
@@ -387,6 +410,83 @@ export class AtmosphereController {
       threshold: lerp(0.95, 0.91, nf),
       radius: lerp(0.32, 0.45, nf),
     };
+  }
+
+  _makeRiverMistTexture() {
+    const w = 256;
+    const h = 128;
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, w, h);
+
+    // Feathered river-width alpha envelope so mist fades cleanly toward north & south banks
+    const vGrad = ctx.createLinearGradient(0, 0, 0, h);
+    vGrad.addColorStop(0.0, 'rgba(255, 255, 255, 0.0)');
+    vGrad.addColorStop(0.22, 'rgba(255, 255, 255, 0.52)');
+    vGrad.addColorStop(0.5, 'rgba(255, 255, 255, 0.85)');
+    vGrad.addColorStop(0.78, 'rgba(255, 255, 255, 0.52)');
+    vGrad.addColorStop(1.0, 'rgba(255, 255, 255, 0.0)');
+    ctx.fillStyle = vGrad;
+    ctx.fillRect(0, 0, w, h);
+
+    // Layered soft horizontal mist ribbons for organic drift
+    for (let i = 0; i < 16; i++) {
+      const cx = ((i * 53) % w);
+      const cy = 24 + ((i * 31) % (h - 48));
+      const rx = 28 + (i % 4) * 14;
+      const ry = 8 + (i % 3) * 5;
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(255, 255, 255, 0.16)' : 'rgba(226, 232, 240, 0.12)';
+      ctx.beginPath();
+      if (ctx.ellipse) {
+        ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+      } else {
+        ctx.arc(cx, cy, ry, 0, Math.PI * 2);
+      }
+      ctx.fill();
+    }
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping || THREE.RepeatWrapping;
+    tex.repeat.set(9, 1);
+    return tex;
+  }
+
+  setWeatherMistBoost(boost = 0) {
+    this.weatherMistBoost = Math.max(0, Math.min(0.18, boost));
+    this._updateRiverMist(0);
+  }
+
+  // Smooth 0..1 dusk/dawn headlight fade curve derived from day-night nightFactor
+  getHeadlightBlend() {
+    const nf = Math.max(0, Math.min(1, this.nightFactor || 0));
+    const t = Math.max(0, Math.min(1, (nf - 0.12) / 0.48));
+    return t * t * (3 - 2 * t);
+  }
+
+  _updateRiverMist(dt = 0) {
+    if (!this.riverMist || !this.riverMistMat) return;
+    const p = ((this.dayPhase % 1) + 1) % 1;
+    // Morning/dawn mist peaks around dayPhase 0.84 (~8:00 AM), twilight mist peaks around 0.48 (~11:30 PM / dusk-twilight)
+    const morningBell = Math.exp(-Math.pow((p - 0.84) / 0.13, 2));
+    const twilightBell = Math.exp(-Math.pow((p - 0.46) / 0.17, 2));
+    const baseOpacity = 0.02 + morningBell * 0.22 + twilightBell * 0.17 + this.weatherMistBoost;
+    const opacity = Math.max(0, Math.min(0.32, baseOpacity));
+
+    // Blend cool silver-blue morning tint with soft warm-twilight dusk tint
+    const tintHex = morningBell >= twilightBell
+      ? lerpColorHex(0xcbd5e1, 0xbfdbfe, Math.min(1, morningBell))
+      : lerpColorHex(0xfde68a, 0x94a3b8, Math.max(0, Math.min(1, (p - 0.34) / 0.34)));
+
+    this.riverMistMat.color.setHex(tintHex);
+    this.riverMistMat.opacity = opacity;
+    this.riverMist.visible = opacity > 0.015;
+
+    if (dt > 0 && this.riverMistTex?.offset) {
+      this.riverMistTex.offset.x = ((this.riverMistTex.offset.x || 0) + dt * 0.008) % 1;
+    }
   }
 
   get currentPreset() {
@@ -485,6 +585,7 @@ export class AtmosphereController {
     this.nightFactor = s.nightFactor;
     this.presetIdx = s.presetIdx;
     this._updateTimeLabel();
+    this._updateRiverMist(0);
   }
 
   applyPreset(idx) {
@@ -506,6 +607,7 @@ export class AtmosphereController {
       }
       this._applySampledState(sampled, refreshSky);
     }
+    this._updateRiverMist(dt);
 
     // Thin horizon haze slightly at high flight altitude so the skyline, river & night lights stay crisp
     const altFactor = Math.max(0, Math.min(1, (py - 16) / 115));

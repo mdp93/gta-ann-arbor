@@ -1,9 +1,12 @@
 import * as THREE from 'three';
-import { getSurfaceElevation, MAIZE_N_SPRAY } from './worldData.js';
+import { getSurfaceElevation, isInHuronRiver, MAIZE_N_SPRAY } from './worldData.js';
 import { ARCH_MATS } from './architecture3D.js';
 import { PLAYER_OUTFITS } from './player.js';
 
 export const SAVE_STORAGE_KEY = 'gta_ann_arbor_save_v1';
+export const STATS_STORAGE_KEY = 'gta_ann_arbor_stats_v1';
+export const FAST_TRAVEL_FEE = 50;
+export const LICENSE_PLATE_PRESETS = ['GOBLUE', 'A2LIFE', 'HAIL', 'VICTORS', 'MDIAG', 'BIGHSE'];
 
 export const CUSTOM_PAINTS = [
   { id: 'maize',   name: 'MICHIGAN MAIZE GOLD',    hex: 0xffcb05, cost: 350 },
@@ -210,6 +213,14 @@ export class ShopsAndSafehousesManager {
     this.modalOpen = false;
     this.activeVenue = null;
 
+    // Lifetime Stats & Achievements (persisted separately in STATS_STORAGE_KEY for 100% save compatibility)
+    this.stats = this.loadStats();
+    this._currentChaseSec = 0;
+    this._lastObservedCash = null;
+    this._statsDirty = false;
+    this._statsSaveTimer = 0;
+    this._airtimeTrackedLive = false;
+
     this.buildWorldMarkersAndGarages();
   }
 
@@ -386,6 +397,328 @@ export class ShopsAndSafehousesManager {
     }
   }
 
+  // --- LIFETIME STATS & ACHIEVEMENTS (persisted alongside SAVE_STORAGE_KEY) ---
+  _defaultStats() {
+    return {
+      topSpeedMph: 0,
+      totalAirtimeSec: 0,
+      bestStuntCombo: 0,
+      missionsCleared: 0,
+      packagesFound: 0,
+      stuntsFound: 0,
+      jetpacksFoundIds: [],
+      longestPoliceChaseSec: 0,
+      totalCashEarned: 0,
+    };
+  }
+
+  loadStats() {
+    const base = this._defaultStats();
+    const raw = getStorage().getItem(STATS_STORAGE_KEY);
+    if (!raw) return base;
+    try {
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') return base;
+      return {
+        topSpeedMph: Math.max(0, Number(parsed.topSpeedMph) || 0),
+        totalAirtimeSec: Math.max(0, Number(parsed.totalAirtimeSec) || 0),
+        bestStuntCombo: Math.max(0, Number(parsed.bestStuntCombo) || 0),
+        missionsCleared: Math.max(0, Number(parsed.missionsCleared) || 0),
+        packagesFound: Math.max(0, Number(parsed.packagesFound) || 0),
+        stuntsFound: Math.max(0, Number(parsed.stuntsFound) || 0),
+        jetpacksFoundIds: Array.isArray(parsed.jetpacksFoundIds)
+          ? Array.from(new Set(parsed.jetpacksFoundIds.map(String)))
+          : [],
+        longestPoliceChaseSec: Math.max(0, Number(parsed.longestPoliceChaseSec) || 0),
+        totalCashEarned: Math.max(0, Number(parsed.totalCashEarned) || 0),
+      };
+    } catch {
+      return base;
+    }
+  }
+
+  saveStats() {
+    this._statsDirty = false;
+    this._statsSaveTimer = 0;
+    try {
+      getStorage().setItem(STATS_STORAGE_KEY, JSON.stringify(this.stats));
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  recordJetpackFound(spawnId) {
+    if (!spawnId) return;
+    const id = String(spawnId);
+    if (!this.stats.jetpacksFoundIds.includes(id)) {
+      this.stats.jetpacksFoundIds.push(id);
+      this.saveStats();
+    }
+  }
+
+  recordStatsFrame(dt, player) {
+    if (!player || dt <= 0) return;
+    const s = this.stats;
+
+    // 1. Top speed (MPH) & vehicle airtime
+    if (player.inVehicle && !player.inVehicle.destroyed) {
+      const mph = Math.round(Math.abs(player.inVehicle.speed) * 1.45);
+      if (mph > s.topSpeedMph) {
+        s.topSpeedMph = mph;
+        this._statsDirty = true;
+      }
+      if (player.inVehicle.y > 0.35) {
+        s.totalAirtimeSec += dt;
+        this._airtimeTrackedLive = true;
+        this._statsDirty = true;
+      }
+    }
+
+    // 2. Longest continuous police chase (wanted level >= 1)
+    if (player.wantedLevel >= 1) {
+      this._currentChaseSec += dt;
+      if (this._currentChaseSec > s.longestPoliceChaseSec) {
+        s.longestPoliceChaseSec = this._currentChaseSec;
+        this._statsDirty = true;
+      }
+    } else {
+      this._currentChaseSec = 0;
+    }
+
+    // 3. Cumulative cash earned (positive cash deltas only)
+    const curCash = Math.floor(player.cash || 0);
+    if (this._lastObservedCash === null) {
+      this._lastObservedCash = curCash;
+    } else if (curCash > this._lastObservedCash) {
+      s.totalCashEarned += curCash - this._lastObservedCash;
+      this._lastObservedCash = curCash;
+      this._statsDirty = true;
+    } else if (curCash < this._lastObservedCash) {
+      this._lastObservedCash = curCash;
+    }
+
+    // 4. Sync campaign & collectible high-water marks
+    const missionsNow = this.missionMgr?.completed?.size || 0;
+    const pkgsNow = this.collectiblesMgr?.collectedPackages?.size || 0;
+    const stuntsNow = this.completedStunts.size;
+    if (missionsNow > s.missionsCleared) {
+      s.missionsCleared = missionsNow;
+      this._statsDirty = true;
+    }
+    if (pkgsNow > s.packagesFound) {
+      s.packagesFound = pkgsNow;
+      this._statsDirty = true;
+    }
+    if (stuntsNow > s.stuntsFound) {
+      s.stuntsFound = stuntsNow;
+      this._statsDirty = true;
+    }
+
+    if (this._statsDirty) {
+      this._statsSaveTimer += dt;
+      if (this._statsSaveTimer >= 5.0) {
+        this.saveStats();
+      }
+    }
+  }
+
+  getStatsSnapshot({ totalMissions = 30, totalJetpacks = 2 } = {}) {
+    const s = this.stats;
+    const missionsCleared = Math.max(s.missionsCleared, this.missionMgr?.completed?.size || 0);
+    const packagesFound = Math.max(s.packagesFound, this.collectiblesMgr?.collectedPackages?.size || 0);
+    const stuntsFound = Math.max(s.stuntsFound, this.completedStunts.size);
+    const jetpacksFound = s.jetpacksFoundIds.length;
+    const totalPackages = this.collectiblesMgr?.totalPackages || 38;
+    const totalStunts = this.world?.ramps?.length || 22;
+    const ownedCount = this.ownedSafehouses.size;
+
+    const achievements = [
+      {
+        id: 'speed_demon',
+        icon: '🏎️',
+        title: 'Washtenaw Velocity',
+        desc: 'Hit 100+ MPH in any vehicle',
+        unlocked: s.topSpeedMph >= 100,
+        progress: `${Math.min(100, Math.round(s.topSpeedMph))}/100 MPH`,
+      },
+      {
+        id: 'air_michigan',
+        icon: '🚀',
+        title: 'Air Michigan',
+        desc: 'Log 10+ seconds of total vehicle airtime',
+        unlocked: s.totalAirtimeSec >= 10,
+        progress: `${Math.min(10, s.totalAirtimeSec).toFixed(1)}/10s`,
+      },
+      {
+        id: 'combo_king',
+        icon: '🔥',
+        title: 'Combo Chainer',
+        desc: 'Land a 2x+ Stunt Combo chain',
+        unlocked: s.bestStuntCombo >= 2,
+        progress: `Best x${s.bestStuntCombo}`,
+      },
+      {
+        id: 'campus_legend',
+        icon: '🎓',
+        title: 'Campus Legend',
+        desc: 'Clear 5+ Ann Arbor story missions',
+        unlocked: missionsCleared >= 5,
+        progress: `${Math.min(5, missionsCleared)}/5`,
+      },
+      {
+        id: 'a2_master',
+        icon: '🏆',
+        title: 'Hail to the Victors',
+        desc: `Clear all ${totalMissions} story missions`,
+        unlocked: missionsCleared >= totalMissions,
+        progress: `${missionsCleared}/${totalMissions}`,
+      },
+      {
+        id: 'package_hunter',
+        icon: '📦',
+        title: 'Kerrytown Collector',
+        desc: 'Discover 10+ Hidden Packages',
+        unlocked: packagesFound >= 10,
+        progress: `${Math.min(10, packagesFound)}/10`,
+      },
+      {
+        id: 'stunt_daredevil',
+        icon: '🏁',
+        title: 'Huron Daredevil',
+        desc: 'Land 5+ Unique Stunt Jumps',
+        unlocked: stuntsFound >= 5,
+        progress: `${Math.min(5, stuntsFound)}/5`,
+      },
+      {
+        id: 'rocketeer',
+        icon: '🛸',
+        title: 'Skunkworks Rocketeer',
+        desc: 'Find a secret Ann Arbor Jetpack',
+        unlocked: jetpacksFound >= 1,
+        progress: `${jetpacksFound}/${totalJetpacks}`,
+      },
+      {
+        id: 'most_wanted',
+        icon: '🚨',
+        title: 'AAPD Public Enemy',
+        desc: 'Survive a 45s+ police chase',
+        unlocked: s.longestPoliceChaseSec >= 45,
+        progress: `${Math.min(45, Math.round(s.longestPoliceChaseSec))}/45s`,
+      },
+      {
+        id: 'real_estate',
+        icon: '🏠',
+        title: 'Ann Arbor Mogul',
+        desc: 'Own 2+ safehouses & earn $10,000+',
+        unlocked: ownedCount >= 2 && s.totalCashEarned >= 10000,
+        progress: `$${Math.min(10000, Math.round(s.totalCashEarned)).toLocaleString()}/$10k`,
+      },
+    ];
+
+    return {
+      stats: {
+        topSpeedMph: Math.round(s.topSpeedMph),
+        totalAirtimeSec: Number(s.totalAirtimeSec.toFixed(1)),
+        bestStuntCombo: s.bestStuntCombo,
+        missionsCleared,
+        packagesFound,
+        stuntsFound,
+        jetpacksFound,
+        longestPoliceChaseSec: Math.round(s.longestPoliceChaseSec),
+        totalCashEarned: Math.round(s.totalCashEarned),
+        ownedSafehouses: ownedCount,
+      },
+      totals: {
+        missions: totalMissions,
+        packages: totalPackages,
+        stunts: totalStunts,
+        jetpacks: totalJetpacks,
+        safehouses: VENUES.filter((v) => v.kind === 'safehouse').length,
+      },
+      achievements,
+    };
+  }
+
+  // --- SAFEHOUSE FAST TRAVEL ($50 TAXI) ---
+  getOwnedSafehouses(excludeId = null) {
+    return VENUES.filter(
+      (v) => v.kind === 'safehouse' && this.ownedSafehouses.has(v.id) && v.id !== excludeId
+    );
+  }
+
+  getSafehouseSpawnPoint(venue) {
+    if (!venue) return null;
+    const isClear = (x, z) => {
+      if (isInHuronRiver(x, z)) return false;
+      for (const c of this.world?.colliders || []) {
+        if (x + 0.7 > c.minX && x - 0.7 < c.maxX && z + 0.7 > c.minZ && z - 0.7 < c.maxZ) {
+          return false;
+        }
+      }
+      return true;
+    };
+    let sx = venue.x;
+    let sz = venue.z;
+    if (!isClear(sx, sz)) {
+      const offsets = [[2.2, 0], [-2.2, 0], [0, 2.2], [0, -2.2], [2.2, 2.2], [-2.2, -2.2]];
+      for (const [ox, oz] of offsets) {
+        if (isClear(venue.x + ox, venue.z + oz)) {
+          sx = venue.x + ox;
+          sz = venue.z + oz;
+          break;
+        }
+      }
+    }
+    return {
+      x: sx,
+      y: getSurfaceElevation(sx, sz),
+      z: sz,
+    };
+  }
+
+  canFastTravel(player, destId) {
+    if (!player || !destId) return false;
+    const dest = VENUES.find((v) => v.id === destId && v.kind === 'safehouse');
+    if (!dest || !this.ownedSafehouses.has(dest.id)) return false;
+    return player.cash >= FAST_TRAVEL_FEE;
+  }
+
+  executeFastTravelTeleport(player, destVenue) {
+    const pt = this.getSafehouseSpawnPoint(destVenue);
+    if (!pt || !player) return false;
+
+    if (player.inVehicle) {
+      player.inVehicle.isPlayerControlled = false;
+      player.inVehicle.speed = 0;
+      player.inVehicle = null;
+      player.mesh.visible = true;
+    }
+    if (player.inAircraft) {
+      player.inAircraft.isPlayerControlled = false;
+      player.inAircraft = null;
+      player.mesh.visible = true;
+    }
+    if (player.isParachuting && typeof player.stopParachute === 'function') {
+      player.stopParachute();
+    }
+    player.isSwimming = false;
+    player.isWading = false;
+    player.isTubing = false;
+    player.x = pt.x;
+    player.y = pt.y;
+    player.z = pt.z;
+    player.vy = 0;
+    player.knockbackVx = 0;
+    player.knockbackVz = 0;
+    if (typeof player.setVehicleGrace === 'function') {
+      player.setVehicleGrace(1.6, null);
+    }
+    if (player.mesh?.position) {
+      player.mesh.position.set(pt.x, pt.y, pt.z);
+    }
+    return true;
+  }
+
   // --- PERSISTENT LOCALSTORAGE SAVE & LOAD ---
   hasSavedGame() {
     const raw = getStorage().getItem(SAVE_STORAGE_KEY);
@@ -418,6 +751,7 @@ export class ShopsAndSafehousesManager {
     };
 
     getStorage().setItem(SAVE_STORAGE_KEY, JSON.stringify(payload));
+    this.saveStats();
     if (!silent) {
       this.audio.playCash();
       this.cb.onToast('GAME SAVED TO SAFEHOUSE!', 'cash');
@@ -496,6 +830,13 @@ export class ShopsAndSafehousesManager {
         this.sideHustleMgr.loadSaveData(data.sideHustles);
       }
 
+      // Sync loaded progress into lifetime stats without double-counting saved cash as new earnings
+      this._lastObservedCash = Math.floor(player.cash || 0);
+      this.stats.missionsCleared = Math.max(this.stats.missionsCleared, this.missionMgr.completed.size);
+      this.stats.packagesFound = Math.max(this.stats.packagesFound, this.collectiblesMgr.collectedPackages.size);
+      this.stats.stuntsFound = Math.max(this.stats.stuntsFound, this.completedStunts.size);
+      this.saveStats();
+
       return true;
     } catch (err) {
       console.warn('Failed to load save:', err);
@@ -518,6 +859,7 @@ export class ShopsAndSafehousesManager {
       typeId: vehicle.typeId,
       name: vehicle.spec.name,
       customColor: vehicle.customColor ?? vehicle.spec.color,
+      customPlate: vehicle.customPlate || null,
       hasWingedLivery: Boolean(vehicle.hasWingedLivery),
       turboLevel: vehicle.turboLevel || 0,
       armorLevel: vehicle.armorLevel || 0,
@@ -550,6 +892,9 @@ export class ShopsAndSafehousesManager {
       if (saved.customColor !== undefined) {
         this.vehicleMgr.resprayVehicle(car, saved.customColor);
       }
+      if (saved.customPlate && typeof this.vehicleMgr.setLicensePlate === 'function') {
+        this.vehicleMgr.setLicensePlate(car, saved.customPlate);
+      }
       if (saved.hasWingedLivery) {
         this.vehicleMgr.applyWingedLivery(car);
       }
@@ -579,6 +924,17 @@ export class ShopsAndSafehousesManager {
     const isCombo = this.stuntComboCount >= 2;
     const comboBonus = isCombo ? this.stuntComboCount * 1500 : 0;
     const isNew = ramp.id && !this.completedStunts.has(ramp.id);
+
+    // Update lifetime stunt stats (if airtime wasn't already accumulated live frame-by-frame, add it now)
+    if (this.stuntComboCount > this.stats.bestStuntCombo) {
+      this.stats.bestStuntCombo = this.stuntComboCount;
+      this._statsDirty = true;
+    }
+    if (!this._airtimeTrackedLive && airTime > 0) {
+      this.stats.totalAirtimeSec += airTime;
+      this._statsDirty = true;
+    }
+    this._airtimeTrackedLive = false;
 
     if (isNew) {
       this.completedStunts.add(ramp.id);
@@ -628,6 +984,9 @@ export class ShopsAndSafehousesManager {
       this.cb.onToast(`STUNT LANDED (${ramp.label}) +$${bonus}`, 'cash');
     }
 
+    this.stats.stuntsFound = Math.max(this.stats.stuntsFound, this.completedStunts.size);
+    this.saveStats();
+
     return {
       comboCount: this.stuntComboCount,
       comboTimer: this.stuntComboTimer,
@@ -638,6 +997,7 @@ export class ShopsAndSafehousesManager {
   // Map icons for Full-Screen GPS Map [M]
   getMapIcons() {
     return VENUES.filter((v) => v.id !== 'maize_customs').map((v) => ({
+      id: v.id,
       x: v.x,
       z: v.z,
       kind: v.kind,

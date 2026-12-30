@@ -220,6 +220,7 @@ class Geom {
   translate() { return this; }
   computeVertexNormals() { return this; }
   setAttribute() { return this; }
+  setDrawRange(start, count) { this.drawRange = { start, count }; }
   dispose() {}
 }
 
@@ -259,7 +260,7 @@ class LightMock extends Obj3D {
 }
 
 globalThis.THREE = {
-  DoubleSide: 2, BackSide: 1, FrontSide: 0, RepeatWrapping: 1000, SRGBColorSpace: 'srgb',
+  DoubleSide: 2, BackSide: 1, FrontSide: 0, RepeatWrapping: 1000, ClampToEdgeWrapping: 1001, SRGBColorSpace: 'srgb',
   PCFSoftShadowMap: 2, ACESFilmicToneMapping: 4, AdditiveBlending: 2, HalfFloatType: 1016,
   WebGLRenderTarget: class { constructor(w=1,h=1,o={}){ this.width=w; this.height=h; this.options=o; } dispose(){} },
   Vector2: class { constructor(x=0,y=0){this.x=x;this.y=y;} set(x,y){this.x=x;this.y=y;return this;} },
@@ -301,6 +302,8 @@ globalThis.THREE = {
   MeshPhysicalMaterial: Mat,
   MeshBasicMaterial: Mat,
   MeshLambertMaterial: Mat,
+  PointsMaterial: Mat,
+  Points: class extends MeshMock { constructor(g, m){ super(g, m); this.isPoints = true; } },
   SpriteMaterial: Mat,
   Sprite: class extends Obj3D { constructor(m){ super(); this.material = m; } },
 };
@@ -454,6 +457,7 @@ const customCar = vehicleMgr.spawnVehicle('wolverine_gt', -74.0, 37.5, 0, { isPa
 const origBodyChildren = customCar.bodyGroup.children.length;
 const origMaxHp = customCar.maxHp;
 vehicleMgr.resprayVehicle(customCar, 0xffcb05);
+vehicleMgr.setLicensePlate(customCar, 'GOBLUE');
 vehicleMgr.applyWingedLivery(customCar);
 vehicleMgr.applyTurboUpgrade(customCar);
 vehicleMgr.applyHeavyArmorUpgrade(customCar);
@@ -518,8 +522,10 @@ assert(shMapIcons.length === 6, 'Expected 6 safehouse map icons, got ' + shMapIc
 assert(shMapIcons.filter((i) => i.owned && i.color === '#10b981').length === 5, 'Expected 5 owned emerald safehouse icons');
 assert(shMapIcons.filter((i) => !i.owned && i.color === '#f59e0b').length === 1, 'Expected 1 unowned amber safehouse icon');
 const respawnedCar = shopsMgr2.spawnedGarageInstances['tower_plaza_penthouse'];
-assert(respawnedCar && respawnedCar.customColor === 0xffcb05 && respawnedCar.hasWingedLivery && respawnedCar.turboLevel === 1, 'Garage respawn mismatch');
-print('CHECK 5 PASSED: Persistent Save/Load round-trip & Garage respawn verified.');
+assert(respawnedCar && respawnedCar.customColor === 0xffcb05 && respawnedCar.customPlate === 'GOBLUE' && respawnedCar.hasWingedLivery && respawnedCar.turboLevel === 1, 'Garage respawn mismatch');
+const statsSnap2 = shopsMgr2.getStatsSnapshot();
+assert(statsSnap2.stats.bestStuntCombo >= 2 && statsSnap2.achievements.some((a) => a.id === 'combo_king' && a.unlocked), 'Expected persisted lifetime stats & unlocked achievement');
+print('CHECK 5 PASSED: Persistent Save/Load round-trip, Custom Plate, Stats & Garage respawn verified.');
 
 // --- CHECK 6: POI Spatial Separation ---
 const pois = [];
@@ -1705,7 +1711,7 @@ function makeEl(id = '') {
     get firstChild() { return this.children[0] || null; },
     addEventListener(ev, fn) { (listeners[ev] = listeners[ev] || []).push(fn); },
     dispatchEvent(evObj) { (listeners[evObj.type] || []).forEach(fn => fn(evObj)); },
-    click() { (listeners['click'] || []).forEach(fn => fn({ button: 0, target: { closest: () => null } })); },
+    click() { (listeners['click'] || []).forEach(fn => fn({ button: 0, target: { closest: () => null }, stopPropagation() {}, preventDefault() {} })); },
     querySelectorAll() { return []; },
     getBoundingClientRect() { return { left: 0, top: 0, width: 860, height: 600 }; },
     getContext(t) { return __origCreate('canvas').getContext(t); },
@@ -1797,7 +1803,7 @@ globalThis.window.dispatchKey('keydown', 'KeyF');
 if (player.inAircraft) throw new Error('KeyF did not exit parked aircraft');
 __rafCb(1170);
 
-// Verify 3-tier Graphics Quality (Medium default -> High -> Low -> Medium), half-res bloom, DPR/anisotropy caps & KeyP toggle
+// Verify 3-tier Graphics Quality (Medium default -> High -> Low -> Medium), half-res bloom, DPR/anisotropy caps & KeyO toggle
 if (!window.__gtaGraphics || window.__gtaGraphics.getQuality() !== 'medium' || !window.__gtaGraphics.isBloomActive()) {{
   throw new Error('Expected default medium quality with half-res bloom active, got ' + window.__gtaGraphics?.getQuality());
 }}
@@ -1819,18 +1825,18 @@ const nightBloom = window.__gtaGraphics.getBloomParams();
 if (!(nightBloom.strength > middayBloom.strength && nightBloom.threshold <= middayBloom.threshold)) {{
   throw new Error('Expected higher bloom strength & lower threshold at twilight/night');
 }}
-// KeyP: medium -> high (full bloom, 2048 shadows)
-globalThis.window.dispatchKey('keydown', 'KeyP');
+// KeyO: medium -> high (full bloom, 2048 shadows)
+globalThis.window.dispatchKey('keydown', 'KeyO');
 __rafCb(1200);
 const highBloomRes = window.__gtaGraphics.getBloomResolution();
 if (window.__gtaGraphics.getQuality() !== 'high' || !window.__gtaGraphics.isBloomActive() || window.__gtaGraphics.getShadowMapSize() !== 2048) {{
-  throw new Error('KeyP did not switch to high quality (2048 shadows + full bloom)');
+  throw new Error('KeyO did not switch to high quality (2048 shadows + full bloom)');
 }}
 if (!(highBloomRes.x > medBloomRes.x && highBloomRes.y > medBloomRes.y)) {{
   throw new Error('Expected medium bloom resolution to be half of high bloom resolution');
 }}
-// KeyP: high -> low (no bloom, 1024 shadows, 1.0 DPR, reduced anisotropy)
-globalThis.window.dispatchKey('keydown', 'KeyP');
+// KeyO: high -> low (no bloom, 1024 shadows, 1.0 DPR, reduced anisotropy)
+globalThis.window.dispatchKey('keydown', 'KeyO');
 __rafCb(1215);
 if (
   window.__gtaGraphics.getQuality() !== 'low'
@@ -1839,46 +1845,108 @@ if (
   || window.__gtaGraphics.getPixelRatio() > 1.0
   || window.__gtaGraphics.getAnisotropy() > 2
 ) {{
-  throw new Error('KeyP did not switch cleanly to low quality (no bloom, 1024 shadows, 1.0 DPR, <=2 anisotropy)');
+  throw new Error('KeyO did not switch cleanly to low quality (no bloom, 1024 shadows, 1.0 DPR, <=2 anisotropy)');
 }}
-// KeyP: low -> medium
-globalThis.window.dispatchKey('keydown', 'KeyP');
+// KeyO: low -> medium
+globalThis.window.dispatchKey('keydown', 'KeyO');
 __rafCb(1230);
 if (window.__gtaGraphics.getQuality() !== 'medium' || !window.__gtaGraphics.isBloomActive()) {{
-  throw new Error('KeyP did not cycle back to medium quality');
+  throw new Error('KeyO did not cycle back to medium quality');
 }}
+
+// Verify Photo Mode ([P]): freezes simulation, hides HUD, unlocks free-orbit camera, restores cleanly on Esc/[P]
+const pxBeforePhoto = player.x;
+globalThis.window.dispatchKey('keydown', 'KeyP');
+if (!window.__gtaPhotoMode?.isActive()) throw new Error('KeyP did not activate Photo Mode');
+if (!__domElements['hud'].classList.contains('hidden')) throw new Error('Photo Mode did not hide HUD');
+if (__domElements['photo-mode-hint'].classList.contains('hidden')) throw new Error('Photo Mode did not show exit hint');
+const photoBeforeTarget = window.__gtaPhotoMode.getTarget();
+globalThis.window.dispatchKey('keydown', 'KeyW');
+__rafCb(1250);
+__rafCb(1280);
+globalThis.window.dispatchKey('keyup', 'KeyW');
+const photoAfterTarget = window.__gtaPhotoMode.getTarget();
+if (Math.hypot(photoAfterTarget.x - photoBeforeTarget.x, photoAfterTarget.z - photoBeforeTarget.z) < 0.05) {{
+  throw new Error('Photo Mode WASD free-orbit camera did not move');
+}}
+if (player.x !== pxBeforePhoto) throw new Error('Photo Mode did not freeze simulation');
+globalThis.window.dispatchKey('keydown', 'Escape');
+if (window.__gtaPhotoMode?.isActive()) throw new Error('Escape did not exit Photo Mode');
+if (__domElements['hud'].classList.contains('hidden')) throw new Error('Exiting Photo Mode did not restore HUD');
+if (!__domElements['photo-mode-hint'].classList.contains('hidden')) throw new Error('Exiting Photo Mode did not hide exit hint');
+
+// Verify [N] mute toggle + clickable HUD speaker icon
+const muteBefore = audio.muted;
+globalThis.window.dispatchKey('keydown', 'KeyN');
+if (audio.muted === muteBefore) throw new Error('KeyN did not toggle audio mute');
+__domElements['audio-mute-btn'].click();
+if (audio.muted !== muteBefore) throw new Error('audio-mute-btn click did not toggle audio mute back');
+
+// Verify [M] Stats & Achievements tab toggle
+globalThis.window.dispatchKey('keydown', 'KeyM');
+__domElements['map-stats-tab-btn'].click();
+if (__domElements['map-stats-panel'].classList.contains('hidden')) throw new Error('Stats tab button did not reveal stats panel');
+if (!__domElements['map-canvas-wrap'].classList.contains('hidden')) throw new Error('Stats tab did not hide map canvas wrap');
+globalThis.window.dispatchKey('keydown', 'KeyM');
+
+// Verify Safehouse Fast Travel, Custom License Plates, Drift Smoke, Smooth Headlights & Weather Points + River Mist
+shopsMgr.ownedSafehouses.add('burns_park_bungalow');
+const burnsDest = VENUES.find((v) => v.id === 'burns_park_bungalow');
+player.cash = Math.max(player.cash, 500);
+if (!shopsMgr.canFastTravel(player, burnsDest.id)) throw new Error('Expected canFastTravel true for owned safehouse');
+if (!shopsMgr.executeFastTravelTeleport(player, burnsDest)) throw new Error('executeFastTravelTeleport failed');
+if (Math.hypot(player.x - burnsDest.x, player.z - burnsDest.z) > 4.0 || isInHuronRiver(player.x, player.z)) {{
+  throw new Error('Fast travel teleport landed off-target or in river');
+}}
+const plateTestCar = vehicleMgr.spawnVehicle('wolverine_gt', 10, 10, 0, {{ isParked: true }});
+const setPlate = vehicleMgr.setLicensePlate(plateTestCar, 'goblue!');
+if (setPlate !== 'GOBLUE' || plateTestCar.customPlate !== 'GOBLUE') throw new Error('Custom license plate failed: ' + setPlate);
+vehicleMgr.emitDriftSmoke(plateTestCar, 1.0);
+if (vehicleMgr.particles.length < 2) throw new Error('Drift tire smoke did not emit rear-wheel puffs');
+vehicleMgr.setHeadlightTarget(1.0);
+const hlBefore = vehicleMgr.headlightLevel;
+vehicleMgr.update(0.15, {{ forward: false, backward: false, left: false, right: false, sprint: false, jump: false }}, {{ x: 10, z: 10, wantedLevel: 0, inVehicle: false, cash: 500 }}, () => {{}});
+if (!(vehicleMgr.headlightLevel > hlBefore && vehicleMgr.headlightLevel < 1.0)) {{
+  throw new Error('Expected smooth headlight fade transition, got ' + vehicleMgr.headlightLevel);
+}}
+if (!weather.weatherPoints || !weather.weatherPoints.isPoints) throw new Error('Expected single THREE.Points weather buffer');
+if (!atmosphere.riverMist) throw new Error('Expected Huron River mist layer in AtmosphereController');
+atmosphere.dayPhase = 0.84;
+atmosphere._updateRiverMist(0.05);
+if (!atmosphere.riverMist.visible || atmosphere.riverMistMat.opacity < 0.15) throw new Error('Expected visible morning mist over Huron River');
 
 // Verify hidden jetpack instant equip, HUD display, KeySpace flight & KeyJ / KeyE drop in main.js
 const jpSpot = JETPACK_SPAWNS[0];
 player.x = jpSpot.x;
 player.z = jpSpot.z;
 player.y = getSurfaceElevation(player.x, player.z);
-__rafCb(1260);
+__rafCb(1320);
 if (!player.hasJetpack) throw new Error('Walking into hidden jetpack in main.js did not equip immediately');
+if (!shopsMgr.stats.jetpacksFoundIds.includes(jpSpot.id)) throw new Error('Hidden jetpack discovery not recorded in lifetime stats');
 if (__domElements['flight-hud'].classList.contains('hidden')) throw new Error('flight-hud did not appear while wearing jetpack');
 globalThis.window.dispatchKey('keydown', 'Space');
-__rafCb(1300);
-__rafCb(1340);
+__rafCb(1360);
+__rafCb(1400);
 globalThis.window.dispatchKey('keyup', 'Space');
 if (!(player.y > getSurfaceElevation(player.x, player.z) + 0.2)) throw new Error('Holding Space with jetpack in main.js did not lift off');
 globalThis.window.dispatchKey('keydown', 'KeyJ');
 globalThis.window.dispatchKey('keyup', 'KeyJ');
 if (player.hasJetpack) throw new Error('KeyJ did not drop equipped jetpack in main.js');
-__rafCb(1380);
+__rafCb(1440);
 if (!__domElements['flight-hud'].classList.contains('hidden')) throw new Error('flight-hud did not hide after dropping jetpack');
 
 // Verify KeyE inner-tube launch & hop-out at Argo Canoe Livery in main.js
 player.x = ARGO_LIVERY_POS.rackX;
 player.z = ARGO_LIVERY_POS.rackZ;
 player.y = getSurfaceElevation(player.x, player.z);
-__rafCb(1410);
+__rafCb(1470);
 if (!__domElements['action-prompt'].innerHTML.includes('Argo Canoe Livery')) {{
   throw new Error('Expected Argo Canoe Livery inner tube HUD prompt when standing at tube rack');
 }}
 globalThis.window.dispatchKey('keydown', 'KeyE');
 globalThis.window.dispatchKey('keyup', 'KeyE');
 if (!player.isTubing) throw new Error('KeyE at Argo Tube Rack did not start tubing in main.js');
-__rafCb(1445);
+__rafCb(1505);
 globalThis.window.dispatchKey('keydown', 'KeyE');
 globalThis.window.dispatchKey('keyup', 'KeyE');
 if (player.isTubing) throw new Error('KeyE while tubing did not hop out in main.js');
@@ -1892,7 +1960,7 @@ globalThis.window.AudioContext = class {{
   resume() {{ this.state = 'running'; }}
   createGain() {{
     return {{
-      gain: {{ value: 1, setValueAtTime(){{}}, setTargetAtTime(){{}}, exponentialRampToValueAtTime(){{}}, cancelScheduledValues(){{}} }},
+      gain: {{ value: 1, setValueAtTime(){{}}, setTargetAtTime(){{}}, linearRampToValueAtTime(){{}}, exponentialRampToValueAtTime(){{}}, cancelScheduledValues(){{}} }},
       connect() {{}}, disconnect() {{}},
     }};
   }}
@@ -1942,8 +2010,11 @@ testAudio.playPropKnock('clang', 0.65);
 testAudio.playPropKnock('plastic', 0.5);
 testAudio.playWaterSplash(0.75);
 testAudio.playSwimStroke(true);
-testAudio.update(0.016, false, 0, 1.0, null, null, {{ proximity: 0.9, inWater: true, isTubing: true, swimSpeedRatio: 0.8, rapidsFactor: 0.7 }});
-testAudio.update(0.016, false, 0, 1.0, null, null, null);
+testAudio.update(0.016, false, 0, 1.0, null, null, {{ proximity: 0.9, inWater: true, isTubing: true, swimSpeedRatio: 0.8, rapidsFactor: 0.7 }}, {{ burtonProximity: 0.85, stadiumProximity: 0.75 }});
+testAudio.playBurtonCarillonChime(0.9, 1.0);
+testAudio.setPhotoModePaused(true);
+testAudio.setPhotoModePaused(false);
+testAudio.update(0.016, false, 0, 1.0, null, null, null, null);
 
 // Verify contact shadows exist on player, vehicles, and aircraft & fade when airborne
 if (!player.rig?.contactShadow) throw new Error('Missing player contact shadow');

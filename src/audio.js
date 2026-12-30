@@ -113,7 +113,9 @@ export class SoundEngine {
     this.ready = false;
     this.muted = false;
     this.radioGain = null;
+    this.ambientGain = null;
     this._noiseBuffer = null;
+    this._photoPaused = false;
 
     this.engineOsc = null;
     this.engineGain = null;
@@ -136,6 +138,14 @@ export class SoundEngine {
     this.riverFilter = null;
     this.riverGain = null;
     this.riverPhase = 0;
+
+    this.stadiumNoiseSrc = null;
+    this.stadiumFilter = null;
+    this.stadiumGain = null;
+    this.crowdPhase = 0;
+
+    this.carillonTimer = 2.0;
+    this.carillonPhraseIdx = 0;
 
     this.sirenOsc = null;
     this.sirenGain = null;
@@ -180,6 +190,11 @@ export class SoundEngine {
     this.radioGain = this.ctx.createGain();
     this.radioGain.gain.value = 1.0;
     this.radioGain.connect(this.master);
+
+    // Dedicated Ambient Soundscape Bus (Burton Carillon, Huron River, Big House Crowd)
+    this.ambientGain = this.ctx.createGain();
+    this.ambientGain.gain.value = 1.0;
+    this.ambientGain.connect(this.master);
 
     // Pre-generate one shared 1.0s white-noise buffer (zero per-beat buffer allocations!)
     const noiseLen = Math.max(1, Math.floor(this.ctx.sampleRate * 1.0));
@@ -275,8 +290,23 @@ export class SoundEngine {
     this.riverGain.gain.value = 0;
     this.riverNoiseSrc.connect(this.riverFilter);
     this.riverFilter.connect(this.riverGain);
-    this.riverGain.connect(this.master);
+    this.riverGain.connect(this.ambientGain);
     this.riverNoiseSrc.start();
+
+    // Continuous Big House Distant Crowd Murmur Ambient Loop
+    this.stadiumNoiseSrc = this.ctx.createBufferSource();
+    this.stadiumNoiseSrc.buffer = this._noiseBuffer;
+    this.stadiumNoiseSrc.loop = true;
+    this.stadiumFilter = this.ctx.createBiquadFilter();
+    this.stadiumFilter.type = 'bandpass';
+    this.stadiumFilter.frequency.value = 580;
+    this.stadiumFilter.Q.value = 1.15;
+    this.stadiumGain = this.ctx.createGain();
+    this.stadiumGain.gain.value = 0;
+    this.stadiumNoiseSrc.connect(this.stadiumFilter);
+    this.stadiumFilter.connect(this.stadiumGain);
+    this.stadiumGain.connect(this.ambientGain);
+    this.stadiumNoiseSrc.start();
 
     // Police Wail Siren Synth
     this.sirenOsc = this.ctx.createOscillator();
@@ -306,6 +336,19 @@ export class SoundEngine {
 
   toggleMute() {
     return this.setMuted(!this.muted);
+  }
+
+  setPhotoModePaused(paused) {
+    this._photoPaused = Boolean(paused);
+    if (!this.ready || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    if (this._photoPaused) {
+      this.engineGain?.gain.setTargetAtTime(0, now, 0.04);
+      this.propGain?.gain.setTargetAtTime(0, now, 0.04);
+      this.jetpackGain?.gain.setTargetAtTime(0, now, 0.04);
+      this.jetpackToneGain?.gain.setTargetAtTime(0, now, 0.04);
+      this.sirenGain?.gain.setTargetAtTime(0, now, 0.04);
+    }
   }
 
   isRadioSchedulerActive() {
@@ -449,9 +492,83 @@ export class SoundEngine {
     this.midiOffsetSec = 0;
     this.midiCursor = 0;
     this.radioStep = 0;
-    this.playClick();
+    const station = RADIO_STATIONS[this.stationIdx];
+    this.playStationSwitchJingle(station, this.stationIdx);
     this._syncRadioScheduler();
-    return RADIO_STATIONS[this.stationIdx].name;
+    if (this.ready && this.ctx && !station.off) {
+      // Let the brief FM tuning chime ring cleanly before beat 1 enters
+      const now = this.ctx.currentTime;
+      this.midiBaseTime = now + 0.18;
+      this.nextBeatTime = now + 0.18;
+    }
+    return station.name;
+  }
+
+  playStationSwitchJingle(station, idx = 0) {
+    if (!this.ready || this.muted || !this.ctx) return;
+    const t0 = this.ctx.currentTime;
+    if (station?.off) {
+      this.tone(520, 0.06, 'sine', 0.11, t0);
+      this.tone(310, 0.09, 'triangle', 0.10, t0 + 0.055);
+      return;
+    }
+    // Brief analog FM dial static blip + distinct 3-note station tuning chime
+    this.noise(0.036, 0.075, 2400, t0);
+    const motifs = [
+      [587.33, 739.99, 880.0], // Maize & Blue FM (bright D major triad)
+      [523.25, 659.25, 783.99], // Varsity 8-Bit FM (C major chiptune ping)
+      [440.0, 523.25, 659.25],  // WCBN 88.3 (indie A minor)
+      [466.16, 622.25, 783.99], // State St Outrun (synthwave Bb)
+      [587.33, 880.0, 1174.66], // Big House Brass (fanfare fifth/octave)
+    ];
+    const notes = motifs[idx % motifs.length];
+    const wave = idx === 1 ? 'square' : idx === 2 ? 'sawtooth' : 'triangle';
+    const gain = wave === 'square' || wave === 'sawtooth' ? 0.065 : 0.105;
+    notes.forEach((freq, i) => {
+      this.tone(freq, i === 2 ? 0.14 : 0.07, wave, gain, t0 + 0.025 + i * 0.048);
+    });
+  }
+
+  playBurtonCarillonChime(proximity = 0.5, vehAtten = 1.0) {
+    if (!this.ready || this.muted || !this.ctx || !this.ambientGain) return;
+    const prox = Math.max(0, Math.min(1, proximity));
+    if (prox <= 0.05) return;
+
+    const phrases = [
+      [69, 65, 67, 60], // Soft Westminster-style descending motif (A4-F4-G4-C4)
+      [60, 67, 69, 65], // Warm ascending response (C4-G4-A4-F4)
+      [72, 69, 65],     // Gentle Michigan 3-bell cadence
+    ];
+    const notes = phrases[this.carillonPhraseIdx % phrases.length];
+    this.carillonPhraseIdx++;
+
+    const now = this.ctx.currentTime;
+    const baseVol = Math.min(0.036, 0.036 * prox * prox * vehAtten);
+    if (baseVol < 0.002) return;
+
+    notes.forEach((midi, i) => {
+      const t0 = now + i * 0.62;
+      const fundamental = hz(midi);
+      // Warm cast-bronze bell synthesis: fundamental + gentle octave & minor-third overtone shimmer
+      const partials = [
+        { ratio: 1.0, vol: baseVol, dur: 1.85 },
+        { ratio: 2.0, vol: baseVol * 0.38, dur: 1.15 },
+        { ratio: 2.756, vol: baseVol * 0.16, dur: 0.72 },
+      ];
+      for (const p of partials) {
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(fundamental * p.ratio, t0);
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.linearRampToValueAtTime(p.vol, t0 + 0.018);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + p.dur);
+        osc.connect(g);
+        g.connect(this.ambientGain);
+        osc.start(t0);
+        osc.stop(t0 + p.dur + 0.04);
+      }
+    });
   }
 
   get currentStationName() {
@@ -471,8 +588,9 @@ export class SoundEngine {
     };
   }
 
-  update(dt, inVehicle, speedRatio = 0, pitchMult = 1.0, aircraftState = null, jetpackState = null, riverState = null) {
+  update(dt, inVehicle, speedRatio = 0, pitchMult = 1.0, aircraftState = null, jetpackState = null, riverState = null, ambientState = null) {
     if (!this.ready) return;
+    if (this._photoPaused) return;
     const inAircraft = Boolean(aircraftState && aircraftState.active);
     this.inVehicle = Boolean(inVehicle || inAircraft);
     const now = this.ctx.currentTime;
@@ -546,6 +664,34 @@ export class SoundEngine {
       } else {
         this.riverGain.gain.setTargetAtTime(0, now, 0.15);
       }
+    }
+
+    // Subtle Ann Arbor Landmark Ambience: Big House crowd murmur & Burton Tower carillon chimes
+    const ambVehAtten = inAircraft ? 0.18 : inVehicle ? 0.48 : 1.0;
+    if (this.stadiumGain && this.stadiumFilter) {
+      const stadProx = Math.max(0, Math.min(1, ambientState?.stadiumProximity || 0));
+      if (stadProx > 0.02) {
+        this.crowdPhase += dt * 0.85;
+        const swell = 0.78 + 0.22 * Math.sin(this.crowdPhase) + 0.12 * Math.sin(this.crowdPhase * 2.3 + 1.1);
+        const targetCrowdGain = Math.min(0.036, 0.032 * stadProx * stadProx * swell * ambVehAtten);
+        const crowdFreq = 520 + stadProx * 170 + Math.sin(this.crowdPhase * 1.4) * 55;
+        this.stadiumGain.gain.setTargetAtTime(targetCrowdGain, now, 0.18);
+        this.stadiumFilter.frequency.setTargetAtTime(crowdFreq, now, 0.18);
+      } else {
+        this.stadiumGain.gain.setTargetAtTime(0, now, 0.2);
+      }
+    }
+
+    const burtonProx = Math.max(0, Math.min(1, ambientState?.burtonProximity || 0));
+    if (burtonProx > 0.08 && !this.muted) {
+      this.carillonTimer -= dt;
+      if (this.carillonTimer <= 0) {
+        this.playBurtonCarillonChime(burtonProx, ambVehAtten);
+        this.carillonTimer = 7.5 + Math.random() * 4.5;
+      }
+    } else if (this.carillonTimer > 2.2) {
+      // Prime quick gentle chime shortly after walking/driving back into Central Campus
+      this.carillonTimer = 2.0;
     }
 
     // Police siren wail

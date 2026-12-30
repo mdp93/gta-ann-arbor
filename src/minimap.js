@@ -310,11 +310,14 @@ export class MinimapRenderer {
           : vi.kind === 'outfits'
             ? 'APPAREL & GEAR [G]'
             : 'DINING & BUFFS [G]';
+        const extraDetail = vi.kind === 'safehouse' && vi.owned
+          ? `${district} • Press [G] on-site to rest, save, or Fast Travel ($50)`
+          : district;
         return {
           badge: kindBadge,
           color: vi.color,
           title: vi.label,
-          detail: district,
+          detail: extraDetail,
           wx: vi.x,
           wz: vi.z,
         };

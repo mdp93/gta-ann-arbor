@@ -384,6 +384,57 @@ function createCarPaintMaterial(hex, matte = false) {
 
 // Cached vehicle decals, livery panels & Michigan license plate (allocated ONCE, zero per-spawn canvas churn!)
 const vehicleDecalCache = new Map();
+
+export function sanitizeLicensePlateText(text = '') {
+  const cleaned = String(text || '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9 -]/g, '')
+    .trim()
+    .slice(0, 8);
+  return cleaned || 'A2 • UM';
+}
+
+export function getCustomPlateMaterial(plateText) {
+  const clean = sanitizeLicensePlateText(plateText);
+  const cacheKey = `plate:${clean}`;
+  if (vehicleDecalCache.has(cacheKey)) return vehicleDecalCache.get(cacheKey);
+
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+
+  // Authentic Michigan plate base with Maize top header stripe & crisp navy border
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillRect(0, 0, 256, 128);
+  ctx.fillStyle = '#ffcb05';
+  ctx.fillRect(0, 0, 256, 28);
+  ctx.strokeStyle = '#00274c';
+  ctx.lineWidth = 8;
+  ctx.strokeRect(4, 4, 248, 120);
+
+  ctx.fillStyle = '#00274c';
+  ctx.font = '900 14px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('PURE MICHIGAN', 128, 16);
+
+  const fontSize = clean.length >= 7 ? 38 : clean.length >= 5 ? 44 : 48;
+  ctx.font = `900 ${fontSize}px Impact, "Arial Black", sans-serif`;
+  ctx.fillStyle = '#00274c';
+  ctx.fillText(clean, 128, 70);
+
+  ctx.font = '800 12px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+  ctx.fillStyle = '#1e3a8a';
+  ctx.fillText('ANN ARBOR • GO BLUE', 128, 111);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.MeshBasicMaterial({ map: tex });
+  vehicleDecalCache.set(cacheKey, mat);
+  return mat;
+}
+
 function getCachedVehicleDecalMat(key) {
   if (vehicleDecalCache.has(key)) return vehicleDecalCache.get(key);
   let mat;
@@ -946,7 +997,7 @@ export function buildVehicleMesh(spec, customColor = null, variantOverride = nul
     wheels.spinners.push(fw.spinGroup, rw.spinGroup);
 
     return {
-      group: root, bodyGroup, paintMat, wheels, contactShadow,
+      group: root, bodyGroup, paintMat, wheels, contactShadow, plateMesh: null,
       headlightMat, tailRunMat, brakeMat, reverseMat, turnLeftMat, turnRightMat,
       lightRed: null, lightBlue: null, policePointLight: null,
     };
@@ -1038,7 +1089,7 @@ export function buildVehicleMesh(spec, customColor = null, variantOverride = nul
     wheels.spinners.push(fw.spinGroup, rw.spinGroup);
 
     return {
-      group: root, bodyGroup, paintMat, wheels, contactShadow,
+      group: root, bodyGroup, paintMat, wheels, contactShadow, plateMesh: null,
       headlightMat, tailRunMat, brakeMat, reverseMat, turnLeftMat, turnRightMat,
       lightRed: null, lightBlue: null, policePointLight: null,
     };
@@ -1052,6 +1103,7 @@ export function buildVehicleMesh(spec, customColor = null, variantOverride = nul
   const frontZ = L * 0.33;
   const rearZ = -L * 0.32;
   const trackX = W * 0.48;
+  let plateMesh = null;
 
   // 2. UM MODERN LOW-FLOOR TRANSIT BLUE BUS (Rounded Aerodynamic Coach, Panoramic Windows, Destination LED, Bike Rack & Doors)
   if (spec.bodyStyle === 'bus') {
@@ -1156,7 +1208,10 @@ export function buildVehicleMesh(spec, customColor = null, variantOverride = nul
     const rearDest = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.36), getCachedVehicleDecalMat('bus_dest_rear'));
     rearDest.position.set(0, 2.95, -hL - 0.02);
     rearDest.rotation.y = Math.PI;
-    bodyGroup.add(header, sideDest, rearDest);
+    plateMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.22), getCachedVehicleDecalMat('mich_plate'));
+    plateMesh.position.set(0, 0.62, -hL - 0.04);
+    plateMesh.rotation.y = Math.PI;
+    bodyGroup.add(header, sideDest, rearDest, plateMesh);
 
     // West-Coast tubular transit mirrors
     for (const sx of [-1, 1]) {
@@ -1790,6 +1845,7 @@ export function buildVehicleMesh(spec, customColor = null, variantOverride = nul
     const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.38, 0.19), getCachedVehicleDecalMat('mich_plate'));
     plate.position.set(0, isPickup ? 0.43 : 0.64, -hL - 0.055);
     plate.rotation.y = Math.PI;
+    plateMesh = plate;
     bodyGroup.add(diffuser, plate);
 
     const pipeOffsets = isCoupe ? [-W * 0.32, -W * 0.23, W * 0.23, W * 0.32] : isHatch ? [-0.14, 0.14] : [-W * 0.28, W * 0.28];
@@ -1984,6 +2040,7 @@ export function buildVehicleMesh(spec, customColor = null, variantOverride = nul
     paintMat,
     wheels,
     contactShadow,
+    plateMesh,
     headlightMat,
     tailRunMat,
     brakeMat,
@@ -2017,20 +2074,56 @@ export class VehicleManager {
     this.aiClock = 0;
     this.stopQueues = new Map();
 
-    // Real-time projected headlight spotlight for the player's active vehicle!
+    // Real-time projected headlight spotlight & soft translucent beam cones for the player's active vehicle!
     this.playerHeadlight = THREE.SpotLight
       ? new THREE.SpotLight(0xfffbeb, 0, 58, Math.PI / 4.2, 0.45, 1.2)
       : null;
     if (this.playerHeadlight) {
       this.playerHeadlight.visible = false;
-    }
-    if (this.playerHeadlight) {
       scene.add(this.playerHeadlight);
       scene.add(this.playerHeadlight.target);
     }
-    this.headlightsForced = false;
+    this.playerBeamMat = new THREE.MeshBasicMaterial({
+      color: 0xfff8dc,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+    });
+    this.playerBeamGroup = new THREE.Group();
+    const beamGeo = new THREE.ConeGeometry(2.15, 13.5, 12, 1, true);
+    beamGeo.rotateX(-Math.PI / 2);
+    beamGeo.translate(0, 0, 6.75);
+    for (const sx of [-0.62, 0.62]) {
+      const cone = new THREE.Mesh(beamGeo, this.playerBeamMat);
+      cone.position.set(sx, 0, 0);
+      cone.rotation.x = 0.09;
+      this.playerBeamGroup.add(cone);
+    }
+    this.playerBeamGroup.visible = false;
+    scene.add(this.playerBeamGroup);
+
+    this._headlightsForced = false;
+    this.headlightLevel = 0;
+    this.targetHeadlightLevel = 0;
     this.potholeClock = 0;
     this._lastPotholeToastAt = -10;
+  }
+
+  get headlightsForced() {
+    return this._headlightsForced;
+  }
+
+  set headlightsForced(val) {
+    this._headlightsForced = Boolean(val);
+    this.targetHeadlightLevel = this._headlightsForced ? 1.0 : 0.0;
+  }
+
+  setHeadlightTarget(level) {
+    const clamped = Math.max(0, Math.min(1, Number(level) || 0));
+    this.targetHeadlightLevel = clamped;
+    this._headlightsForced = clamped >= 0.45;
   }
 
   spawnVehicle(typeId, x, z, heading = 0, opts = {}) {
@@ -2067,6 +2160,8 @@ export class VehicleManager {
       activeStuntRamp: null,
       wheels: built.wheels,
       contactShadow: built.contactShadow,
+      plateMesh: built.plateMesh || null,
+      customPlate: opts.customPlate || null,
       headlightMat: built.headlightMat,
       tailRunMat: built.tailRunMat,
       brakeMat: built.brakeMat,
@@ -2129,6 +2224,10 @@ export class VehicleManager {
       this.attachScooterRider(v);
     }
 
+    if (opts.customPlate && v.plateMesh) {
+      this.setLicensePlate(v, opts.customPlate);
+    }
+
     this.vehicles.push(v);
     return v;
   }
@@ -2182,6 +2281,16 @@ export class VehicleManager {
     if (!v || !v.paintMat) return;
     v.customColor = colorHex;
     v.paintMat.color.setHex(colorHex);
+  }
+
+  setLicensePlate(v, plateText) {
+    if (!v) return null;
+    const clean = sanitizeLicensePlateText(plateText);
+    v.customPlate = clean;
+    if (v.plateMesh) {
+      v.plateMesh.material = getCustomPlateMaterial(clean);
+    }
+    return clean;
   }
 
   applyWingedLivery(v) {
@@ -2464,22 +2573,57 @@ export class VehicleManager {
     }
   }
 
-  emitSmoke(x, y, z, color = 0xd1d5db, scale = 0.85, life = 0.55) {
-    if (this.particles.length > 100) return;
+  emitSmoke(x, y, z, color = 0xd1d5db, scale = 0.85, life = 0.55, opts = null) {
+    if (this.particles.length > 64) return;
+    if (!this._smokeGeo) {
+      this._smokeGeo = new THREE.SphereGeometry(0.52, 7, 6);
+    }
+    const startOpacity = opts?.startOpacity ?? 0.72;
     const m = new THREE.Mesh(
-      new THREE.SphereGeometry(scale * 0.52, 7, 7),
-      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.72 })
+      this._smokeGeo,
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: startOpacity, depthWrite: false })
     );
+    m.scale.set(scale, scale, scale);
     m.position.set(x, y, z);
     this.particleGroup.add(m);
+    const spread = opts?.spread ?? 2.8;
+    const vyScale = opts?.vyScale ?? 1.0;
     this.particles.push({
       mesh: m,
-      vy: 2.2 + Math.random() * 2.8,
-      vx: (Math.random() - 0.5) * 2.8,
-      vz: (Math.random() - 0.5) * 2.8,
+      vy: (1.6 + Math.random() * 2.2) * vyScale,
+      vx: (Math.random() - 0.5) * spread,
+      vz: (Math.random() - 0.5) * spread,
       age: 0,
       life,
+      baseScale: scale,
+      growRate: opts?.growRate ?? 0.5,
+      startOpacity,
     });
+  }
+
+  emitDriftSmoke(v, intensity = 1.0) {
+    if (!v || v.spec.bodyStyle === 'scooter' || v.spec.bodyStyle === 'bicycle') return;
+    if (this.particles.length > 52) return;
+    const rearZ = -v.spec.length * 0.34;
+    const halfW = v.spec.width * 0.42;
+    const sinH = Math.sin(v.heading);
+    const cosH = Math.cos(v.heading);
+    const smokeColor = this.weatherMode === 'snow'
+      ? 0xf8fafc
+      : this.weatherMode === 'rain'
+        ? 0xbae6fd
+        : 0xe2e8f0;
+    const clamped = Math.max(0.4, Math.min(1.25, intensity));
+    for (const side of [-1, 1]) {
+      const wx = v.x + sinH * rearZ - cosH * (side * halfW) + (Math.random() - 0.5) * 0.25;
+      const wz = v.z + cosH * rearZ + sinH * (side * halfW) + (Math.random() - 0.5) * 0.25;
+      this.emitSmoke(wx, Math.max(0.22, v.y + 0.24), wz, smokeColor, 0.55 + clamped * 0.34, 0.48 + clamped * 0.2, {
+        growRate: 1.45,
+        startOpacity: 0.42 * clamped,
+        vyScale: 0.55,
+        spread: 1.6,
+      });
+    }
   }
 
   emitSkidMarks(v) {
@@ -2562,7 +2706,7 @@ export class VehicleManager {
     matteCladdingMat.roughness = isRain ? 0.28 : 0.76;
     darkTrimMat.roughness = isRain ? 0.22 : 0.46;
 
-    // Fade particles
+    // Fade particles & gently expand drift tire smoke puffs
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
       p.age += dt;
@@ -2571,10 +2715,22 @@ export class VehicleManager {
         this.particles.splice(i, 1);
         continue;
       }
+      const prog = p.age / p.life;
       p.mesh.position.x += p.vx * dt;
       p.mesh.position.y += p.vy * dt;
       p.mesh.position.z += p.vz * dt;
-      p.mesh.material.opacity = 0.72 * (1 - p.age / p.life);
+      if (p.baseScale && p.growRate) {
+        const s = p.baseScale * (1 + prog * p.growRate);
+        p.mesh.scale.set(s, s, s);
+      }
+      p.mesh.material.opacity = (p.startOpacity ?? 0.72) * (1 - prog);
+    }
+
+    // Smooth dusk/dawn headlight fade transition
+    const hlRate = Math.min(1, 2.2 * dt);
+    this.headlightLevel += (this.targetHeadlightLevel - this.headlightLevel) * hlRate;
+    if (Math.abs(this.targetHeadlightLevel - this.headlightLevel) < 0.002) {
+      this.headlightLevel = this.targetHeadlightLevel;
     }
 
     // Fade asphalt tire skid marks
@@ -2736,14 +2892,17 @@ export class VehicleManager {
         v.brakePulsePhase = (v.brakePulsePhase || 0) + dt * 18.0;
         const blinkOn = Math.sin(v.blinkerPhase) > 0;
         const brakePulse = 0.5 + 0.5 * Math.sin(v.brakePulsePhase);
-        const beamsOn = Boolean(this.headlightsForced || v.isPlayerControlled);
+        const hl = this.headlightLevel;
+        const beamsOn = hl > 0.05 || Boolean(v.isPlayerControlled);
         const reversing = Boolean(v.isReversing || v.speed < -0.6);
         if (v.headlightMat) {
-          const hlLit = beamsOn && (v.hasDriver || v.isPlayerControlled);
-          v.headlightMat.color.setHex(hlLit ? 0xffffff : 0xcbd5e1);
+          const activeDriver = v.hasDriver || v.isPlayerControlled;
+          const drlBase = v.isPlayerControlled ? 0.32 : 0;
+          const hlStrength = activeDriver ? Math.max(drlBase, hl) : 0;
+          v.headlightMat.color.setHex(hlStrength > 0.15 ? 0xffffff : 0xcbd5e1);
           if (v.headlightMat.emissive) {
-            v.headlightMat.emissive.setHex(hlLit ? 0xfffbeb : 0x000000);
-            v.headlightMat.emissiveIntensity = hlLit ? (this.headlightsForced ? 2.05 : 1.15) : 0;
+            v.headlightMat.emissive.setHex(hlStrength > 0.02 ? 0xfffbeb : 0x000000);
+            v.headlightMat.emissiveIntensity = hlStrength > 0.02 ? 0.35 + hlStrength * 1.85 : 0;
           }
         }
         if (v.tailRunMat) {
@@ -2760,10 +2919,11 @@ export class VehicleManager {
               v.tailRunMat.emissiveIntensity = 1.25;
             }
           } else {
-            v.tailRunMat.color.setHex(beamsOn ? 0xdc2626 : 0x7f1d1d);
+            const tailBlend = Math.max(v.isPlayerControlled ? 0.25 : 0, hl);
+            v.tailRunMat.color.setHex(tailBlend > 0.35 ? 0xdc2626 : 0x7f1d1d);
             if (v.tailRunMat.emissive) {
-              v.tailRunMat.emissive.setHex(beamsOn ? 0xdc2626 : 0x450a0a);
-              v.tailRunMat.emissiveIntensity = beamsOn ? 1.35 : 0.12;
+              v.tailRunMat.emissive.setHex(tailBlend > 0.2 ? 0xdc2626 : 0x450a0a);
+              v.tailRunMat.emissiveIntensity = 0.12 + tailBlend * 1.25;
             }
           }
         }
@@ -2781,10 +2941,11 @@ export class VehicleManager {
               v.brakeMat.emissiveIntensity = 1.15;
             }
           } else {
-            v.brakeMat.color.setHex(beamsOn ? 0xb91c1c : 0x7f1d1d);
+            const tailBlend = Math.max(v.isPlayerControlled ? 0.2 : 0, hl);
+            v.brakeMat.color.setHex(tailBlend > 0.35 ? 0xb91c1c : 0x7f1d1d);
             if (v.brakeMat.emissive) {
-              v.brakeMat.emissive.setHex(beamsOn ? 0xb91c1c : 0x450a0a);
-              v.brakeMat.emissiveIntensity = beamsOn ? 1.2 : 0.1;
+              v.brakeMat.emissive.setHex(tailBlend > 0.2 ? 0xb91c1c : 0x450a0a);
+              v.brakeMat.emissiveIntensity = 0.10 + tailBlend * 1.10;
             }
           }
         }
@@ -2832,13 +2993,15 @@ export class VehicleManager {
       }
     }
 
-    // Update projected vehicle headlight beam on the street ahead (toggle visible off when not driving)!
+    // Update smoothly faded vehicle headlight beam & soft volumetric glow cones on the street ahead!
     if (this.playerHeadlight) {
-      if (activePlayerCar) {
-        this.playerHeadlight.visible = true;
+      if (activePlayerCar && !activePlayerCar.destroyed) {
+        const hl = this.headlightLevel;
         const fx = Math.sin(activePlayerCar.heading);
         const fz = Math.cos(activePlayerCar.heading);
         const frontOffset = activePlayerCar.spec.length * 0.48;
+        const beamIntensity = 4 + hl * 40;
+        this.playerHeadlight.visible = beamIntensity > 0.5;
         this.playerHeadlight.position.set(
           activePlayerCar.x + fx * frontOffset,
           activePlayerCar.y + 1.05,
@@ -2850,10 +3013,28 @@ export class VehicleManager {
           activePlayerCar.z + fz * 34
         );
         this.playerHeadlight.target.updateMatrixWorld();
-        this.playerHeadlight.intensity = this.headlightsForced ? 42 : 12;
+        this.playerHeadlight.intensity = beamIntensity;
+
+        if (this.playerBeamGroup && this.playerBeamMat) {
+          const is2Wheel = activePlayerCar.spec.bodyStyle === 'bicycle' || activePlayerCar.spec.bodyStyle === 'scooter';
+          const coneOpacity = is2Wheel ? hl * 0.09 : hl * 0.15;
+          this.playerBeamGroup.visible = coneOpacity > 0.01;
+          if (this.playerBeamGroup.visible) {
+            this.playerBeamMat.opacity = coneOpacity;
+            this.playerBeamGroup.position.set(
+              activePlayerCar.x + fx * (frontOffset - 0.1),
+              activePlayerCar.y + 0.88,
+              activePlayerCar.z + fz * (frontOffset - 0.1)
+            );
+            this.playerBeamGroup.rotation.y = activePlayerCar.heading;
+            const widthScale = Math.max(0.45, activePlayerCar.spec.width / 2.15);
+            this.playerBeamGroup.scale.set(widthScale, 1, 1);
+          }
+        }
       } else {
         this.playerHeadlight.visible = false;
         this.playerHeadlight.intensity = 0;
+        if (this.playerBeamGroup) this.playerBeamGroup.visible = false;
       }
     }
 
@@ -3185,26 +3366,30 @@ export class VehicleManager {
     const steerResponse = rawSteer !== 0 ? 9.5 : 12.5;
     v.steerSmooth += (rawSteer - v.steerSmooth) * Math.min(1, steerResponse * dt);
 
-    // Handbrake drift [Space] (plus slick snow/rain powerslides!)
-    let turnMult = grip < 0.85 && Math.abs(rawSteer) > 0.5 && Math.abs(v.speed) > 22 ? 1.24 : 1.0;
+    // Handbrake drift [Space] & high-slip hard cornering (plus slick snow/rain powerslides!)
+    const absSpeed = Math.abs(v.speed);
+    const slipSpeedThresh = grip < 0.85 ? 16 : 22;
+    const isHighSlipTurn = v.y <= 0.1 && Math.abs(v.steerSmooth) > 0.62 && absSpeed > slipSpeedThresh;
+    let turnMult = grip < 0.85 && Math.abs(rawSteer) > 0.5 && absSpeed > 22 ? 1.24 : 1.0;
     if (input.jump && v.y <= 0.1) {
       v.speed *= Math.max(0, 1 - 2.5 * grip * dt);
       v.isBraking = true;
       turnMult = grip < 0.8 ? 1.72 : 1.5;
-      if (Math.abs(v.speed) > 17) {
-        this.audio.playScreech();
-        this.emitSkidMarks(v);
-        if (Math.random() < 0.6) {
-          const sprayHex = this.weatherMode === 'snow' ? 0xf8fafc : this.weatherMode === 'rain' ? 0xbae6fd : 0xe5e7eb;
-          this.emitSmoke(
-            v.x - Math.sin(v.heading) * (spec.length * 0.32),
-            0.25,
-            v.z - Math.cos(v.heading) * (spec.length * 0.32),
-            sprayHex,
-            0.78,
-            0.4
-          );
+      if (absSpeed > 12) {
+        if (absSpeed > 17) {
+          this.audio.playScreech();
+          this.emitSkidMarks(v);
         }
+        if (Math.random() < 0.72) {
+          this.emitDriftSmoke(v, Math.min(1.2, absSpeed / 26));
+        }
+      }
+    } else if (isHighSlipTurn) {
+      if (Math.random() < 0.36) {
+        this.emitDriftSmoke(v, Math.min(0.95, absSpeed / 36));
+      }
+      if (grip < 0.88 && Math.random() < 0.28) {
+        this.emitSkidMarks(v);
       }
     }
 

@@ -39,6 +39,84 @@ export const WEATHER_MODES = [
   },
 ];
 
+// Green parks, Nichols Arboretum, Campus Quads & Riverbanks where drifting autumn leaves thicken organically
+const AUTUMN_LEAF_ZONES = [
+  { x: 325,  z: -145, r: 155 }, // Nichols Arboretum
+  { x: 60,   z: 58,   r: 95  }, // Central Campus Diag & Ingalls Mall
+  { x: 26,   z: -482, r: 145 }, // North Campus Quad / Gerstacker Grove
+  { x: 180,  z: 325,  r: 105 }, // Burns Park
+  { x: 245,  z: 605,  r: 110 }, // Buhr Park
+  { x: -135, z: 515,  r: 120 }, // UM Golf Course
+  { x: 20,   z: -300, r: 110 }, // Huron River / Gallup Park corridor
+];
+
+const MAX_WEATHER_PARTICLES = 320;
+const LEAF_PALETTE = [
+  [1.00, 0.80, 0.02], // Michigan Maize Gold
+  [0.92, 0.35, 0.05], // Burnt Maple Orange
+  [0.86, 0.15, 0.15], // Autumn Crimson
+  [0.96, 0.62, 0.04], // Amber Ochre
+];
+
+function makeWeatherSpriteTexture(kind) {
+  const size = 64;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, size, size);
+
+  if (kind === 'rain') {
+    // Crisp, sleek diagonal raindrop streak
+    ctx.save();
+    ctx.translate(size / 2, size / 2);
+    ctx.rotate(-0.14);
+    const grad = ctx.createLinearGradient(0, -28, 0, 28);
+    grad.addColorStop(0.0, 'rgba(186, 230, 253, 0.0)');
+    grad.addColorStop(0.35, 'rgba(186, 230, 253, 0.65)');
+    grad.addColorStop(0.82, 'rgba(240, 249, 255, 0.98)');
+    grad.addColorStop(1.0, 'rgba(255, 255, 255, 0.0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(-3.5, -28, 7, 56);
+    ctx.restore();
+  } else if (kind === 'snow') {
+    // Soft glowing crystalline snowflake puff
+    const grad = ctx.createRadialGradient(size / 2, size / 2, 2, size / 2, size / 2, 28);
+    grad.addColorStop(0.0, 'rgba(255, 255, 255, 1.0)');
+    grad.addColorStop(0.45, 'rgba(241, 245, 249, 0.85)');
+    grad.addColorStop(0.82, 'rgba(219, 234, 254, 0.28)');
+    grad.addColorStop(1.0, 'rgba(219, 234, 254, 0.0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(size / 2, size / 2, 28, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    // Crisp autumn maple leaf silhouette (tinted per-particle via vertexColors)
+    ctx.save();
+    ctx.translate(size / 2, size / 2);
+    ctx.rotate(0.35);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.96)';
+    ctx.beginPath();
+    ctx.moveTo(0, -24);
+    ctx.lineTo(14, -6);
+    ctx.lineTo(24, 2);
+    ctx.lineTo(10, 12);
+    ctx.lineTo(12, 22);
+    ctx.lineTo(0, 15);
+    ctx.lineTo(-12, 22);
+    ctx.lineTo(-10, 12);
+    ctx.lineTo(-24, 2);
+    ctx.lineTo(-14, -6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 export class WeatherController {
   constructor(scene, world, vehicleMgr, atmosphere) {
     this.scene = scene;
@@ -52,73 +130,58 @@ export class WeatherController {
     this.weatherGroup = new THREE.Group();
     scene.add(this.weatherGroup);
 
-    // 1. Autumn Swirling Maple Leaves (Maize, Crimson & Burnt-Orange)
-    this.leaves = [];
-    this.leafGroup = new THREE.Group();
-    this.leafGroup.visible = false;
-    this.weatherGroup.add(this.leafGroup);
+    // Cached procedural point sprites (1 texture per precipitation type)
+    this.sprites = {
+      rain: makeWeatherSpriteTexture('rain'),
+      snow: makeWeatherSpriteTexture('snow'),
+      autumn: makeWeatherSpriteTexture('autumn'),
+    };
 
-    const leafGeom = new THREE.PlaneGeometry(0.32, 0.24);
-    const leafMats = [
-      new THREE.MeshBasicMaterial({ color: 0xffcb05, side: THREE.DoubleSide }),
-      new THREE.MeshBasicMaterial({ color: 0xea580c, side: THREE.DoubleSide }),
-      new THREE.MeshBasicMaterial({ color: 0xdc2626, side: THREE.DoubleSide }),
-    ];
-    for (let i = 0; i < 180; i++) {
-      const m = new THREE.Mesh(leafGeom, leafMats[i % leafMats.length]);
-      this.leafGroup.add(m);
-      this.leaves.push({
-        mesh: m,
-        ox: (Math.random() - 0.5) * 95,
-        oy: Math.random() * 26,
-        oz: (Math.random() - 0.5) * 95,
-        fallSpeed: 2.4 + Math.random() * 2.2,
-        swayPhase: Math.random() * 6.28,
-        spinSpeed: 1.8 + Math.random() * 2.5,
-      });
-    }
+    // Single lightweight THREE.Points buffer shared across rain, snow & autumn leaves (1 draw call!)
+    this.maxParticles = MAX_WEATHER_PARTICLES;
+    this.activeCount = 0;
+    this.positions = new Float32Array(this.maxParticles * 3);
+    this.colors = new Float32Array(this.maxParticles * 3);
+    this.particles = [];
 
-    // 2. Ann Arbor Winter Blizzard Snowflakes
-    this.snowflakes = [];
-    this.snowGroup = new THREE.Group();
-    this.snowGroup.visible = false;
-    this.weatherGroup.add(this.snowGroup);
-
-    const snowGeom = new THREE.BoxGeometry(0.16, 0.16, 0.16);
-    const snowMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
-    for (let i = 0; i < 280; i++) {
-      const m = new THREE.Mesh(snowGeom, snowMat);
-      this.snowGroup.add(m);
-      this.snowflakes.push({
-        mesh: m,
+    for (let i = 0; i < this.maxParticles; i++) {
+      this.particles.push({
         ox: (Math.random() - 0.5) * 90,
         oy: Math.random() * 30,
         oz: (Math.random() - 0.5) * 90,
-        fallSpeed: 5.5 + Math.random() * 4.5,
-        driftPhase: Math.random() * 6.28,
+        speed: 0.75 + Math.random() * 0.5,
+        phase: Math.random() * Math.PI * 2,
       });
+      this.colors[i * 3] = 1;
+      this.colors[i * 3 + 1] = 1;
+      this.colors[i * 3 + 2] = 1;
     }
 
-    // 3. Rainstorm Diagonal Rain Streaks
-    this.raindrops = [];
-    this.rainGroup = new THREE.Group();
-    this.rainGroup.visible = false;
-    this.weatherGroup.add(this.rainGroup);
-
-    const rainGeom = new THREE.BoxGeometry(0.035, 1.35, 0.035);
-    const rainMat = new THREE.MeshBasicMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.62 });
-    for (let i = 0; i < 260; i++) {
-      const m = new THREE.Mesh(rainGeom, rainMat);
-      m.rotation.z = 0.12;
-      this.rainGroup.add(m);
-      this.raindrops.push({
-        mesh: m,
-        ox: (Math.random() - 0.5) * 84,
-        oy: Math.random() * 32,
-        oz: (Math.random() - 0.5) * 84,
-        fallSpeed: 32 + Math.random() * 12,
-      });
+    this.pointsGeo = new THREE.BufferGeometry();
+    this.posAttr = new THREE.Float32BufferAttribute(this.positions, 3);
+    this.colAttr = new THREE.Float32BufferAttribute(this.colors, 3);
+    this.pointsGeo.setAttribute('position', this.posAttr);
+    this.pointsGeo.setAttribute('color', this.colAttr);
+    if (typeof this.pointsGeo.setDrawRange === 'function') {
+      this.pointsGeo.setDrawRange(0, 0);
     }
+
+    const PointsMatCtor = THREE.PointsMaterial || THREE.MeshBasicMaterial;
+    this.pointsMat = new PointsMatCtor({
+      size: 0.65,
+      map: this.sprites.rain,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false,
+      sizeAttenuation: true,
+    });
+
+    const PointsCtor = THREE.Points || THREE.Mesh;
+    this.weatherPoints = new PointsCtor(this.pointsGeo, this.pointsMat);
+    this.weatherPoints.visible = false;
+    this.weatherPoints.frustumCulled = false;
+    this.weatherGroup.add(this.weatherPoints);
 
     // Cache original terrain/foliage colors & road roughness so Winter Snow & Wet Rain toggle cleanly!
     this.cachedNatureMats = [];
@@ -130,6 +193,75 @@ export class WeatherController {
 
   get currentMode() {
     return WEATHER_MODES[this.modeIdx];
+  }
+
+  _getAutumnParkFactor(x, z) {
+    let best = 0.25;
+    for (let i = 0; i < AUTUMN_LEAF_ZONES.length; i++) {
+      const zone = AUTUMN_LEAF_ZONES[i];
+      const d = Math.hypot(x - zone.x, z - zone.z);
+      if (d < zone.r) {
+        const proximity = 1 - d / zone.r;
+        const score = 0.42 + proximity * 0.58;
+        if (score > best) best = score;
+      }
+    }
+    return best;
+  }
+
+  _configurePointsForMode(modeId) {
+    if (modeId === 'clear') {
+      this.weatherPoints.visible = false;
+      this.activeCount = 0;
+      if (typeof this.pointsGeo.setDrawRange === 'function') {
+        this.pointsGeo.setDrawRange(0, 0);
+      }
+      return;
+    }
+
+    this.weatherPoints.visible = true;
+    const cols = this.colors;
+
+    if (modeId === 'rain') {
+      this.activeCount = Math.min(this.maxParticles, 320);
+      this.pointsMat.map = this.sprites.rain;
+      this.pointsMat.size = 1.45;
+      this.pointsMat.opacity = 0.72;
+      for (let i = 0; i < this.maxParticles; i++) {
+        const tint = 0.85 + (i % 5) * 0.035;
+        cols[i * 3] = 0.72 * tint;
+        cols[i * 3 + 1] = 0.90 * tint;
+        cols[i * 3 + 2] = 1.0;
+      }
+    } else if (modeId === 'snow') {
+      this.activeCount = Math.min(this.maxParticles, 290);
+      this.pointsMat.map = this.sprites.snow;
+      this.pointsMat.size = 0.62;
+      this.pointsMat.opacity = 0.9;
+      for (let i = 0; i < this.maxParticles; i++) {
+        const frost = i % 3 === 0 ? 0.90 : 0.98;
+        cols[i * 3] = frost;
+        cols[i * 3 + 1] = Math.min(1, frost + 0.03);
+        cols[i * 3 + 2] = 1.0;
+      }
+    } else if (modeId === 'autumn') {
+      this.activeCount = Math.min(this.maxParticles, 150);
+      this.pointsMat.map = this.sprites.autumn;
+      this.pointsMat.size = 0.72;
+      this.pointsMat.opacity = 0.92;
+      for (let i = 0; i < this.maxParticles; i++) {
+        const c = LEAF_PALETTE[i % LEAF_PALETTE.length];
+        cols[i * 3] = c[0];
+        cols[i * 3 + 1] = c[1];
+        cols[i * 3 + 2] = c[2];
+      }
+    }
+
+    this.pointsMat.needsUpdate = true;
+    this.colAttr.needsUpdate = true;
+    if (typeof this.pointsGeo.setDrawRange === 'function') {
+      this.pointsGeo.setDrawRange(0, this.activeCount);
+    }
   }
 
   indexWorldMaterials() {
@@ -180,9 +312,7 @@ export class WeatherController {
   applyWeather() {
     const mode = this.currentMode;
 
-    this.leafGroup.visible = mode.id === 'autumn';
-    this.snowGroup.visible = mode.id === 'snow';
-    this.rainGroup.visible = mode.id === 'rain';
+    this._configurePointsForMode(mode.id);
 
     // Update vehicle tire grip & automatic headlights
     this.vehicleMgr.weatherGrip = mode.grip;
@@ -191,8 +321,12 @@ export class WeatherController {
       mode.forceHeadlights || this.atmosphere.currentPreset.headlightsOn
     );
 
-    // Re-apply base lighting preset first, then overlay weather fog/sky adjustments
+    // Re-apply base lighting preset first, then overlay weather fog/sky adjustments & river mist boost
     this.atmosphere.applyPreset(this.atmosphere.presetIdx);
+    if (typeof this.atmosphere.setWeatherMistBoost === 'function') {
+      const mistBoost = mode.id === 'rain' ? 0.12 : mode.id === 'snow' ? 0.06 : mode.id === 'autumn' ? 0.04 : 0;
+      this.atmosphere.setWeatherMistBoost(mistBoost);
+    }
     if (mode.fogOverride && this.scene.fog) {
       this.scene.fog.color.setHex(mode.fogOverride.color);
       this.scene.fog.density = mode.fogOverride.density;
@@ -254,47 +388,70 @@ export class WeatherController {
   update(dt, anchorX, anchorZ) {
     this.clock += dt;
     const mode = this.currentMode;
+    if (mode.id === 'clear' || !this.weatherPoints.visible) return;
 
+    let count = this.activeCount;
     if (mode.id === 'autumn') {
-      for (const lf of this.leaves) {
-        lf.oy -= lf.fallSpeed * dt;
-        lf.ox += Math.sin(this.clock * 1.6 + lf.swayPhase) * 2.2 * dt;
-        lf.oz += Math.cos(this.clock * 1.3 + lf.swayPhase) * 1.6 * dt;
-        if (lf.oy < 0.2) {
-          lf.oy = 25 + Math.random() * 4;
-          lf.ox = (Math.random() - 0.5) * 95;
-          lf.oz = (Math.random() - 0.5) * 95;
-        }
-        lf.mesh.position.set(anchorX + lf.ox, lf.oy, anchorZ + lf.oz);
-        lf.mesh.rotation.set(
-          this.clock * lf.spinSpeed,
-          this.clock * lf.spinSpeed * 0.7,
-          lf.swayPhase
-        );
-      }
-    } else if (mode.id === 'snow') {
-      for (const sf of this.snowflakes) {
-        sf.oy -= sf.fallSpeed * dt;
-        sf.ox += Math.sin(this.clock * 2.0 + sf.driftPhase) * 2.8 * dt;
-        sf.oz += 1.8 * dt;
-        if (sf.oy < 0.1) {
-          sf.oy = 28 + Math.random() * 4;
-          sf.ox = (Math.random() - 0.5) * 90;
-          sf.oz = (Math.random() - 0.5) * 90;
-        }
-        sf.mesh.position.set(anchorX + sf.ox, sf.oy, anchorZ + sf.oz);
-      }
-    } else if (mode.id === 'rain') {
-      for (const rd of this.raindrops) {
-        rd.oy -= rd.fallSpeed * dt;
-        rd.ox -= 4.2 * dt;
-        if (rd.oy < 0.1) {
-          rd.oy = 30 + Math.random() * 4;
-          rd.ox = (Math.random() - 0.5) * 84;
-          rd.oz = (Math.random() - 0.5) * 84;
-        }
-        rd.mesh.position.set(anchorX + rd.ox, rd.oy, anchorZ + rd.oz);
+      // Thicken gentle drifting autumn leaves near Nichols Arboretum, Diag, North Campus Quad & parks
+      const parkFactor = this._getAutumnParkFactor(anchorX, anchorZ);
+      count = Math.max(32, Math.min(this.maxParticles, Math.round(150 * parkFactor)));
+      if (typeof this.pointsGeo.setDrawRange === 'function') {
+        this.pointsGeo.setDrawRange(0, count);
       }
     }
+
+    const pos = this.positions;
+    const clk = this.clock;
+
+    if (mode.id === 'rain') {
+      for (let i = 0; i < count; i++) {
+        const p = this.particles[i];
+        p.oy -= (30 + p.speed * 14) * dt;
+        p.ox -= 4.4 * dt;
+        if (p.oy < 0.2) {
+          p.oy = 29 + Math.random() * 5;
+          p.ox = (Math.random() - 0.5) * 86;
+          p.oz = (Math.random() - 0.5) * 86;
+        }
+        const i3 = i * 3;
+        pos[i3] = anchorX + p.ox;
+        pos[i3 + 1] = p.oy;
+        pos[i3 + 2] = anchorZ + p.oz;
+      }
+    } else if (mode.id === 'snow') {
+      for (let i = 0; i < count; i++) {
+        const p = this.particles[i];
+        p.oy -= (3.8 + p.speed * 3.4) * dt;
+        p.ox += Math.sin(clk * 1.7 + p.phase) * 2.4 * dt;
+        p.oz += (1.3 + Math.cos(clk * 1.2 + p.phase) * 0.9) * dt;
+        if (p.oy < 0.15) {
+          p.oy = 27 + Math.random() * 5;
+          p.ox = (Math.random() - 0.5) * 92;
+          p.oz = (Math.random() - 0.5) * 92;
+        }
+        const i3 = i * 3;
+        pos[i3] = anchorX + p.ox;
+        pos[i3 + 1] = p.oy;
+        pos[i3 + 2] = anchorZ + p.oz;
+      }
+    } else if (mode.id === 'autumn') {
+      for (let i = 0; i < count; i++) {
+        const p = this.particles[i];
+        p.oy -= (1.6 + p.speed * 1.8) * dt;
+        p.ox += Math.sin(clk * 1.45 + p.phase) * 2.6 * dt;
+        p.oz += Math.cos(clk * 1.15 + p.phase) * 1.9 * dt;
+        if (p.oy < 0.25) {
+          p.oy = 21 + Math.random() * 6;
+          p.ox = (Math.random() - 0.5) * 96;
+          p.oz = (Math.random() - 0.5) * 96;
+        }
+        const i3 = i * 3;
+        pos[i3] = anchorX + p.ox;
+        pos[i3 + 1] = p.oy;
+        pos[i3 + 2] = anchorZ + p.oz;
+      }
+    }
+
+    this.posAttr.needsUpdate = true;
   }
 }

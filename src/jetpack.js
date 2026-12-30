@@ -392,6 +392,7 @@ export class JetpackManager {
     this.pickups = [];
     this.droppedPickup = null;
     this.missionPickup = null;
+    this.discoveredSpawns = new Set();
 
     // Active wearable jetpack rig & flight dynamics state
     this.wornVisual = buildJetpackMesh({ includeHarness: true, includeFlames: true });
@@ -572,6 +573,10 @@ export class JetpackManager {
       } else {
         sourceNode.visual.root.visible = false;
         sourceNode.respawnTimer = PICKUP_RESPAWN_SEC;
+        if (sourceNode.id) {
+          this.discoveredSpawns.add(sourceNode.id);
+          this.cb.onJetpackDiscovered?.(sourceNode.id);
+        }
       }
     }
 

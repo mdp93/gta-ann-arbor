@@ -4,6 +4,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import {
+  WORLD_BOUNDS,
+  BIG_HOUSE,
   RIVER_Z,
   RIVER_HALF_WIDTH,
   RIVER_WATER_Y,
@@ -16,7 +18,7 @@ import { createAnnArborWorldBuilder } from './worldBuilder.js';
 import { buildPbrEnvironment, AtmosphereController, configureSunShadows } from './environment.js';
 import { WeatherController } from './weather.js';
 import { MinimapRenderer } from './minimap.js';
-import { VehicleManager } from './vehicles.js';
+import { VehicleManager, sanitizeLicensePlateText } from './vehicles.js';
 import { ParkingLotManager } from './parkingLots.js';
 import { AircraftManager, getAircraftGroundElevation } from './aircraft.js';
 import { JetpackManager, JETPACK_SPAWNS } from './jetpack.js';
@@ -26,7 +28,13 @@ import { PedestrianManager } from './pedestrians.js';
 import { PoliceManager } from './police.js';
 import { MissionManager, MISSION_DEFS } from './missions.js';
 import { CollectiblesManager } from './collectibles.js';
-import { ShopsAndSafehousesManager, CUSTOM_PAINTS, VENUES } from './shopsAndSafehouses.js';
+import {
+  ShopsAndSafehousesManager,
+  CUSTOM_PAINTS,
+  VENUES,
+  FAST_TRAVEL_FEE,
+  LICENSE_PLATE_PRESETS,
+} from './shopsAndSafehouses.js';
 import { SideHustleManager } from './sideHustles.js';
 import { TouchControls } from './touchControls.js';
 import { SoundEngine } from './audio.js';
@@ -81,6 +89,10 @@ const crosshair = document.getElementById('crosshair');
 
 const radarCanvas = document.getElementById('radar-canvas');
 const fullMapCanvas = document.getElementById('full-map-canvas');
+const mapCanvasWrap = document.getElementById('map-canvas-wrap');
+const mapFooterBar = document.getElementById('map-footer-bar');
+const mapStatsPanel = document.getElementById('map-stats-panel');
+const mapStatsTabBtn = document.getElementById('map-stats-tab-btn');
 const mapFilterGroup = document.getElementById('map-filter-group');
 const mapLayerGroup = document.getElementById('map-layer-group');
 const mapZoomInBtn = document.getElementById('map-zoom-in');
@@ -107,7 +119,9 @@ const flightThrBar = document.getElementById('flight-thr-bar');
 const flightHpBar = document.getElementById('flight-hp-bar');
 const flightHintEl = document.getElementById('flight-hint');
 const toastFeed = document.getElementById('toast-feed');
+const audioMuteBtn = document.getElementById('audio-mute-btn');
 const gfxQualityBtn = document.getElementById('gfx-quality-btn');
+const photoModeHint = document.getElementById('photo-mode-hint');
 
 // Sync subtle version badge with ?v= query parameter on main.js script tag (never flash a stale hardcoded version)
 (function syncVersionBadge() {
@@ -438,8 +452,58 @@ function cycleGraphicsQuality() {
 
 if (gfxQualityBtn) {
   gfxQualityBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
+    e?.stopPropagation?.();
     cycleGraphicsQuality();
+  });
+}
+
+// --- Persistent Audio Mute Toggle ([N] & HUD Speaker Pill) ---
+const AUDIO_MUTE_STORAGE_KEY = 'gta_a2_audio_muted';
+function loadSavedAudioMuted() {
+  try {
+    return window.localStorage?.getItem(AUDIO_MUTE_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+let savedAudioMuted = loadSavedAudioMuted();
+
+function updateAudioMuteButton(muted) {
+  if (!audioMuteBtn) return;
+  audioMuteBtn.textContent = muted ? '🔇' : '🔊';
+  audioMuteBtn.classList.toggle('is-muted', Boolean(muted));
+  audioMuteBtn.title = muted ? 'Unmute Audio [N]' : 'Mute Audio [N]';
+}
+updateAudioMuteButton(savedAudioMuted);
+
+function setAudioMuted(muted, persist = true, showFeedback = false) {
+  const next = Boolean(muted);
+  savedAudioMuted = next;
+  audio?.setMuted(next);
+  updateAudioMuteButton(next);
+  if (persist) {
+    try {
+      window.localStorage?.setItem(AUDIO_MUTE_STORAGE_KEY, next ? '1' : '0');
+    } catch {
+      // ignore storage issues
+    }
+  }
+  if (showFeedback) {
+    flashTopPill(next ? '🔇 AUDIO MUTED [N]' : '🔊 AUDIO UNMUTED [N]');
+  }
+  return next;
+}
+
+function toggleAudioMute(persist = true) {
+  const cur = audio ? audio.muted : savedAudioMuted;
+  return setAudioMuted(!cur, persist, true);
+}
+
+if (audioMuteBtn) {
+  audioMuteBtn.addEventListener('click', (e) => {
+    e?.stopPropagation?.();
+    toggleAudioMute(true);
   });
 }
 
@@ -500,8 +564,24 @@ let mouseOrbitHoldTimer = 0;
 
 let gameStarted = false;
 let mapOpen = false;
+let mapStatsOpen = false;
 let shopOpen = false;
+let shopStatsView = false;
 let activeShopVenue = null;
+let photoMode = false;
+const photoTarget = new THREE.Vector3();
+const photoTargetGoal = new THREE.Vector3();
+let photoYaw = 0;
+let photoYawGoal = 0;
+let photoPitch = 0.28;
+let photoPitchGoal = 0.28;
+let photoDist = 14;
+let photoDistGoal = 14;
+let photoDragActive = false;
+let photoDragLastX = 0;
+let photoDragLastY = 0;
+let photoTouchId = null;
+let photoSavedCam = null;
 let activeStuntCam = null;
 let lastMissionCount = 0;
 let lastPackageCount = 0;
@@ -538,8 +618,218 @@ function releaseCameraLook() {
   }
 }
 
+function clearMovementInputs() {
+  input.forward = input.backward = input.left = input.right = false;
+  input.keyW = input.keyS = input.arrowUp = input.arrowDown = input.pitchDown = false;
+  input.sprint = input.jump = input.attack = false;
+  input.lookLeft = input.lookRight = input.lookBack = false;
+}
+
+function enterPhotoMode() {
+  if (!gameStarted || mapOpen || shopOpen || photoMode || !camera || !player) return false;
+  photoMode = true;
+  releaseCameraLook();
+  clearMovementInputs();
+  audio?.setPhotoModePaused?.(true);
+
+  photoSavedCam = {
+    pos: camera.position.clone(),
+    look: camCurrentLook.clone(),
+    fov: camera.fov,
+    up: camera.up ? camera.up.clone() : new THREE.Vector3(0, 1, 0),
+  };
+
+  const anchor = player.inAircraft || player.inVehicle || player;
+  const anchorY = (anchor.y || 0) + (player.inAircraft ? 1.8 : player.inVehicle ? 1.5 : 1.6);
+  photoTarget.set(anchor.x, anchorY, anchor.z);
+  photoTargetGoal.copy(photoTarget);
+
+  const dx = camera.position.x - photoTarget.x;
+  const dy = camera.position.y - photoTarget.y;
+  const dz = camera.position.z - photoTarget.z;
+  const horiz = Math.max(0.5, Math.hypot(dx, dz));
+  photoDist = Math.max(3.5, Math.min(85, Math.hypot(dx, dy, dz)));
+  photoDistGoal = photoDist;
+  photoYaw = Math.atan2(dx, dz);
+  photoYawGoal = photoYaw;
+  photoPitch = Math.max(-0.22, Math.min(1.28, Math.atan2(dy, horiz)));
+  photoPitchGoal = photoPitch;
+
+  hud?.classList.add('hidden');
+  toastFeed?.classList.add('hidden');
+  photoModeHint?.classList.remove('hidden');
+  touchControls?.sync({ visible: false, inVehicle: false, hasActiveTask: false, hasJetpack: false });
+  return true;
+}
+
+function exitPhotoMode() {
+  if (!photoMode) return false;
+  photoMode = false;
+  photoDragActive = false;
+  photoTouchId = null;
+  clearMovementInputs();
+  releaseCameraLook();
+
+  if (photoSavedCam && camera) {
+    camera.position.copy(photoSavedCam.pos);
+    camCurrentPos.copy(photoSavedCam.pos);
+    camCurrentLook.copy(photoSavedCam.look);
+    camera.fov = photoSavedCam.fov;
+    if (camera.up && photoSavedCam.up) camera.up.copy(photoSavedCam.up);
+    camera.updateProjectionMatrix();
+    camera.lookAt(camCurrentLook);
+  }
+  photoSavedCam = null;
+
+  photoModeHint?.classList.add('hidden');
+  hud?.classList.remove('hidden');
+  toastFeed?.classList.remove('hidden');
+  touchControls?.sync({
+    visible: gameStarted && !mapOpen && !shopOpen,
+    inVehicle: Boolean(player?.inVehicle || player?.inAircraft),
+    hasActiveTask: Boolean(missionMgr?.active || sideHustleMgr?.active || player?.isTubing),
+    hasJetpack: Boolean(player?.hasJetpack),
+  });
+  audio?.setPhotoModePaused?.(false);
+  return true;
+}
+
+function togglePhotoMode() {
+  return photoMode ? exitPhotoMode() : enterPhotoMode();
+}
+
+function updatePhotoModeCamera(dt) {
+  const speed = Math.max(14, photoDist * 1.35) * (input.sprint ? 2.1 : 1.0);
+  const fwd = (input.forward ? 1 : 0) - (input.backward ? 1 : 0);
+  const strafe = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+  const vert = (input.jump || input.lookRight ? 1 : 0) - (input.pitchDown || input.lookLeft ? 1 : 0);
+
+  if (fwd !== 0 || strafe !== 0 || vert !== 0) {
+    // Camera looks from (sin(photoYaw), cos(photoYaw)) toward photoTarget, so forward is (-sin, -cos)
+    const fx = -Math.sin(photoYawGoal);
+    const fz = -Math.cos(photoYawGoal);
+    const rx = Math.cos(photoYawGoal);
+    const rz = -Math.sin(photoYawGoal);
+    photoTargetGoal.x += (fx * fwd + rx * strafe) * speed * dt;
+    photoTargetGoal.z += (fz * fwd + rz * strafe) * speed * dt;
+    photoTargetGoal.y += vert * speed * 0.65 * dt;
+
+    photoTargetGoal.x = Math.max(WORLD_BOUNDS.minX + 10, Math.min(WORLD_BOUNDS.maxX - 10, photoTargetGoal.x));
+    photoTargetGoal.z = Math.max(WORLD_BOUNDS.minZ + 10, Math.min(WORLD_BOUNDS.maxZ - 10, photoTargetGoal.z));
+    const groundY = getSurfaceElevation(photoTargetGoal.x, photoTargetGoal.z);
+    photoTargetGoal.y = Math.max(groundY + 0.6, Math.min(185, photoTargetGoal.y));
+  }
+
+  const smooth = Math.min(1, 12 * dt);
+  photoTarget.x += (photoTargetGoal.x - photoTarget.x) * smooth;
+  photoTarget.y += (photoTargetGoal.y - photoTarget.y) * smooth;
+  photoTarget.z += (photoTargetGoal.z - photoTarget.z) * smooth;
+  photoYaw += (photoYawGoal - photoYaw) * smooth;
+  photoPitch += (photoPitchGoal - photoPitch) * smooth;
+  photoDist += (photoDistGoal - photoDist) * smooth;
+
+  const cosP = Math.cos(photoPitch);
+  const cx = photoTarget.x + Math.sin(photoYaw) * cosP * photoDist;
+  const cz = photoTarget.z + Math.cos(photoYaw) * cosP * photoDist;
+  const rawCy = photoTarget.y + Math.sin(photoPitch) * photoDist;
+  const floorY = Math.max(
+    getSurfaceElevation(cx, cz),
+    Math.abs(cz - RIVER_Z) < RIVER_HALF_WIDTH + 2 ? RIVER_WATER_Y + 0.25 : -10
+  );
+  const cy = Math.max(floorY + 0.65, rawCy);
+
+  if (camera.up) camera.up.set(0, 1, 0);
+  camera.position.set(cx, cy, cz);
+  camera.lookAt(photoTarget);
+  atmosphere.update(cx, cz, 0, cy, photoTarget.x, photoTarget.z);
+}
+
+if (photoModeHint) {
+  photoModeHint.addEventListener('click', (e) => {
+    e?.stopPropagation?.();
+    if (photoMode) exitPhotoMode();
+  });
+}
+
+function renderStatsPanel(targetEl, { inShop = false } = {}) {
+  if (!targetEl || !shopsMgr) return;
+  const snap = shopsMgr.getStatsSnapshot({
+    totalMissions: MISSION_DEFS.length,
+    totalJetpacks: JETPACK_SPAWNS.length,
+  });
+  const s = snap.stats;
+  const t = snap.totals;
+  const unlockedCount = snap.achievements.filter((a) => a.unlocked).length;
+
+  targetEl.innerHTML = '';
+  targetEl.classList.toggle('in-shop', inShop);
+
+  const kpiHeader = document.createElement('div');
+  kpiHeader.className = 'stats-section-title';
+  kpiHeader.textContent = 'LIFETIME ANN ARBOR STATS';
+  targetEl.appendChild(kpiHeader);
+
+  const kpiGrid = document.createElement('div');
+  kpiGrid.className = 'stats-kpi-grid';
+  const kpis = [
+    ['TOP SPEED', `${s.topSpeedMph} MPH`],
+    ['TOTAL AIRTIME', `${s.totalAirtimeSec.toFixed(1)}s`],
+    ['BEST STUNT COMBO', s.bestStuntCombo > 0 ? `x${s.bestStuntCombo}` : '—'],
+    ['MISSIONS CLEARED', `${s.missionsCleared} / ${t.missions}`],
+    ['HIDDEN PACKAGES', `${s.packagesFound} / ${t.packages}`],
+    ['UNIQUE STUNTS', `${s.stuntsFound} / ${t.stunts}`],
+    ['JETPACKS FOUND', `${s.jetpacksFound} / ${t.jetpacks}`],
+    ['LONGEST CHASE', `${s.longestPoliceChaseSec}s`],
+    ['TOTAL CASH EARNED', `$${s.totalCashEarned.toLocaleString()}`],
+  ];
+  for (const [label, val] of kpis) {
+    const card = document.createElement('div');
+    card.className = 'stat-kpi-card';
+    const lEl = document.createElement('div');
+    lEl.className = 'stat-kpi-label';
+    lEl.textContent = label;
+    const vEl = document.createElement('div');
+    vEl.className = 'stat-kpi-val';
+    vEl.textContent = val;
+    card.append(lEl, vEl);
+    kpiGrid.appendChild(card);
+  }
+  targetEl.appendChild(kpiGrid);
+
+  const achHeader = document.createElement('div');
+  achHeader.className = 'stats-section-title';
+  achHeader.textContent = `ACHIEVEMENTS (${unlockedCount} / ${snap.achievements.length})`;
+  targetEl.appendChild(achHeader);
+
+  const achGrid = document.createElement('div');
+  achGrid.className = 'achievements-grid';
+  for (const a of snap.achievements) {
+    const card = document.createElement('div');
+    card.className = `achievement-card${a.unlocked ? ' unlocked' : ''}`;
+    const icon = document.createElement('span');
+    icon.className = 'achievement-icon';
+    icon.textContent = a.icon;
+    const body = document.createElement('div');
+    body.className = 'achievement-body';
+    const title = document.createElement('div');
+    title.className = 'achievement-title';
+    title.textContent = a.title;
+    const desc = document.createElement('div');
+    desc.className = 'achievement-desc';
+    desc.textContent = a.desc;
+    body.append(title, desc);
+    const badge = document.createElement('span');
+    badge.className = 'achievement-badge';
+    badge.textContent = a.unlocked ? 'UNLOCKED' : a.progress;
+    card.append(icon, body, badge);
+    achGrid.appendChild(card);
+  }
+  targetEl.appendChild(achGrid);
+}
+
 function closeShopModal() {
   shopOpen = false;
+  shopStatsView = false;
   activeShopVenue = null;
   shopModal.classList.add('hidden');
 }
@@ -735,6 +1025,77 @@ function renderShopModal() {
       { disabled: Boolean(v.armorLevel) || player.cash < 1200, styleClass: v.armorLevel ? 'owned' : '' }
     );
 
+    // Custom Michigan License Plate ($150) — presets + short custom text!
+    if (v.plateMesh) {
+      const plateCost = 150;
+      const plateRow = document.createElement('div');
+      plateRow.className = 'shop-item-row plate-editor-row';
+
+      const plateInfo = document.createElement('div');
+      plateInfo.className = 'shop-item-info';
+      const plateTitle = document.createElement('div');
+      plateTitle.className = 'shop-item-title';
+      plateTitle.textContent = `Custom Michigan License Plate (Current: ${v.customPlate || 'A2 • UM'})`;
+      const plateDesc = document.createElement('div');
+      plateDesc.className = 'shop-item-desc';
+      plateDesc.textContent = 'Pick a Wolverine preset or enter up to 8 characters rendered on your rear plate ($150)';
+      plateInfo.append(plateTitle, plateDesc);
+
+      const controls = document.createElement('div');
+      controls.className = 'plate-controls-wrap';
+
+      const applyPlate = (rawText) => {
+        const clean = sanitizeLicensePlateText(rawText);
+        if (v.customPlate === clean) return;
+        if (player.cash < plateCost) {
+          showToast(`Need $${plateCost} for custom Michigan plates!`, 'police');
+          return;
+        }
+        player.cash -= plateCost;
+        vehicleMgr.setLicensePlate(v, clean);
+        audio.playCash();
+        showToast(`Mounted custom plate [${clean}]!`, 'cash');
+        shopsMgr.saveGame(player, true);
+        renderShopModal();
+      };
+
+      for (const preset of LICENSE_PLATE_PRESETS) {
+        const pBtn = document.createElement('button');
+        pBtn.type = 'button';
+        pBtn.className = `plate-preset-btn${v.customPlate === preset ? ' active' : ''}`;
+        pBtn.textContent = preset;
+        pBtn.disabled = v.customPlate === preset || player.cash < plateCost;
+        pBtn.addEventListener('click', () => applyPlate(preset));
+        controls.appendChild(pBtn);
+      }
+
+      const inputGroup = document.createElement('div');
+      inputGroup.className = 'plate-input-group';
+      const plateInput = document.createElement('input');
+      plateInput.type = 'text';
+      plateInput.className = 'plate-text-input';
+      plateInput.maxLength = 8;
+      plateInput.placeholder = 'CUSTOM';
+      plateInput.value = v.customPlate || '';
+      const applyBtn = document.createElement('button');
+      applyBtn.type = 'button';
+      applyBtn.className = 'shop-action-btn';
+      applyBtn.textContent = `PLATE $${plateCost}`;
+      applyBtn.disabled = player.cash < plateCost;
+      applyBtn.addEventListener('click', () => applyPlate(plateInput.value));
+      plateInput.addEventListener('keydown', (ev) => {
+        if (ev.code === 'Enter') {
+          ev.preventDefault();
+          applyPlate(plateInput.value);
+        }
+      });
+      inputGroup.append(plateInput, applyBtn);
+      controls.appendChild(inputGroup);
+
+      plateRow.append(plateInfo, controls);
+      shopItemsListEl.appendChild(plateRow);
+    }
+
     for (const paint of CUSTOM_PAINTS) {
       const sameColor = v.customColor === paint.hex;
       addRow(
@@ -758,7 +1119,7 @@ function renderShopModal() {
     if (!owned) {
       addRow(
         `Purchase ${venue.name}`,
-        'Unlocks permanent safehouse suite, free health/armor rest, wardrobe & personal persistent car garage!',
+        'Unlocks permanent safehouse suite, free health/armor rest, fast travel, wardrobe & personal persistent car garage!',
         `BUY $${venue.cost.toLocaleString()}`,
         () => {
           player.cash -= venue.cost;
@@ -772,6 +1133,25 @@ function renderShopModal() {
       return;
     }
 
+    if (shopStatsView) {
+      shopBadgeEl.textContent = 'SAFEHOUSE STATS & ACHIEVEMENTS';
+      addRow(
+        'Return to Safehouse Menu',
+        'Rest, fast travel, garage & save controls',
+        '← BACK',
+        () => {
+          shopStatsView = false;
+          audio.playClick();
+        },
+        { styleClass: 'owned' }
+      );
+      const statsWrap = document.createElement('div');
+      statsWrap.className = 'stats-panel in-shop';
+      renderStatsPanel(statsWrap, { inShop: true });
+      shopItemsListEl.appendChild(statsWrap);
+      return;
+    }
+
     addRow(
       'Rest & Recover in Suite',
       'Restores Full Health & 100% Body Armor',
@@ -781,6 +1161,62 @@ function renderShopModal() {
         player.armor = 100;
         audio.playCash();
         showToast('Rested at Safehouse — Health & Armor full!', 'cash');
+      },
+      { styleClass: 'owned' }
+    );
+
+    // Fast Travel Taxi ($50) between owned safehouses
+    const fastTravelTargets = shopsMgr.getOwnedSafehouses(venue.id);
+    const ftDivider = document.createElement('div');
+    ftDivider.className = 'shop-section-divider';
+    ftDivider.textContent = `FAST TRAVEL TAXI ($${FAST_TRAVEL_FEE})`;
+    shopItemsListEl.appendChild(ftDivider);
+
+    if (fastTravelTargets.length === 0) {
+      addRow(
+        'Safehouse Fast Travel Locked',
+        'Purchase another Ann Arbor safehouse (marked amber on [M] Map) to unlock instant $50 taxi rides between properties',
+        'BUY MORE',
+        () => {},
+        { disabled: true }
+      );
+    } else {
+      for (const dest of fastTravelTargets) {
+        const distM = Math.round(Math.hypot(dest.x - venue.x, dest.z - venue.z));
+        const canAfford = player.cash >= FAST_TRAVEL_FEE;
+        addRow(
+          `Taxi to ${dest.name}`,
+          `${dest.subtitle.split('•')[0].trim()} • ${distM}m away — drops you cleanly at the front apron`,
+          `TAXI $${FAST_TRAVEL_FEE}`,
+          () => {
+            if (!shopsMgr.canFastTravel(player, dest.id)) return;
+            player.cash -= FAST_TRAVEL_FEE;
+            audio.playCash();
+            audio.playDoor();
+            closeShopModal();
+            runRespawnFade(() => {
+              shopsMgr.executeFastTravelTeleport(player, dest);
+              shopsMgr.saveGame(player, true);
+              showToast(`Fast traveled to ${dest.name} (-$${FAST_TRAVEL_FEE})!`, 'cash');
+            }, { delayMs: 0, fadeMs: 360, holdMs: 220 });
+          },
+          { disabled: !canAfford }
+        );
+      }
+    }
+
+    const utilDivider = document.createElement('div');
+    utilDivider.className = 'shop-section-divider';
+    utilDivider.textContent = 'GARAGE, STATS & SAVE DATA';
+    shopItemsListEl.appendChild(utilDivider);
+
+    addRow(
+      'Stats & Achievements',
+      'Inspect lifetime top speed, airtime, stunt combos, collectibles & unlocked Ann Arbor achievements',
+      'VIEW STATS',
+      () => {
+        shopStatsView = true;
+        audio.playClick();
       },
       { styleClass: 'owned' }
     );
@@ -841,7 +1277,7 @@ function renderShopModal() {
 }
 
 function tryOpenNearbyVenue() {
-  if (!gameStarted || mapOpen) return;
+  if (!gameStarted || mapOpen || photoMode) return;
   if (shopOpen) {
     closeShopModal();
     return;
@@ -873,14 +1309,40 @@ function refreshFullMap() {
   minimap.renderFullMap(collectMapState());
 }
 
+function setMapStatsTab(open) {
+  mapStatsOpen = Boolean(open);
+  mapCanvasWrap?.classList.toggle('hidden', mapStatsOpen);
+  mapFooterBar?.classList.toggle('hidden', mapStatsOpen);
+  mapStatsPanel?.classList.toggle('hidden', !mapStatsOpen);
+  if (mapStatsTabBtn) {
+    mapStatsTabBtn.classList.toggle('active', mapStatsOpen);
+    mapStatsTabBtn.textContent = mapStatsOpen ? 'BACK TO MAP' : 'STATS & ACHIEVEMENTS';
+  }
+  if (mapStatsOpen) {
+    renderStatsPanel(mapStatsPanel, { inShop: false });
+  } else if (mapOpen) {
+    refreshFullMap();
+  }
+}
+
+if (mapStatsTabBtn) {
+  mapStatsTabBtn.addEventListener('click', () => {
+    audio?.playClick();
+    setMapStatsTab(!mapStatsOpen);
+  });
+}
+
 function toggleFullMap() {
-  if (!gameStarted) return;
+  if (!gameStarted || photoMode) return;
   if (shopOpen) closeShopModal();
   mapOpen = !mapOpen;
   mapModal.classList.toggle('hidden', !mapOpen);
   if (mapOpen) {
+    setMapStatsTab(false);
     releaseCameraLook();
     refreshFullMap();
+  } else {
+    setMapStatsTab(false);
   }
 }
 
@@ -1004,10 +1466,36 @@ mapZoomResetBtn.addEventListener('click', () => {
 
 window.addEventListener('keydown', (e) => {
   if (shopOpen) {
+    const tag = e.target?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA') {
+      if (e.code === 'Escape') closeShopModal();
+      return;
+    }
     if (e.code === 'Escape' || e.code === 'KeyG') closeShopModal();
     return;
   }
-  if (e.repeat && ['KeyF', 'Enter', 'KeyR', 'KeyQ', 'KeyE', 'KeyM', 'KeyH', 'KeyC', 'KeyT', 'KeyY', 'KeyG', 'KeyP'].includes(e.code)) return;
+  if (e.repeat && ['KeyF', 'Enter', 'KeyR', 'KeyQ', 'KeyE', 'KeyM', 'KeyH', 'KeyC', 'KeyT', 'KeyY', 'KeyG', 'KeyP', 'KeyO', 'KeyN'].includes(e.code)) return;
+
+  if (photoMode) {
+    if (e.code === 'KeyP' || e.code === 'Escape') {
+      exitPhotoMode();
+      return;
+    }
+    if (e.code === 'KeyN') {
+      toggleAudioMute(true);
+      return;
+    }
+    if (e.code === 'KeyW' || e.code === 'ArrowUp') { input.forward = true; input.keyW = e.code === 'KeyW'; input.arrowUp = e.code === 'ArrowUp'; }
+    else if (e.code === 'KeyS' || e.code === 'ArrowDown') { input.backward = true; input.keyS = e.code === 'KeyS'; input.arrowDown = e.code === 'ArrowDown'; }
+    else if (e.code === 'KeyA' || e.code === 'ArrowLeft') input.left = true;
+    else if (e.code === 'KeyD' || e.code === 'ArrowRight') input.right = true;
+    else if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') input.sprint = true;
+    else if (e.code === 'Space') input.jump = true;
+    else if (e.code === 'KeyE') input.lookRight = true;
+    else if (e.code === 'KeyQ') input.lookLeft = true;
+    else if (e.code === 'ControlLeft' || e.code === 'ControlRight' || e.code === 'KeyZ') input.pitchDown = true;
+    return;
+  }
 
   switch (e.code) {
     case 'KeyW':
@@ -1158,7 +1646,17 @@ window.addEventListener('keydown', (e) => {
       break;
     case 'KeyP':
       if (gameStarted && !mapOpen) {
+        togglePhotoMode();
+      }
+      break;
+    case 'KeyO':
+      if (gameStarted && !mapOpen) {
         cycleGraphicsQuality();
+      }
+      break;
+    case 'KeyN':
+      if (gameStarted) {
+        toggleAudioMute(true);
       }
       break;
     case 'KeyY':
@@ -1329,6 +1827,14 @@ function bindRendererPointerAndTouchEvents() {
   });
 
   renderer.domElement.addEventListener('mousedown', (e) => {
+    if (photoMode) {
+      if (e.button === 0 || e.button === 2) {
+        photoDragActive = true;
+        photoDragLastX = e.clientX;
+        photoDragLastY = e.clientY;
+      }
+      return;
+    }
     if (!gameStarted || mapOpen || shopOpen) return;
     if (e.button === 0 || e.button === 2) {
       lookDragActive = true;
@@ -1343,14 +1849,59 @@ function bindRendererPointerAndTouchEvents() {
   });
 
   renderer.domElement.addEventListener('wheel', (e) => {
+    if (photoMode) {
+      e.preventDefault();
+      const factor = e.deltaY > 0 ? 1.12 : 1 / 1.12;
+      photoDistGoal = Math.max(3.2, Math.min(95, photoDistGoal * factor));
+      return;
+    }
     if (!gameStarted || mapOpen || shopOpen) return;
     if (player.inVehicle || player.inAircraft) return;
     e.preventDefault();
     applyFreeLookDelta(e.deltaX, e.deltaY, 0.0042, 0.0026);
   }, { passive: false });
+
+  // Touch drag orbit inside Photo Mode
+  renderer.domElement.addEventListener('touchstart', (e) => {
+    if (!photoMode || !e.changedTouches?.length) return;
+    const t = e.changedTouches[0];
+    photoTouchId = t.identifier;
+    photoDragLastX = t.clientX;
+    photoDragLastY = t.clientY;
+  }, { passive: true });
+
+  renderer.domElement.addEventListener('touchmove', (e) => {
+    if (!photoMode || photoTouchId === null || !e.changedTouches?.length) return;
+    for (const t of e.changedTouches) {
+      if (t.identifier === photoTouchId) {
+        const dx = t.clientX - photoDragLastX;
+        const dy = t.clientY - photoDragLastY;
+        photoDragLastX = t.clientX;
+        photoDragLastY = t.clientY;
+        photoYawGoal -= dx * 0.0065;
+        photoPitchGoal = Math.max(-0.22, Math.min(1.32, photoPitchGoal + dy * 0.0048));
+        e.preventDefault();
+        break;
+      }
+    }
+  }, { passive: false });
+
+  renderer.domElement.addEventListener('touchend', (e) => {
+    if (photoTouchId === null || !e.changedTouches?.length) return;
+    for (const t of e.changedTouches) {
+      if (t.identifier === photoTouchId) {
+        photoTouchId = null;
+        break;
+      }
+    }
+  }, { passive: true });
 }
 
 window.addEventListener('mouseup', (e) => {
+  if (photoMode) {
+    photoDragActive = false;
+    return;
+  }
   const wasClick = lookDragActive && lookDragButton === 0 && !lookDragMoved;
   if (e.button === lookDragButton) {
     lookDragActive = false;
@@ -1368,6 +1919,17 @@ window.addEventListener('mouseup', (e) => {
 });
 
 window.addEventListener('mousemove', (e) => {
+  if (photoMode) {
+    if (photoDragActive) {
+      const dx = e.clientX - photoDragLastX;
+      const dy = e.clientY - photoDragLastY;
+      photoDragLastX = e.clientX;
+      photoDragLastY = e.clientY;
+      photoYawGoal -= dx * 0.0052;
+      photoPitchGoal = Math.max(-0.22, Math.min(1.32, photoPitchGoal + dy * 0.0038));
+    }
+    return;
+  }
   if (!gameStarted || mapOpen || shopOpen || !player || !renderer) return;
   const onFoot = !player.inVehicle && !player.inAircraft;
   if (document.pointerLockElement === renderer.domElement) {
@@ -1653,6 +2215,12 @@ function findCameraWallHitFraction(ax, ay, az, bx, by, bz, colliders) {
   return bestT < 1.0 ? Math.max(0.22, bestT - 0.04) : 1.0;
 }
 
+function syncVehicleHeadlights() {
+  if (!vehicleMgr || !atmosphere || !weather) return;
+  const target = weather.currentMode?.forceHeadlights ? 1.0 : atmosphere.getHeadlightBlend();
+  vehicleMgr.setHeadlightTarget(target);
+}
+
 function updateCamera(dt) {
   if (camera.up) {
     camera.up.set(0, 1, 0);
@@ -1697,7 +2265,7 @@ function updateCamera(dt) {
       camera.position.copy(camCurrentPos);
       camera.lookAt(camCurrentLook);
       atmosphere.update(player.x, player.z, dt, player.y, camCurrentLook.x, camCurrentLook.z);
-      vehicleMgr.headlightsForced = atmosphere.nightFactor >= 0.45 || weather.mode === 'rain';
+      syncVehicleHeadlights();
       return;
     }
 
@@ -1755,7 +2323,7 @@ function updateCamera(dt) {
     camera.position.copy(camCurrentPos);
     camera.lookAt(camCurrentLook);
     atmosphere.update(player.x, player.z, dt, player.y, camCurrentLook.x, camCurrentLook.z);
-    vehicleMgr.headlightsForced = atmosphere.nightFactor >= 0.45 || weather.mode === 'rain';
+    syncVehicleHeadlights();
     return;
   }
 
@@ -1825,7 +2393,7 @@ function updateCamera(dt) {
     camera.position.copy(camCurrentPos);
     camera.lookAt(camCurrentLook);
     atmosphere.update(player.x, player.z, dt, player.y, camCurrentLook.x, camCurrentLook.z);
-    vehicleMgr.headlightsForced = atmosphere.nightFactor >= 0.45 || weather.mode === 'rain';
+    syncVehicleHeadlights();
     return;
   }
 
@@ -1956,7 +2524,7 @@ function updateCamera(dt) {
   camera.lookAt(camCurrentLook);
 
   atmosphere.update(player.x, player.z, dt, player.y, camCurrentLook.x, camCurrentLook.z);
-  vehicleMgr.headlightsForced = atmosphere.nightFactor >= 0.45 || weather.mode === 'rain';
+  syncVehicleHeadlights();
 }
 
 function collectMapState() {
@@ -2225,6 +2793,12 @@ function animate(now) {
   const dt = Math.min(0.05, (now - prevTime) / 1000);
   prevTime = now;
 
+  if (gameStarted && photoMode) {
+    updatePhotoModeCamera(dt);
+    renderScene();
+    return;
+  }
+
   const tSec = now * 0.001;
   const focusX = gameStarted ? player.x : camera.position.x;
   const focusZ = gameStarted ? player.z : camera.position.z;
@@ -2242,7 +2816,7 @@ function animate(now) {
   }
 
   if (mapOpen || shopOpen) {
-    if (mapOpen) {
+    if (mapOpen && !mapStatsOpen) {
       minimap.renderFullMap(minimap.lastFullState || collectMapState(), dt);
     }
     renderScene();
@@ -2314,6 +2888,7 @@ function animate(now) {
   collectiblesMgr.update(simDt, player);
   jetpackMgr.updateWorldPickups(simDt, player);
   shopsMgr.update(dt);
+  shopsMgr.recordStatsFrame(simDt, player);
   weather.update(dt, player.x, player.z);
 
   // Auto-save on mission completion or hidden package discovery!
@@ -2333,6 +2908,12 @@ function animate(now) {
   });
 
   const riverAudioState = huronRiverMgr.getAudioState(player);
+  const distBurton = Math.hypot(player.x - 28, player.z - (-58));
+  const distStadium = Math.hypot(player.x - BIG_HOUSE.x, player.z - BIG_HOUSE.z);
+  const ambientAudioState = {
+    burtonProximity: Math.max(0, Math.min(1, 1 - distBurton / 150)),
+    stadiumProximity: Math.max(0, Math.min(1, 1 - distStadium / 185)),
+  };
   if (player.inAircraft) {
     const p = player.inAircraft;
     const airRatio = Math.min(1.2, Math.abs(p.speed) / 86);
@@ -2340,13 +2921,13 @@ function animate(now) {
       active: true,
       throttle: p.throttle,
       airspeedRatio: airRatio,
-    }, null, riverAudioState);
+    }, null, riverAudioState, ambientAudioState);
   } else if (player.inVehicle) {
     const v = player.inVehicle;
     const ratio = Math.min(1.2, Math.abs(v.speed) / v.spec.maxSpeed);
-    audio.update(dt, true, ratio, v.spec.enginePitch || 1, null, null, riverAudioState);
+    audio.update(dt, true, ratio, v.spec.enginePitch || 1, null, null, riverAudioState, ambientAudioState);
   } else {
-    audio.update(dt, false, 0, 1, null, jetpackMgr.getAudioState(), riverAudioState);
+    audio.update(dt, false, 0, 1, null, jetpackMgr.getAudioState(), riverAudioState, ambientAudioState);
   }
 
   renderScene();
@@ -2450,6 +3031,15 @@ function step1InitRendererAndShaders() {
   };
 
   audio = new SoundEngine();
+  audio.setMuted(savedAudioMuted);
+  updateAudioMuteButton(audio.muted);
+
+  window.__gtaPhotoMode = {
+    isActive: () => photoMode,
+    toggle: () => togglePhotoMode(),
+    exit: () => exitPhotoMode(),
+    getTarget: () => ({ x: photoTarget.x, y: photoTarget.y, z: photoTarget.z, dist: photoDist }),
+  };
 }
 
 function step2BuildRoadsAndTerrain() {
@@ -2503,6 +3093,7 @@ function step4PopulateEntities() {
   jetpackMgr = new JetpackManager(scene, world, audio, {
     onToast: showToast,
     onBanner: showBanner,
+    onJetpackDiscovered: (id) => shopsMgr?.recordJetpackFound(id),
   });
 
   huronRiverMgr = new HuronRiverManager(scene, world, audio, {
