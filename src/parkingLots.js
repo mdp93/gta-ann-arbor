@@ -326,6 +326,54 @@ export const PARKING_LOT_DEFS = [
       { axis: 'x', z: -647.0, x0: 296.0, x1: 379.6, spacing: 4.4, heading: 0 },
     ],
   },
+  {
+    id: 'north_campus_ncrb',
+    name: 'NCRB Student Recreation Lot',
+    lotType: 'recreation',
+    centerX: -157.5,
+    centerZ: -615.0,
+    radius: 38,
+    rows: [
+      { axis: 'x', z: -621.0, x0: -181.7, x1: -133.3, spacing: 4.4, heading: Math.PI, skip: [[-162.0, -150.5]] },
+      { axis: 'x', z: -609.0, x0: -181.7, x1: -133.3, spacing: 4.4, heading: 0,       skip: [[-162.0, -150.5]] },
+    ],
+  },
+  {
+    id: 'broadway_info_entropy',
+    name: 'Information Entropy (1115 Broadway)',
+    lotType: 'retail',
+    centerX: -272.0,
+    centerZ: -656.0,
+    radius: 42,
+    rows: [
+      { axis: 'x', z: -647.5, x0: -301.4, x1: -244.2, spacing: 4.4, heading: Math.PI },
+      { axis: 'z', x: -302.5, z0: -681.8, z1: -659.8, spacing: 4.4, heading: Math.PI / 2 },
+    ],
+  },
+  {
+    id: 'beekman_broadway_residential',
+    name: 'Beekman on Broadway Resident Lot',
+    lotType: 'residential',
+    centerX: -297.0,
+    centerZ: -568.0,
+    radius: 48,
+    rows: [
+      { axis: 'z', x: -308.2, z0: -601.8, z1: -534.3, spacing: 4.5, heading: Math.PI / 2,  skip: [[-574.5, -561.5]] },
+      { axis: 'z', x: -285.8, z0: -601.8, z1: -534.3, spacing: 4.5, heading: -Math.PI / 2, skip: [[-574.5, -561.5]] },
+    ],
+  },
+  {
+    id: 'kellogg_eye_patient',
+    name: 'Kellogg Eye Center Visitor Lot',
+    lotType: 'office',
+    centerX: -269.0,
+    centerZ: -413.0,
+    radius: 48,
+    rows: [
+      { axis: 'x', z: -421.5, x0: -302.8, x1: -236.8, spacing: 4.4, heading: Math.PI, skip: [[-275.0, -263.0], [-249.0, -238.0]] },
+      { axis: 'x', z: -404.5, x0: -302.8, x1: -236.8, spacing: 4.4, heading: 0,       skip: [[-275.0, -263.0]] },
+    ],
+  },
 ];
 
 // ============================================================================

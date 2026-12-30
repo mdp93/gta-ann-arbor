@@ -5,6 +5,9 @@ import {
   createPitchedRoofMesh,
   build3DArchitecturalWing,
   createBatchedBoxInstances,
+  buildHighRisePodium3D,
+  buildHighRiseTowerShaft3D,
+  buildHighRiseRooftopCrown3D,
 } from './architecture3D.js';
 import {
   createTiledPbrMaterial,
@@ -26,6 +29,7 @@ const PLUM_CHARCOAL_BRICK = getMasonryMaterial('#373d47', '#1e232b', { style: 'b
 const SHINGLE_CHARCOAL = getMasonryMaterial('#333942', '#1f232a', { style: 'shingle', repeatX: 4, repeatY: 3 });
 const RED_ROOF_SHINGLE = getMasonryMaterial('#b91c1c', '#7f1d1d', { style: 'shingle', repeatX: 4, repeatY: 3 });
 const KROGER_TILTUP = getMasonryMaterial('#dcd6ca', '#b8b0a2', { style: 'concrete', repeatX: 4, repeatY: 2 });
+const IE_CREAM_BRICK = getMasonryMaterial('#ece5d5', '#cfc5b1', { style: 'brick', repeatX: 4, repeatY: 3 });
 
 let _sharedExpansionMats = null;
 function getSharedExpansionMats() {
@@ -2818,6 +2822,1016 @@ function buildResidenceInnNorth3D(makeSign) {
 }
 
 // ============================================================================
+// 5. WEST OF BROADWAY CORRIDOR (LOWER TOWN / WALL ST — WEST OF BURSLEY & MUSIC)
+// ============================================================================
+// Places three authentic Ann Arbor landmarks along the block west of Broadway St (X = -335..-205):
+// - Information Entropy Cannabis Dispensary (1115 Broadway St — converted ~1900 cream-brick
+//   Northside Union / Baptist Church with castle-like square bell tower, cross-gabled slate roofs,
+//   dark-framed lancet arched windows, minimalist monochrome signage & Broadway customer lot)
+// - Beekman on Broadway Luxury High-Rise Apartments (1100 & 1200 Broadway — twin sleek 8- & 9-story
+//   warm-brick/dark-metal towers with floor-to-ceiling glass podiums, stacked projecting balconies,
+//   rooftop sky-terrace pergolas & fire-lounges, and warm evening window glow)
+// - W.K. Kellogg Eye Center & Brehm Tower (1000 Wall St — 8-story blue glass curtain-wall &
+//   cut-limestone medical tower, stepped clinical podium, cantilevered patient drop-off canopy,
+//   crisp "KELLOGG EYE CENTER" signage, and adjacent 4-tier precast parking deck + visitor lot)
+
+function buildInformationEntropy3D(makeSign) {
+  const mats = getSharedExpansionMats();
+  const g = new THREE.Group();
+
+  // Historic 1115 Broadway St Church Massing (local +X faces East onto Broadway St!)
+  const plinthH = 1.08;
+  const naveW = 20.6;
+  const naveD = 12.2;
+  const naveWallH = 7.7; // top of wall = plinthH + naveWallH = 8.78m
+
+  // 1. Dark Rusticated Granite Foundation Water-Table Plinth
+  const navePlinth = new THREE.Mesh(
+    new THREE.BoxGeometry(naveW + 0.4, plinthH, naveD + 0.4),
+    ARCH_MATS.graniteDark
+  );
+  navePlinth.position.set(-0.8, plinthH * 0.5, -0.8);
+  navePlinth.receiveShadow = true;
+  const transPlinth = new THREE.Mesh(
+    new THREE.BoxGeometry(9.8, plinthH, 16.4),
+    ARCH_MATS.graniteDark
+  );
+  transPlinth.position.set(-1.6, plinthH * 0.5, -0.4);
+  transPlinth.receiveShadow = true;
+  g.add(navePlinth, transPlinth);
+
+  // 2. Painted Warm-Cream Historic Brick Church Nave & Cross-Gable Transept
+  const naveBody = new THREE.Mesh(
+    new THREE.BoxGeometry(naveW, naveWallH, naveD),
+    IE_CREAM_BRICK
+  );
+  naveBody.position.set(-0.8, plinthH + naveWallH * 0.5, -0.8);
+  naveBody.castShadow = true;
+  naveBody.receiveShadow = true;
+
+  const transeptBody = new THREE.Mesh(
+    new THREE.BoxGeometry(9.4, naveWallH, 16.0),
+    IE_CREAM_BRICK
+  );
+  transeptBody.position.set(-1.6, plinthH + naveWallH * 0.5, -0.4);
+  transeptBody.castShadow = true;
+  transeptBody.receiveShadow = true;
+  g.add(naveBody, transeptBody);
+
+  // Steep Dark Charcoal-Slate Cross-Gabled Roofs (non-coplanar ridge heights!)
+  const wallTopY = plinthH + naveWallH;
+  const mainRoof = createPitchedRoofMesh(naveW + 0.6, naveD + 0.4, 4.35, SHINGLE_CHARCOAL, true);
+  mainRoof.position.set(-0.8, wallTopY, -0.8);
+  const crossRoof = createPitchedRoofMesh(9.8, 16.4, 3.95, SHINGLE_CHARCOAL, false);
+  crossRoof.position.set(-1.6, wallTopY, -0.4);
+  g.add(mainRoof, crossRoof);
+
+  // Cream-Brick Gable Pediment Triangles filling East, West, North & South Gable Ends
+  const gableFillGeoEW = createPitchedRoofMesh(0.45, naveD - 0.1, 4.15, IE_CREAM_BRICK, true);
+  gableFillGeoEW.castShadow = false;
+  gableFillGeoEW.position.set(9.25, wallTopY - 0.05, -0.8);
+  const gableFillWest = gableFillGeoEW.clone();
+  gableFillWest.position.set(-10.85, wallTopY - 0.05, -0.8);
+  g.add(gableFillGeoEW, gableFillWest);
+
+  // 3. Prominent Castle-Like Square Central/Front Turret Bell Tower (SE Broadway Corner!)
+  const twX = 7.4;
+  const twZ = 4.6;
+  const twSize = 5.6;
+  const twH = 14.8;
+
+  const towerPlinth = new THREE.Mesh(
+    new THREE.BoxGeometry(twSize + 0.45, plinthH + 0.15, twSize + 0.45),
+    ARCH_MATS.graniteDark
+  );
+  towerPlinth.position.set(twX, (plinthH + 0.15) * 0.5, twZ);
+  const towerShaft = new THREE.Mesh(
+    new THREE.BoxGeometry(twSize, twH - plinthH, twSize),
+    IE_CREAM_BRICK
+  );
+  towerShaft.position.set(twX, plinthH + (twH - plinthH) * 0.5, twZ);
+  towerShaft.castShadow = true;
+  towerShaft.receiveShadow = true;
+  g.add(towerPlinth, towerShaft);
+
+  // Steep Dark-Slate Pyramidal Turret Spire Cap inside the Crenelated Battlements
+  const spireCap = new THREE.Mesh(
+    new THREE.ConeGeometry(3.25, 2.95, 4),
+    SHINGLE_CHARCOAL
+  );
+  spireCap.rotation.y = Math.PI / 4;
+  spireCap.position.set(twX, twH + 1.48, twZ);
+  spireCap.castShadow = true;
+  const finial = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.05, 0.08, 1.25, 6),
+    ARCH_MATS.darkIron
+  );
+  finial.position.set(twX, twH + 3.25, twZ);
+  g.add(spireCap, finial);
+
+  // Batched Cream-Brick Corner Buttresses & Castle Crenelation Merlons + Dark Trim/Window Frames
+  const creamDetailBoxes = [];
+  const darkTrimBoxes = [];
+  const warmGlassBoxes = [];
+
+  // 4 Corner Buttress Pilasters on the Castle Turret + String Courses
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      creamDetailBoxes.push({
+        x: twX + sx * (twSize * 0.5 - 0.18),
+        y: (twH + 0.95) * 0.5,
+        z: twZ + sz * (twSize * 0.5 - 0.18),
+        w: 0.86,
+        h: twH + 0.95,
+        d: 0.86,
+      });
+    }
+  }
+  darkTrimBoxes.push(
+    { x: twX, y: 9.2,  z: twZ, w: twSize + 0.42, h: 0.24, d: twSize + 0.42 },
+    { x: twX, y: 14.55, z: twZ, w: twSize + 0.52, h: 0.28, d: twSize + 0.52 },
+    // Dark charcoal water-table & eave trim bands around nave & transept
+    { x: -0.8, y: plinthH + 0.06, z: -0.8, w: naveW + 0.52, h: 0.18, d: naveD + 0.52 },
+    { x: -1.6, y: plinthH + 0.06, z: -0.4, w: 9.92, h: 0.18, d: 16.52 },
+    { x: -0.8, y: wallTopY - 0.12, z: -0.8, w: naveW + 0.44, h: 0.28, d: naveD + 0.44 },
+    { x: -1.6, y: wallTopY - 0.12, z: -0.4, w: 9.72, h: 0.28, d: 16.32 }
+  );
+
+  // Castle Battlement Merlons crowning all 4 sides of the Turret Bell Tower (y = 14.7..15.65)
+  for (const mOff of [-1.45, 0, 1.45]) {
+    for (const side of [-1, 1]) {
+      creamDetailBoxes.push(
+        { x: twX + mOff, y: twH + 0.45, z: twZ + side * (twSize * 0.5 - 0.2), w: 0.88, h: 0.88, d: 0.46 },
+        { x: twX + side * (twSize * 0.5 - 0.2), y: twH + 0.45, z: twZ + mOff, w: 0.46, h: 0.88, d: 0.88 }
+      );
+      darkTrimBoxes.push(
+        { x: twX + mOff, y: twH + 0.93, z: twZ + side * (twSize * 0.5 - 0.2), w: 0.96, h: 0.1, d: 0.54 },
+        { x: twX + side * (twSize * 0.5 - 0.2), y: twH + 0.93, z: twZ + mOff, w: 0.54, h: 0.1, d: 0.96 }
+      );
+    }
+  }
+
+  // Dark Louvered Belfry Openings on all 4 faces of the Turret (y = 11.8) + Lower Tower Windows
+  for (const side of [-1, 1]) {
+    for (const bOff of [-0.9, 0.9]) {
+      darkTrimBoxes.push(
+        { x: twX + side * (twSize * 0.5 + 0.04), y: 11.85, z: twZ + bOff, w: 0.14, h: 2.35, d: 1.05 },
+        { x: twX + bOff, y: 11.85, z: twZ + side * (twSize * 0.5 + 0.04), w: 1.05, h: 2.35, d: 0.14 }
+      );
+    }
+    // Warm-lit boutique lancet window on East & South faces of turret
+    darkTrimBoxes.push({ x: twX + twSize * 0.5 + 0.04, y: 5.4, z: twZ, w: 0.16, h: 3.3, d: 1.55 });
+    warmGlassBoxes.push({ x: twX + twSize * 0.5 + 0.08, y: 5.4, z: twZ, w: 0.12, h: 2.85, d: 1.18 });
+    darkTrimBoxes.push({ x: twX, y: 5.4, z: twZ + twSize * 0.5 + 0.04, w: 1.55, h: 3.3, d: 0.16 });
+    warmGlassBoxes.push({ x: twX, y: 5.4, z: twZ + twSize * 0.5 + 0.08, w: 1.18, h: 2.85, d: 0.12 });
+  }
+
+  // 4. Historic Dark-Framed Lancet / Gothic Church Windows along Nave & Transept (warm dispensary glow!)
+  const addLancetWindow = (wx, wy, wz, alongZ, wSpan = 1.58, hSpan = 3.85) => {
+    darkTrimBoxes.push({
+      x: wx, y: wy, z: wz,
+      w: alongZ ? 0.2 : wSpan + 0.34,
+      h: hSpan + 0.34,
+      d: alongZ ? wSpan + 0.34 : 0.2,
+    });
+    // Pointed/stepped lancet arch cap in dark trim
+    darkTrimBoxes.push({
+      x: wx, y: wy + hSpan * 0.5 + 0.28, z: wz,
+      w: alongZ ? 0.22 : wSpan * 0.68,
+      h: 0.48,
+      d: alongZ ? wSpan * 0.68 : 0.22,
+    });
+    warmGlassBoxes.push({
+      x: wx, y: wy, z: wz,
+      w: alongZ ? 0.24 : wSpan,
+      h: hSpan,
+      d: alongZ ? wSpan : 0.24,
+    });
+    // Central vertical dark muntin & transom cross-bars
+    darkTrimBoxes.push(
+      {
+        x: wx, y: wy, z: wz,
+        w: alongZ ? 0.28 : 0.1,
+        h: hSpan,
+        d: alongZ ? 0.1 : 0.28,
+      },
+      {
+        x: wx, y: wy + 0.55, z: wz,
+        w: alongZ ? 0.28 : wSpan,
+        h: 0.1,
+        d: alongZ ? wSpan : 0.28,
+      }
+    );
+  };
+
+  // East Broadway Frontage Triple-Lancet Sanctuary Window Trio (above/beside main entrance)
+  addLancetWindow(9.52, 5.2, -3.5, true, 1.35, 3.3);
+  addLancetWindow(9.52, 5.7, -1.6, true, 1.55, 4.1);
+  addLancetWindow(9.52, 5.2,  0.3, true, 1.35, 3.3);
+
+  // West Rear Parking-Facing Triple-Lancet Trio
+  addLancetWindow(-11.12, 5.0, -2.7, true, 1.35, 3.3);
+  addLancetWindow(-11.12, 5.5, -0.8, true, 1.55, 4.1);
+  addLancetWindow(-11.12, 5.0,  1.1, true, 1.35, 3.3);
+
+  // North & South Nave + Transept Windows
+  for (const wx of [-8.2, 4.2]) {
+    addLancetWindow(wx, 4.95, -6.92, false, 1.48, 3.6);
+  }
+  addLancetWindow(-8.2, 4.95, 5.32, false, 1.48, 3.6);
+  for (const tx of [-3.3, -0.1]) {
+    addLancetWindow(tx, 5.2, -8.42, false, 1.5, 4.0);
+    addLancetWindow(tx, 5.2,  7.62, false, 1.5, 4.0);
+  }
+
+  // Circular Rose / Oculus Gable Window on East Broadway Gable & South Transept Gable
+  for (const [rx, ry, rz, rotY] of [[9.55, 10.45, -0.8, Math.PI / 2], [-1.6, 10.35, 7.65, 0]]) {
+    const roseRim = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 0.22, 16), ARCH_MATS.darkIron);
+    roseRim.rotation.z = rotY !== 0 ? Math.PI / 2 : 0;
+    roseRim.rotation.x = rotY === 0 ? Math.PI / 2 : 0;
+    roseRim.position.set(rx, ry, rz);
+    roseRim.castShadow = false;
+    const roseGlow = new THREE.Mesh(new THREE.CylinderGeometry(0.74, 0.74, 0.26, 16), mats.storefrontGlowMat);
+    roseGlow.rotation.copy(roseRim.rotation);
+    roseGlow.position.set(rx, ry, rz);
+    roseGlow.castShadow = false;
+    g.add(roseRim, roseGlow);
+  }
+
+  // 5. Accessible Boutique Dispensary Entry Portico, Masonry Steps & ADA Ramp (East Broadway Face!)
+  const porchX = 10.45;
+  const porchZ = -4.2;
+  const landing = new THREE.Mesh(new THREE.BoxGeometry(2.3, plinthH, 4.2), ARCH_MATS.limestoneLight);
+  landing.position.set(porchX, plinthH * 0.5, porchZ);
+  landing.receiveShadow = true;
+  g.add(landing);
+
+  // 3 stepped masonry stairs facing East (+X) + ADA sloped concrete ramp heading South (+Z)
+  for (let s = 0; s < 3; s++) {
+    creamDetailBoxes.push({
+      x: porchX + 1.15 + (s + 0.5) * 0.42,
+      y: ((3 - s) / 3) * plinthH * 0.5,
+      z: porchZ,
+      w: 0.44,
+      h: ((3 - s) / 3) * plinthH,
+      d: 3.6,
+    });
+  }
+  const adaRamp = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.24, 5.2), ARCH_MATS.limestoneLight);
+  adaRamp.position.set(porchX + 0.15, 0.54, porchZ - 4.4);
+  adaRamp.rotation.x = 0.2;
+  adaRamp.castShadow = false;
+  g.add(adaRamp);
+
+  // Sleek Black-Metal Boutique Canopy, Handrails & Double Glass Vestibule Doors
+  darkTrimBoxes.push(
+    { x: porchX + 0.25, y: 3.95, z: porchZ, w: 2.7, h: 0.24, d: 4.5 },
+    { x: 9.56, y: plinthH + 1.35, z: porchZ, w: 0.22, h: 2.7, d: 2.3 },
+    // Sleek black iron handrails along stairs & ADA ramp (castShadow disabled via batch!)
+    { x: porchX + 1.5, y: 1.35, z: porchZ - 1.75, w: 1.6, h: 0.06, d: 0.06 },
+    { x: porchX + 1.5, y: 1.35, z: porchZ + 1.75, w: 1.6, h: 0.06, d: 0.06 },
+    { x: porchX + 0.85, y: 1.25, z: porchZ - 4.3, w: 0.06, h: 0.06, d: 4.8 }
+  );
+  warmGlassBoxes.push(
+    { x: 9.6, y: plinthH + 1.32, z: porchZ - 0.52, w: 0.26, h: 2.35, d: 0.92 },
+    { x: 9.6, y: plinthH + 1.32, z: porchZ + 0.52, w: 0.26, h: 2.35, d: 0.92 },
+    { x: porchX + 0.25, y: 3.8, z: porchZ, w: 2.1, h: 0.08, d: 3.6 }
+  );
+
+  // Neat perimeter foundation shrubs around the church base
+  const shrubMat = new THREE.MeshStandardMaterial({ color: 0x1f5228, roughness: 0.88 });
+  const shrubBoxes = [
+    { x: 9.9,  y: 0.45, z: 0.2,  w: 0.95, h: 0.85, d: 3.4 },
+    { x: 2.2,  y: 0.45, z: 6.1,  w: 5.4,  h: 0.82, d: 0.95 },
+    { x: -7.6, y: 0.45, z: 6.1,  w: 5.8,  h: 0.82, d: 0.95 },
+    { x: -7.6, y: 0.45, z: -7.7, w: 5.8,  h: 0.82, d: 0.95 },
+  ];
+
+  const creamInst = createBatchedBoxInstances(creamDetailBoxes, IE_CREAM_BRICK, { castShadow: false, receiveShadow: true });
+  const darkInst = createBatchedBoxInstances(darkTrimBoxes, ARCH_MATS.darkIron, { castShadow: false, receiveShadow: false });
+  const glowInst = createBatchedBoxInstances(warmGlassBoxes, mats.storefrontGlowMat, { castShadow: false, receiveShadow: false });
+  const shrubInst = createBatchedBoxInstances(shrubBoxes, shrubMat, { castShadow: false, receiveShadow: true });
+  if (creamInst) g.add(creamInst);
+  if (darkInst) g.add(darkInst);
+  if (glowInst) g.add(glowInst);
+  if (shrubInst) g.add(shrubInst);
+
+  // 6. Authentic Minimalist Monochrome Black & White "INFORMATION ENTROPY" Signage!
+  addGlowingSignRig(g, makeSign, 'INFORMATION ENTROPY', {
+    x: 9.72, y: 8.15, z: -0.8, rotY: Math.PI / 2, w: 11.4, h: 1.65,
+    bg: '#0a0c10', fg: '#f8fafc', border: '#e2e8f0',
+    subText: '1115 BROADWAY ST • ANN ARBOR CRAFT CANNABIS',
+    fontSize: 38,
+  });
+  addGlowingSignRig(g, makeSign, 'INFORMATION ENTROPY', {
+    x: -1.6, y: 8.2, z: 7.82, rotY: 0, w: 9.2, h: 1.5,
+    bg: '#0a0c10', fg: '#f8fafc', border: '#cbd5e1',
+    subText: '1115 BROADWAY •CUSTOMER ENTRANCE',
+    fontSize: 36,
+  });
+
+  return g;
+}
+
+function buildBeekmanApartmentTower3D(makeSign, {
+  w = 34,
+  d = 22,
+  podiumH = 7.6,
+  shaftH = 20.8,
+  stories = 6,
+  brickMat = NW_RED_BRICK,
+  panelMat = ARCH_MATS.charcoalMetal,
+  accentPanelMat = ARCH_MATS.precastWhite,
+  glassMat = ARCH_MATS.blueCurtainGlass,
+  title = 'BEEKMAN ON BROADWAY',
+  subText = '1200 BROADWAY ST • LUXURY APARTMENTS',
+  courtyardFace = 'south',
+  seed = 23,
+} = {}) {
+  const mats = getSharedExpansionMats();
+  const g = new THREE.Group();
+
+  // 1. Floor-to-Ceiling Glass Mixed-Use Retail & Double-Height Residential Lobby Podium
+  const podium = buildHighRisePodium3D({
+    w,
+    d,
+    h: podiumH,
+    podiumMat: brickMat,
+    accentMat: panelMat,
+    trimMat: accentPanelMat,
+    lobbyGlassMat: mats.storefrontGlowMat,
+    retailGlassMat: glassMat,
+    canopyFaces: ['east', courtyardFace],
+    lobbyFace: 'east',
+    soffitGlowMat: mats.porchLightMat,
+    baysX: 6,
+    baysZ: 4,
+  });
+  g.add(podium);
+
+  // 2. Contemporary Warm-Brick, Dark-Metal & White-Panel Residential Shaft with Stacked Projecting Balconies
+  const shaft = buildHighRiseTowerShaft3D({
+    w: w - 1.2,
+    d: d - 1.0,
+    baseY: podiumH,
+    shaftH,
+    stories,
+    primaryMat: panelMat,
+    secondaryMat: brickMat,
+    mullionMat: ARCH_MATS.steelMullion,
+    glassMat,
+    litWindowMat: mats.porchLightMat,
+    balconyDeckMat: accentPanelMat,
+    balconyGlassMat: ARCH_MATS.balconyGlass,
+    baysX: 6,
+    baysZ: 4,
+    balconyStyle: 'mixed',
+    seed,
+  });
+  g.add(shaft);
+
+  // Crisp White Architectural Vertical Contrast Frame Panels (Beekman on Broadway signature facade articulation!)
+  const whiteFrameBoxes = [];
+  for (const sz of [-1, 1]) {
+    whiteFrameBoxes.push(
+      { x: -w * 0.24, y: podiumH + shaftH * 0.5, z: sz * ((d - 1.0) * 0.5 + 0.08), w: 4.8, h: shaftH - 0.4, d: 0.24 },
+      { x: -w * 0.24, y: podiumH + shaftH - 0.15, z: sz * ((d - 1.0) * 0.5 + 0.16), w: 5.4, h: 0.45, d: 0.34 }
+    );
+  }
+  for (const sx of [-1, 1]) {
+    whiteFrameBoxes.push({
+      x: sx * ((w - 1.2) * 0.5 + 0.08),
+      y: podiumH + shaftH * 0.5,
+      z: 0,
+      w: 0.24,
+      h: shaftH - 0.4,
+      d: 4.6,
+    });
+  }
+  // Additional East- & West-facing stacked projecting balcony decks overlooking Broadway & the Huron River valley!
+  const ewBalconySlabs = [];
+  const ewBalconyGlass = [];
+  const storyH = shaftH / stories;
+  for (let s = 1; s < stories; s++) {
+    const fy = podiumH + s * storyH;
+    for (const bz of [-4.6, 4.6]) {
+      ewBalconySlabs.push({
+        x: (w - 1.2) * 0.5 + 0.58,
+        y: fy + 0.12,
+        z: bz,
+        w: 1.16,
+        h: 0.22,
+        d: 3.4,
+      });
+      ewBalconyGlass.push({
+        x: (w - 1.2) * 0.5 + 1.12,
+        y: fy + 0.66,
+        z: bz,
+        w: 0.08,
+        h: 0.9,
+        d: 3.36,
+      });
+    }
+  }
+  const wfInst = createBatchedBoxInstances(whiteFrameBoxes, accentPanelMat, { castShadow: false, receiveShadow: true });
+  const ebSlabInst = createBatchedBoxInstances(ewBalconySlabs, accentPanelMat, { castShadow: false, receiveShadow: true });
+  const ebGlassInst = createBatchedBoxInstances(ewBalconyGlass, ARCH_MATS.balconyGlass, { castShadow: false, receiveShadow: false });
+  if (wfInst) g.add(wfInst);
+  if (ebSlabInst) g.add(ebSlabInst);
+  if (ebGlassInst) g.add(ebGlassInst);
+
+  // 3. Rooftop Amenity Sky-Terrace Crown (Pergola Trellis, Glowing Lanterns, Fire-Pit Lounge & Penthouse!)
+  const crown = buildHighRiseRooftopCrown3D({
+    w: w - 1.2,
+    d: d - 1.0,
+    baseY: podiumH + shaftH,
+    penthouseH: 3.8,
+    wallMat: panelMat,
+    trimMat: accentPanelMat,
+    glowMat: mats.storefrontGlowMat,
+    hasSkyTerrace: true,
+  });
+  g.add(crown);
+
+  // Broadway-facing & Courtyard-facing illuminated residential branding signs
+  addGlowingSignRig(g, makeSign, title, {
+    x: w * 0.5 + 0.35,
+    y: podiumH - 1.15,
+    z: 0,
+    rotY: Math.PI / 2,
+    w: 14.5,
+    h: 1.85,
+    bg: '#18181b',
+    fg: '#fef3c7',
+    border: '#d97706',
+    subText,
+  });
+
+  const cDir = courtyardFace === 'north' ? -1 : 1;
+  addGlowingSignRig(g, makeSign, title, {
+    x: 0,
+    y: podiumH + shaftH - 1.35,
+    z: cDir * ((d - 1.0) * 0.5 + 0.32),
+    rotY: courtyardFace === 'north' ? Math.PI : 0,
+    w: 17.5,
+    h: 1.95,
+    bg: '#18181b',
+    fg: '#fde68a',
+    border: '#f59e0b',
+  });
+
+  return g;
+}
+
+function buildKelloggEyeCenter3D(makeSign) {
+  const mats = getSharedExpansionMats();
+  const g = new THREE.Group();
+
+  // W.K. Kellogg Eye Center & 8-Story Brehm Tower (42m x 26m stepped medical complex, facing East Broadway & South Wall St!)
+  const podW = 42.0;
+  const podD = 26.0;
+  const podH = 11.4; // 3-story cut-limestone & glass clinical podium
+
+  // 1. Stepped 3-Story Cut-Limestone & Glass Clinical Podium
+  const podiumWing = build3DArchitecturalWing({
+    w: podW,
+    d: podD,
+    h: podH,
+    wallMat: ARCH_MATS.limestoneLight,
+    trimMat: ARCH_MATS.limestone,
+    glassMat: ARCH_MATS.blueCurtainGlass,
+    mullionMat: ARCH_MATS.steelMullion,
+    baysX: 8,
+    baysZ: 5,
+    stories: 2,
+    pierWidth: 0.92,
+    groundHeight: 4.4,
+    hasStorefront: true,
+    roofType: 'flat_cornice',
+  });
+  g.add(podiumWing);
+
+  // Landscaped 4th-Floor Stepped Healing Garden Terrace on West Podium Setback (x = -14.5, y = podH + 0.72)
+  const terraceLawn = new THREE.Mesh(new THREE.BoxGeometry(10.2, 0.14, 18.0), mats.courtyardGrass);
+  terraceLawn.position.set(-14.6, podH + 0.76, 0);
+  const terraceRail = new THREE.Mesh(new THREE.BoxGeometry(11.2, 1.0, 19.6), ARCH_MATS.balconyGlass);
+  terraceRail.position.set(-14.6, podH + 1.15, 0);
+  terraceRail.castShadow = false;
+  g.add(terraceLawn, terraceRail);
+
+  // 2. Soaring 8-Story Brehm Tower Curtain-Wall Glass & Limestone Medical Research Shaft (offset East toward Broadway!)
+  const twX = 4.2;
+  const twW = 30.6;
+  const twD = 19.4;
+  const twBaseY = podH;
+  const twShaftH = 21.2; // y = 11.4 .. 32.6m (5 upper clinical/research floors above 3-story podium = 8 stories total!)
+  const twTopY = twBaseY + twShaftH;
+
+  // Full-Wall Natural-Daylight Reflective Blue Curtain-Wall Core
+  const curtainCore = new THREE.Mesh(
+    new THREE.BoxGeometry(twW - 0.6, twShaftH, twD - 0.6),
+    ARCH_MATS.blueCurtainGlass
+  );
+  curtainCore.position.set(twX, twBaseY + twShaftH * 0.5, 0);
+  curtainCore.castShadow = true;
+  curtainCore.receiveShadow = true;
+  g.add(curtainCore);
+
+  // Vertical Glazed Atrium "Light Beacon" Spine projecting on South & East Corner
+  const atriumBeacon = new THREE.Mesh(
+    new THREE.BoxGeometry(9.6, twTopY + 1.4, 7.6),
+    ARCH_MATS.emeraldCurtainGlass
+  );
+  atriumBeacon.position.set(twX + 8.6, (twTopY + 1.4) * 0.5, podD * 0.5 - 3.2);
+  atriumBeacon.castShadow = true;
+  g.add(atriumBeacon);
+
+  const limestoneBoxes = [];
+  const steelBoxes = [];
+  const warmLitBoxes = [];
+
+  // Cut-Limestone End Shear-Wall Piers & Horizontal Spandrel Ribbons framing the Curtain Wall
+  for (const sx of [-1, 1]) {
+    limestoneBoxes.push({
+      x: twX + sx * (twW * 0.5 - 0.9),
+      y: twBaseY + twShaftH * 0.5,
+      z: 0,
+      w: 1.95,
+      h: twShaftH + 0.4,
+      d: twD + 0.3,
+    });
+  }
+  limestoneBoxes.push(
+    { x: twX - 7.5, y: twBaseY + twShaftH * 0.5, z: -twD * 0.5 + 0.3, w: 2.2, h: twShaftH, d: 0.75 },
+    { x: twX, y: twTopY + 0.35, z: 0, w: twW + 0.9, h: 0.72, d: twD + 0.9 }
+  );
+
+  // 5 Upper Stories of Brushed-Aluminum Brise-Soleil Sun Louvers, Curtain-Wall Mullions & Lit Vision Research Labs!
+  const upperFloors = 5;
+  const flH = twShaftH / upperFloors;
+  for (let f = 0; f < upperFloors; f++) {
+    const fy = twBaseY + (f + 0.5) * flH;
+    // Horizontal aluminum sunshade fins across South (+Z) & East (+X) curtain walls
+    steelBoxes.push(
+      { x: twX, y: fy + flH * 0.36, z: twD * 0.5 + 0.25, w: twW - 2.4, h: 0.16, d: 0.78 },
+      { x: twX, y: fy + flH * 0.36, z: -twD * 0.5 - 0.2, w: twW - 2.4, h: 0.14, d: 0.55 },
+      { x: twX + twW * 0.5 + 0.22, y: fy + flH * 0.36, z: 0, w: 0.65, h: 0.16, d: twD - 1.6 }
+    );
+    // Warm-lit interior ophthalmology clinics & Brehm diabetes labs behind the glass!
+    for (let b = -2; b <= 2; b++) {
+      if ((f * 7 + b + 5) % 2 === 0) {
+        warmLitBoxes.push({
+          x: twX + b * 4.8,
+          y: fy - 0.1,
+          z: (f + b) % 2 === 0 ? twD * 0.5 - 0.55 : -twD * 0.5 + 0.55,
+          w: 3.9,
+          h: flH * 0.68,
+          d: 0.65,
+        });
+      }
+    }
+  }
+  for (let mx = -12; mx <= 12; mx += 3.0) {
+    steelBoxes.push(
+      { x: twX + mx, y: twBaseY + twShaftH * 0.5, z: twD * 0.5 - 0.2, w: 0.12, h: twShaftH, d: 0.18 },
+      { x: twX + mx, y: twBaseY + twShaftH * 0.5, z: -twD * 0.5 + 0.2, w: 0.12, h: twShaftH, d: 0.18 }
+    );
+  }
+
+  // Sculpted Rooftop Mechanical Penthouse & Illuminated Michigan Medicine Crown
+  const pentW = 18.6;
+  const pentD = 10.8;
+  const pentH = 3.2;
+  const pentBody = new THREE.Mesh(
+    new THREE.BoxGeometry(pentW, pentH, pentD),
+    ARCH_MATS.zincPanel
+  );
+  pentBody.position.set(twX, twTopY + 0.65 + pentH * 0.5, -0.8);
+  pentBody.castShadow = true;
+  const crownRibbon = new THREE.Mesh(
+    new THREE.BoxGeometry(pentW + 0.3, 0.56, pentD + 0.3),
+    mats.storefrontGlowMat
+  );
+  crownRibbon.position.set(twX, twTopY + pentH + 0.1, -0.8);
+  crownRibbon.castShadow = false;
+  limestoneBoxes.push({
+    x: twX, y: twTopY + pentH + 0.62, z: -0.8, w: pentW + 1.0, h: 0.36, d: pentD + 1.0,
+  });
+  g.add(pentBody, crownRibbon);
+
+  for (const cx of [-4.5, 4.5]) {
+    steelBoxes.push({ x: twX + cx, y: twTopY + pentH + 1.45, z: -0.8, w: 2.6, h: 1.3, d: 2.2 });
+  }
+
+  // 3. Wide Cantilevered Patient Drop-Off Canopy (Porte-Cochere on South Wall St Approach, 4.8m drive-under clearance!)
+  const canX = 4.5;
+  const canZ = podD * 0.5 + 4.4; // projects 8.8m south of podium (+Z)
+  const canW = 19.0;
+  const canD = 8.8;
+  const canopyDeck = new THREE.Mesh(
+    new THREE.BoxGeometry(canW, 0.62, canD),
+    ARCH_MATS.charcoalMetal
+  );
+  canopyDeck.position.set(canX, 5.05, canZ);
+  canopyDeck.castShadow = true;
+  const canopyTrim = new THREE.Mesh(
+    new THREE.BoxGeometry(canW + 0.35, 0.24, canD + 0.35),
+    ARCH_MATS.precastWhite
+  );
+  canopyTrim.position.set(canX, 5.42, canZ);
+  canopyTrim.castShadow = false;
+  g.add(canopyDeck, canopyTrim);
+
+  // Warm recessed soffit light bays + automatic glass vestibule doors + outer support columns (clear of drive-thru lane!)
+  for (const lx of [-5.6, 0, 5.6]) {
+    warmLitBoxes.push({ x: canX + lx, y: 4.71, z: canZ, w: 3.8, h: 0.08, d: 5.8 });
+  }
+  warmLitBoxes.push({ x: canX, y: 2.15, z: podD * 0.5 + 0.16, w: 12.6, h: 3.6, d: 0.34 });
+  for (const px of [-8.2, 8.2]) {
+    limestoneBoxes.push({ x: canX + px, y: 0.55, z: canZ + 3.6, w: 0.88, h: 1.1, d: 0.88 });
+    steelBoxes.push({ x: canX + px, y: 2.9, z: canZ + 3.6, w: 0.42, h: 3.7, d: 0.42 });
+  }
+
+  // Secondary East Broadway Pedestrian Canopy
+  const eastCanopy = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.42, 11.6), ARCH_MATS.charcoalMetal);
+  eastCanopy.position.set(podW * 0.5 + 1.55, 4.45, 2.0);
+  eastCanopy.castShadow = false;
+  warmLitBoxes.push({ x: podW * 0.5 + 0.14, y: 2.1, z: 2.0, w: 0.3, h: 3.4, d: 9.2 });
+  g.add(eastCanopy);
+
+  const limeInst = createBatchedBoxInstances(limestoneBoxes, ARCH_MATS.limestoneLight, { castShadow: false, receiveShadow: true });
+  const steelInst = createBatchedBoxInstances(steelBoxes, ARCH_MATS.steelMullion, { castShadow: false, receiveShadow: false });
+  const litInst = createBatchedBoxInstances(warmLitBoxes, mats.storefrontGlowMat, { castShadow: false, receiveShadow: false });
+  if (limeInst) g.add(limeInst);
+  if (steelInst) g.add(steelInst);
+  if (litInst) g.add(litInst);
+
+  // 4. Crisp "KELLOGG EYE CENTER" Michigan Medicine Signage (South Wall St + East Broadway Elevations!)
+  addGlowingSignRig(g, makeSign, 'KELLOGG EYE CENTER', {
+    x: twX, y: twTopY - 1.5, z: twD * 0.5 + 0.48, rotY: 0, w: 22.5, h: 2.35,
+    bg: '#00274c', fg: '#ffcb05', border: '#38bdf8',
+    subText: 'W.K. KELLOGG EYE CENTER • BREHM TOWER • MICHIGAN MEDICINE',
+  });
+  addGlowingSignRig(g, makeSign, 'KELLOGG EYE CENTER', {
+    x: twX + twW * 0.5 + 0.45, y: twTopY - 1.5, z: 0, rotY: Math.PI / 2, w: 17.2, h: 2.15,
+    bg: '#00274c', fg: '#ffcb05', border: '#38bdf8',
+    subText: 'MICHIGAN MEDICINE • OPHTHALMOLOGY',
+  });
+  addGlowingSignRig(g, makeSign, 'PATIENT DROP-OFF • EYE CLINIC', {
+    x: canX, y: 5.95, z: canZ + canD * 0.5 + 0.12, rotY: 0, w: 14.5, h: 1.25,
+    bg: '#00274c', fg: '#ffffff', border: '#ffcb05', fontSize: 32,
+  });
+
+  return g;
+}
+
+function buildKelloggParkingDeck3D(makeSign) {
+  const mats = getSharedExpansionMats();
+  const g = new THREE.Group();
+  const W = 26.0;
+  const D = 34.0;
+  const H = 14.6; // 4-tier open precast concrete medical parking structure
+  const tiers = 4;
+  const tierH = H / tiers;
+
+  // Shadowed interior open-deck structural core
+  const darkCore = new THREE.Mesh(
+    new THREE.BoxGeometry(W - 1.2, H - 0.5, D - 1.2),
+    ARCH_MATS.graniteDark
+  );
+  darkCore.position.y = (H - 0.5) * 0.5;
+  darkCore.castShadow = true;
+  darkCore.receiveShadow = true;
+  g.add(darkCore);
+
+  const precastBoxes = [];
+  const steelBoxes = [];
+  const lightBoxes = [];
+
+  // 4 Tiers of Precast White Horizontal Spandrel Guardwalls & Perimeter Columns
+  for (let t = 1; t <= tiers; t++) {
+    const ty = t * tierH - 0.55;
+    for (const sz of [-1, 1]) {
+      precastBoxes.push({ x: 0, y: ty, z: sz * (D * 0.5 - 0.25), w: W + 0.2, h: 1.18, d: 0.55 });
+      steelBoxes.push({ x: 0, y: ty + 0.88, z: sz * (D * 0.5 - 0.22), w: W - 0.6, h: 0.14, d: 0.12 });
+    }
+    for (const sx of [-1, 1]) {
+      precastBoxes.push({ x: sx * (W * 0.5 - 0.25), y: ty, z: 0, w: 0.55, h: 1.18, d: D + 0.2 });
+      steelBoxes.push({ x: sx * (W * 0.5 - 0.22), y: ty + 0.88, z: 0, w: 0.12, h: 0.14, d: D - 0.6 });
+    }
+    // Warm ceiling deck strip lights visible inside the open bays at twilight
+    lightBoxes.push({ x: 0, y: ty - 0.62, z: 0, w: W - 1.0, h: 0.12, d: D - 1.0 });
+  }
+
+  for (let pz = -D * 0.5 + 1.0; pz <= D * 0.5 - 0.9; pz += 6.4) {
+    for (const sx of [-1, 1]) {
+      precastBoxes.push({ x: sx * (W * 0.5 - 0.24), y: H * 0.5, z: pz, w: 0.85, h: H, d: 1.05 });
+    }
+  }
+  for (let px = -W * 0.5 + 1.0; px <= W * 0.5 - 0.9; px += 6.0) {
+    for (const sz of [-1, 1]) {
+      precastBoxes.push({ x: px, y: H * 0.5, z: sz * (D * 0.5 - 0.24), w: 1.05, h: H, d: 0.85 });
+    }
+  }
+
+  // Glazed Brick & Curtain-Glass Stair/Elevator Tower at SE Corner (facing Kellogg Eye Center!)
+  const stairTower = new THREE.Mesh(new THREE.BoxGeometry(5.8, H + 2.4, 5.8), UMTRI_MOD_BRICK);
+  stairTower.position.set(W * 0.5 - 2.3, (H + 2.4) * 0.5, D * 0.5 - 2.3);
+  stairTower.castShadow = true;
+  const stairGlass = new THREE.Mesh(new THREE.BoxGeometry(3.4, H + 1.2, 3.4), ARCH_MATS.blueCurtainGlass);
+  stairGlass.position.set(W * 0.5 - 1.8, (H + 1.2) * 0.5, D * 0.5 - 1.8);
+  const stairCap = new THREE.Mesh(new THREE.BoxGeometry(6.3, 0.38, 6.3), ARCH_MATS.precastWhite);
+  stairCap.position.set(W * 0.5 - 2.3, H + 2.55, D * 0.5 - 2.3);
+  g.add(stairTower, stairGlass, stairCap);
+
+  // Ground-Level Vehicle Entry Portal on South Face (+Z) + Rooftop Deck Light Poles
+  const entryVoid = new THREE.Mesh(new THREE.BoxGeometry(8.2, 3.2, 0.8), ARCH_MATS.darkIron);
+  entryVoid.position.set(-2.5, 1.6, D * 0.5 - 0.2);
+  g.add(entryVoid);
+
+  for (const [lx, lz] of [[-8.5, -10.0], [8.5, -10.0], [-8.5, 10.0]]) {
+    steelBoxes.push({ x: lx, y: H + 1.8, z: lz, w: 0.18, h: 3.6, d: 0.18 });
+    lightBoxes.push({ x: lx, y: H + 3.55, z: lz, w: 0.85, h: 0.16, d: 0.42 });
+  }
+
+  const preInst = createBatchedBoxInstances(precastBoxes, ARCH_MATS.precastWhite, { castShadow: false, receiveShadow: true });
+  const stlInst = createBatchedBoxInstances(steelBoxes, ARCH_MATS.steelMullion, { castShadow: false, receiveShadow: false });
+  const lgtInst = createBatchedBoxInstances(lightBoxes, mats.porchLightMat, { castShadow: false, receiveShadow: false });
+  if (preInst) g.add(preInst);
+  if (stlInst) g.add(stlInst);
+  if (lgtInst) g.add(lgtInst);
+
+  addGlowingSignRig(g, makeSign, 'KELLOGG EYE PATIENT PARKING', {
+    x: -2.5, y: 3.85, z: D * 0.5 + 0.22, rotY: 0, w: 13.8, h: 1.35,
+    bg: '#00274c', fg: '#ffcb05', border: '#ffffff',
+    subText: 'WALL ST STRUCTURE • CLEARANCE 8 FT 2 IN',
+    fontSize: 32,
+  });
+
+  return g;
+}
+
+function buildWestOfBroadwayDistrict3D({
+  worldGroup,
+  placeLandmark3D,
+  makeSign,
+  addTree,
+}) {
+  const mats = getSharedExpansionMats();
+  const westGroup = new THREE.Group();
+  worldGroup.add(westGroup);
+
+  // Manicured greenbelt lawn spanning the West-of-Broadway block (X = -321..-219, Z = -701..-394)
+  const blockLawn = new THREE.Mesh(new THREE.PlaneGeometry(102.0, 307.0), mats.courtyardGrass);
+  blockLawn.rotation.x = -Math.PI / 2;
+  blockLawn.position.set(-270.0, 0.041, -547.5);
+  blockLawn.receiveShadow = true;
+  westGroup.add(blockLawn);
+
+  // 1. INFORMATION ENTROPY CANNABIS DISPENSARY (1115 Broadway St — North Zone of Block)
+  placeLandmark3D(buildInformationEntropy3D(makeSign), {
+    x: -252.0,
+    z: -666.0,
+    w: 24.0,
+    d: 18.0,
+    h: 16.5,
+    label: 'Information Entropy',
+    minimapColor: '#e2e8f0',
+    plazaPad: 1.5,
+    brickPlaza: true,
+  });
+
+  // 2. LUXURY HIGH-RISE APARTMENTS — BEEKMAN ON BROADWAY (2 Towers, Mid Block West of Bursley!)
+  placeLandmark3D(
+    buildBeekmanApartmentTower3D(makeSign, {
+      w: 34.0,
+      d: 22.0,
+      podiumH: 7.6,
+      shaftH: 20.4,
+      stories: 6,
+      brickMat: NW_RED_BRICK,
+      panelMat: ARCH_MATS.charcoalMetal,
+      accentPanelMat: ARCH_MATS.precastWhite,
+      glassMat: ARCH_MATS.blueCurtainGlass,
+      title: 'BEEKMAN ON BROADWAY',
+      subText: '1200 BROADWAY ST • PHASE I RESIDENCES',
+      courtyardFace: 'south',
+      seed: 23,
+    }),
+    {
+      x: -248.0,
+      z: -598.0,
+      w: 34.0,
+      d: 22.0,
+      h: 31.8,
+      label: 'Beekman on Broadway',
+      minimapColor: '#c2410c',
+      plazaPad: 1.6,
+      brickPlaza: true,
+    }
+  );
+
+  placeLandmark3D(
+    buildBeekmanApartmentTower3D(makeSign, {
+      w: 34.0,
+      d: 22.0,
+      podiumH: 7.8,
+      shaftH: 23.4,
+      stories: 7,
+      brickMat: UMTRI_MOD_BRICK,
+      panelMat: ARCH_MATS.zincPanel,
+      accentPanelMat: ARCH_MATS.limestoneLight,
+      glassMat: ARCH_MATS.emeraldCurtainGlass,
+      title: 'BEEKMAN SOUTH • 1100 BROADWAY',
+      subText: '1100 BROADWAY ST • LUXURY HIGH-RISE LOFTS',
+      courtyardFace: 'north',
+      seed: 41,
+    }),
+    {
+      x: -248.0,
+      z: -538.0,
+      w: 34.0,
+      d: 22.0,
+      h: 35.0,
+      label: 'Beekman South Tower',
+      minimapColor: '#d97706',
+      plazaPad: 1.6,
+      brickPlaza: true,
+    }
+  );
+
+  // 3. W.K. KELLOGG EYE CENTER & BREHM TOWER + ADJACENT MEDICAL PARKING STRUCTURE (South Zone West of Music!)
+  placeLandmark3D(buildKelloggEyeCenter3D(makeSign), {
+    x: -248.0,
+    z: -454.0,
+    w: 42.0,
+    d: 26.0,
+    h: 35.5,
+    label: 'Kellogg Eye Center',
+    minimapColor: '#0284c7',
+    plazaPad: 1.8,
+  });
+
+  placeLandmark3D(buildKelloggParkingDeck3D(makeSign), {
+    x: -297.0,
+    z: -454.0,
+    w: 26.0,
+    d: 34.0,
+    h: 15.2,
+    label: 'Kellogg Eye Parking Deck',
+    minimapColor: '#64748b',
+    plazaPad: 1.4,
+  });
+
+  // --- Non-Overlapping Paved Driveways, Parking Lots, Motor Courts, Walkways & Site Details ---
+  const asphaltRects = [
+    // (A) Information Entropy (1115 Broadway) Broadway Driveway & Customer Parking Court
+    { x: -223.5, z: -643.0, w: 12.0, d: 8.2 },  // East driveway apron to Broadway St (-205)
+    { x: -268.5, z: -643.0, w: 78.0, d: 16.0 }, // South customer parking bay (x = -307.5..-229.5, z = -651..-635)
+    { x: -292.0, z: -669.5, w: 31.0, d: 37.0 }, // West customer parking court (x = -307.5..-276.5, z = -688..-651)
+    // (B) Beekman on Broadway Central Drop-Off Motor Court + West Resident Lot
+    { x: -223.5, z: -568.0, w: 12.0, d: 10.0 }, // Broadway motor-court entrance apron
+    { x: -245.5, z: -568.0, w: 32.0, d: 28.0 }, // Central circular motor court between North & South Towers
+    { x: -297.0, z: -568.0, w: 32.0, d: 82.0 }, // West resident surface lot (x = -313..-281, z = -609..-527)
+    { x: -317.5, z: -568.0, w: 9.0,  d: 8.6 },  // West resident exit apron to Maiden Ln (-335)
+    // (C) Kellogg Eye Center Patient Drop-Off Loop (under cantilevered canopy at z=-436.8!) & Visitor Surface Lot
+    { x: -222.0, z: -428.0, w: 10.0, d: 9.0 },  // East patient drop-off apron off Broadway St
+    { x: -269.0, z: -417.0, w: 84.0, d: 34.0 }, // Unified patient drop-off loop & visitor parking lot (x = -311..-227, z = -434..-400)
+    { x: -243.5, z: -437.0, w: 28.0, d: 6.0 },  // Drive-under porte-cochere lane right beneath canopy!
+    { x: -276.5, z: -452.5, w: 14.0, d: 37.0 }, // Service & garage link aisle between Eye Center and Parking Deck (meets z=-434 flush!)
+    { x: -269.0, z: -396.5, w: 10.0, d: 7.0 },  // South exit driveway apron onto Wall St (-380)
+  ];
+  const asphaltInst = createBatchedBoxInstances(
+    asphaltRects.map((r) => ({ x: r.x, y: 0.034, z: r.z, w: r.w, h: 0.068, d: r.d })),
+    mats.asphalt,
+    { castShadow: false, receiveShadow: true }
+  );
+  if (asphaltInst) westGroup.add(asphaltInst);
+
+  // Concrete Pedestrian Walkways, Beekman Motor-Court Island & Monument Plinths
+  const concreteBoxes = [
+    // Information Entropy Broadway sidewalk link to front church steps
+    { x: -229.0, y: 0.05, z: -670.2, w: 21.0, h: 0.1, d: 3.2 },
+    // Beekman Central Courtyard Promenade linking Motor Court to West Resident Lot
+    { x: -269.5, y: 0.05, z: -568.0, w: 16.0, h: 0.1, d: 18.0 },
+    // Kellogg Eye Center Pedestrian Walkway from Parking Deck SE Stair Tower to Eye Center Lobby
+    { x: -275.5, y: 0.055, z: -437.5, w: 12.0, h: 0.11, d: 3.4 },
+  ];
+  const concreteInst = createBatchedBoxInstances(concreteBoxes, mats.concrete, {
+    castShadow: false,
+    receiveShadow: true,
+  });
+  if (concreteInst) westGroup.add(concreteInst);
+
+  // Beekman Motor-Court Circular Landscaped Centerpiece Island (at -244, -568)
+  const courtCurb = new THREE.Mesh(new THREE.CylinderGeometry(4.4, 4.6, 0.18, 24), ARCH_MATS.limestoneLight);
+  courtCurb.position.set(-244.0, 0.12, -568.0);
+  const courtTurf = new THREE.Mesh(new THREE.CylinderGeometry(3.8, 3.9, 0.2, 24), mats.courtyardGrass);
+  courtTurf.position.set(-244.0, 0.14, -568.0);
+  westGroup.add(courtCurb, courtTurf);
+
+  // Batched White Parking Stall Stripes & Crosswalks across Information Entropy, Beekman & Kellogg Lots
+  const whiteStripes = [];
+  const yellowStripes = [];
+  const steelProps = [];
+
+  // Information Entropy South & West Customer Stalls
+  for (let x = -303.6; x <= -237.6; x += 4.4) {
+    whiteStripes.push({ x, y: 0.088, z: -647.5, w: 0.16, h: 0.03, d: 4.8 });
+  }
+  for (let z = -684.0; z <= -657.6; z += 4.4) {
+    whiteStripes.push({ x: -302.5, y: 0.088, z, w: 4.8, h: 0.03, d: 0.16 });
+  }
+
+  // Beekman West Resident Parking Stalls
+  for (let z = -604.0; z <= -532.0; z += 4.5) {
+    if (Math.abs(z - (-568.0)) < 6.0) continue;
+    whiteStripes.push(
+      { x: -308.2, y: 0.088, z, w: 4.8, h: 0.03, d: 0.16 },
+      { x: -285.8, y: 0.088, z, w: 4.8, h: 0.03, d: 0.16 }
+    );
+  }
+
+  // Kellogg Eye Center Visitor Surface Lot Stalls & Canopy Crosswalk
+  for (let x = -305.0; x <= -234.6; x += 4.4) {
+    if (Math.abs(x - (-269.0)) < 5.5 || Math.abs(x - (-243.5)) < 4.8) continue;
+    whiteStripes.push(
+      { x, y: 0.088, z: -421.5, w: 0.16, h: 0.03, d: 4.8 },
+      { x, y: 0.088, z: -404.5, w: 0.16, h: 0.03, d: 4.8 }
+    );
+  }
+  // Zebra crosswalk from Kellogg Visitor Lot across drop-off lane to Cantilevered Patient Canopy
+  for (let i = -2; i <= 2; i++) {
+    whiteStripes.push({ x: -243.5 + i * 0.78, y: 0.089, z: -431.5, w: 0.38, h: 0.03, d: 3.6 });
+  }
+  yellowStripes.push({ x: -243.5, y: 0.089, z: -439.6, w: 18.0, h: 0.03, d: 0.24 });
+
+  // Galvanized Bike Racks outside Information Entropy, Beekman Courtyard & Kellogg Eye Center
+  for (const [bx, bz] of [[-238.5, -655.2], [-265.0, -561.5], [-265.0, -574.5], [-229.5, -439.5]]) {
+    for (let k = -1; k <= 1; k++) {
+      steelProps.push(
+        { x: bx + k * 0.75, y: 0.45, z: bz - 0.32, w: 0.07, h: 0.76, d: 0.07 },
+        { x: bx + k * 0.75, y: 0.45, z: bz + 0.32, w: 0.07, h: 0.76, d: 0.07 },
+        { x: bx + k * 0.75, y: 0.82, z: bz, w: 0.07, h: 0.07, d: 0.72 }
+      );
+    }
+  }
+
+  const wsInst = createBatchedBoxInstances(whiteStripes, mats.whiteStripe, { castShadow: false, receiveShadow: false });
+  const ysInst = createBatchedBoxInstances(yellowStripes, mats.yellowStripe, { castShadow: false, receiveShadow: false });
+  const spInst = createBatchedBoxInstances(steelProps, ARCH_MATS.steelMullion, { castShadow: false, receiveShadow: false });
+  if (wsInst) westGroup.add(wsInst);
+  if (ysInst) westGroup.add(ysInst);
+  if (spInst) westGroup.add(spInst);
+
+  // Roadside Boutique & Campus Wayfinding Monument Signs along Broadway St & Wall St
+  const addMonumentSign = (mx, mz, rotY, title, subText, bg, fg, baseMat = ARCH_MATS.graniteDark) => {
+    const m = new THREE.Group();
+    m.position.set(mx, 0, mz);
+    m.rotation.y = rotY;
+    const base = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.78, 0.76), baseMat);
+    base.position.y = 0.39;
+    base.castShadow = false;
+    m.add(base);
+    addGlowingSignRig(m, makeSign, title, {
+      x: 0, y: 1.48, z: 0, rotY: 0, w: 5.2, h: 1.18,
+      bg, fg, border: fg, subText, fontSize: 34,
+    });
+    westGroup.add(m);
+  };
+
+  addMonumentSign(
+    -222.5, -654.0, Math.PI / 2,
+    'INFORMATION ENTROPY', '1115 BROADWAY • CUSTOMER PARKING',
+    '#0a0c10', '#f8fafc'
+  );
+  addMonumentSign(
+    -222.5, -580.5, Math.PI / 2,
+    'BEEKMAN ON BROADWAY', '1100–1200 BROADWAY LUXURY LIVING',
+    '#18181b', '#fde68a', NW_RED_BRICK
+  );
+  addMonumentSign(
+    -256.0, -396.5, 0,
+    'KELLOGG EYE CENTER', '1000 WALL ST • PATIENT & VISITOR ENTRY',
+    '#00274c', '#ffcb05', ARCH_MATS.limestone
+  );
+
+  // Mature Landscaping Trees framing Lower Town Broadway & Wall St greenbelts (batched globally!)
+  if (addTree) {
+    const westTrees = [
+      [-224, -688, 1.15], [-274, -692, 1.2], [-314, -692, 1.15],
+      [-244, -568, 1.05], [-274, -561, 1.05], [-274, -575, 1.05],
+      [-316, -616, 1.2],  [-316, -520, 1.2],  [-223, -518, 1.1],
+      [-223, -482, 1.15], [-316, -484, 1.2],  [-316, -404, 1.15],
+      [-224, -402, 1.15],
+    ];
+    for (const [tx, tz, sc] of westTrees) {
+      addTree(tx, tz, sc);
+    }
+  }
+}
+
+// ============================================================================
 // MASTER ENTRY POINT — ASSEMBLES ALL REALIGNED NORTH CAMPUS EXPANSIONS
 // ============================================================================
 export function buildNorthCampusExpansion3D({
@@ -2869,6 +3883,16 @@ export function buildNorthCampusExpansion3D({
     worldGroup,
     colliders,
     mapBuildings,
+    makeSign: makeLabelTexture,
+    addTree,
+  });
+
+  // --------------------------------------------------------------------------
+  // 3B. WEST OF BROADWAY — INFORMATION ENTROPY, BEEKMAN TOWERS & KELLOGG EYE CENTER
+  // --------------------------------------------------------------------------
+  buildWestOfBroadwayDistrict3D({
+    worldGroup,
+    placeLandmark3D,
     makeSign: makeLabelTexture,
     addTree,
   });

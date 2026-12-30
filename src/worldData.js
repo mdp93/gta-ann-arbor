@@ -53,6 +53,7 @@ export const NODES = {
   trv_us23:  { id: 'trv_us23',  x: 695,  z: -855 },
 
   // Plymouth Rd — 4-Lane Northern Boundary of UM North Campus (Z = -715)
+  ply_wal:   { id: 'ply_wal',   x: -335, z: -715 },
   ply_duf:   { id: 'ply_duf',   x: -205, z: -715 },
   ply_div:   { id: 'ply_div',   x: -110, z: -715 },
   ply_beal:  { id: 'ply_beal',  x: 162,  z: -715 },
@@ -78,7 +79,9 @@ export const NODES = {
   hay_glen:  { id: 'hay_glen',  x: 240,  z: -485 },
   hay_hur:   { id: 'hay_hur',   x: 415,  z: -485 },
 
-  // North Campus — Bonisteel Blvd & Fuller Ct (Z = -380)
+  // North Campus — Wall St, Bonisteel Blvd & Fuller Ct (Z = -380)
+  bon_wal:   { id: 'bon_wal',   x: -335, z: -380 },
+  bon_duf:   { id: 'bon_duf',   x: -205, z: -380 },
   bon_div:   { id: 'bon_div',   x: -110, z: -380 },
   bon_beal:  { id: 'bon_beal',  x: 162,  z: -380 },
   bon_glen:  { id: 'bon_glen',  x: 240,  z: -380 },
@@ -202,6 +205,7 @@ export const ROADS = [
   { a: 'trv_grn',   b: 'trv_us23',  name: 'Green Ct E',           laneStyle: '2lane',    speedLimit: 30 },
 
   // East-West: Plymouth Rd (4-Lane Commercial, Grocery, Dining & Hotel Corridor!)
+  { a: 'ply_wal',   b: 'ply_duf',   name: 'Plymouth Rd',          laneStyle: '4lane',    speedLimit: 35 },
   { a: 'ply_duf',   b: 'ply_div',   name: 'Plymouth Rd',          laneStyle: '4lane',    speedLimit: 35, hasBusBox: true },
   { a: 'ply_div',   b: 'ply_beal',  name: 'Plymouth Rd',          laneStyle: '4lane',    speedLimit: 35 },
   { a: 'ply_beal',  b: 'ply_nix',   name: 'Plymouth Rd',          laneStyle: '4lane',    speedLimit: 35 },
@@ -222,7 +226,9 @@ export const ROADS = [
   { a: 'hay_beal',  b: 'hay_glen',  name: 'Hayward St',           laneStyle: '2lane',    speedLimit: 25 },
   { a: 'hay_glen',  b: 'hay_hur',   name: 'Hayward / Hubbard S',  laneStyle: '2lane',    speedLimit: 25 },
 
-  // East-West: Bonisteel Blvd & Fuller Ct (Huron Towers!)
+  // East-West: Wall St, Bonisteel Blvd & Fuller Ct (Kellogg Eye, School of Music & Huron Towers!)
+  { a: 'bon_wal',   b: 'bon_duf',   name: 'Wall St',              laneStyle: 'bike_ave', speedLimit: 25 },
+  { a: 'bon_duf',   b: 'bon_div',   name: 'Wall St',              laneStyle: 'bike_ave', speedLimit: 25, hasBusBox: true },
   { a: 'bon_div',   b: 'bon_beal',  name: 'Bonisteel Blvd',       laneStyle: 'bike_ave', speedLimit: 25, hasBusBox: true },
   { a: 'bon_beal',  b: 'bon_glen',  name: 'Bonisteel Blvd',       laneStyle: 'bike_ave', speedLimit: 25, hasBusBox: true },
   { a: 'bon_glen',  b: 'bon_hur',   name: 'Fuller Ct',            laneStyle: '2lane',    speedLimit: 25 },
@@ -335,10 +341,12 @@ export const ROADS = [
   { a: 'sou_main',  b: 'hoo_main',  name: 'S Main St',            laneStyle: '4lane',    speedLimit: 30 },
   { a: 'hoo_main',  b: 'sta_main',  name: 'S Main St',            laneStyle: '4lane',    speedLimit: 35 },
 
-  // North-South: Upland / Duffield St (Bursley Residence Loop) & Murfin Ave / Division St
+  // North-South: Maiden Ln (West Broadway Loop), Upland / Broadway St (NCRB, Bursley & Lower Town) & Murfin Ave / Division St
+  { a: 'ply_wal',   b: 'bon_wal',   name: 'Maiden Ln',            laneStyle: '2lane',    speedLimit: 25 },
   { a: 'trv_duf',   b: 'ply_duf',   name: 'Upland Dr',            laneStyle: '2lane',    speedLimit: 25 },
-  { a: 'ply_duf',   b: 'hub_duf',   name: 'Duffield St',          laneStyle: '2lane',    speedLimit: 25 },
-  { a: 'hub_duf',   b: 'hay_duf',   name: 'Duffield St',          laneStyle: '2lane',    speedLimit: 25 },
+  { a: 'ply_duf',   b: 'hub_duf',   name: 'Broadway St',          laneStyle: 'bike_ave', speedLimit: 30 },
+  { a: 'hub_duf',   b: 'hay_duf',   name: 'Broadway St',          laneStyle: 'bike_ave', speedLimit: 30 },
+  { a: 'hay_duf',   b: 'bon_duf',   name: 'Broadway St',          laneStyle: 'bike_ave', speedLimit: 30 },
   { a: 'trv_div',   b: 'ply_div',   name: 'Murfin / Upland E',    laneStyle: '2lane',    speedLimit: 30 },
   { a: 'ply_div',   b: 'hub_div',   name: 'Murfin Ave',           laneStyle: 'bike_ave', speedLimit: 25 },
   { a: 'hub_div',   b: 'hay_div',   name: 'Murfin Ave',           laneStyle: 'bike_ave', speedLimit: 25 },
@@ -586,6 +594,8 @@ export const DISTRICTS = [
   { name: 'HURON TOWERS RIVERFRONT',             minX: 35,   maxX: 118, minZ: -372, maxZ: -335 },
   { name: 'GALLUP PARK & RIVER TRAILS',          minX: 118,  maxX: 230, minZ: -372, maxZ: -335 },
   { name: 'NORTH CAMPUS — GERSTACKER GROVE',     minX: -115, maxX: 168, minZ: -595, maxZ: -375 },
+  { name: 'LOWER TOWN — BROADWAY & WALL ST',     minX: -365, maxX: -205,minZ: -715, maxZ: -335 },
+  { name: 'NORTH CAMPUS — NCRB & BURSLEY',       minX: -205, maxX: -115,minZ: -715, maxZ: -485 },
   { name: 'NORTH CAMPUS — BURSLEY & MUSIC',      minX: -365, maxX: 725, minZ: -710, maxZ: -335 },
   { name: 'HURON RIVER VALLEY',                  minX: -365, maxX: 725, minZ: -335, maxZ: -265 },
   { name: "KERRYTOWN & ZINGERMAN'S",             minX: -280, maxX: 10,  minZ: -265, maxZ: -135 },

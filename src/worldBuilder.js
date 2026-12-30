@@ -96,6 +96,7 @@ import {
   buildNcrcComplex3D,
   buildPierpontCommons3D,
   buildGerstackerGroveQuad3D,
+  buildNcrbComplex3D,
 } from './northCampus3D.js';
 import {
   buildAmtrakStation3D,
@@ -1867,7 +1868,24 @@ export function createAnnArborWorldBuilder(scene) {
     label: 'NCRC Research Complex', minimapColor: '#0369a1',
   });
 
-  // Coherently Outside Core Quad: Bursley Hall (NW Duffield Loop), Earl V. Moore Music & Pond (South of Bursley)
+  // Coherently Outside Core Quad: NCRB (Block North of Bursley), Bursley Hall (Broadway Loop), Earl V. Moore Music & Pond
+  placeLandmark3D(buildNcrbComplex3D(makeLabelTexture, { addTree, animated }), {
+    x: -157.5, z: -650.0, w: 66.0, d: 100.0, h: 16.0,
+    label: '', minimapColor: '#166534', plazaPad: 0, collide: false,
+  });
+  // Solid multi-volume NCRB building colliders (keeping outdoor basketball/tennis courts, rec turf, walkways & student lot walkable/drivable!)
+  colliders.push(
+    { minX: -185.5, maxX: -163.9, minZ: -688.0, maxZ: -662.0, height: 18.5, label: 'NCRB Gym & Fieldhouse Wing' },
+    { minX: -164.1, maxX: -148.9, minZ: -686.6, maxZ: -661.0, height: 16.5, label: 'NCRB Glazed Entry & Cardio Atrium' },
+    { minX: -148.9, maxX: -128.9, minZ: -687.2, maxZ: -662.8, height: 16.0, label: 'NCRB Natatorium & Pool Wing' }
+  );
+  // Crisp NCRB site-plan footprints on radar & [M] GPS map (main recreation center, outdoor basketball/tennis courts & rec turf)
+  mapBuildings.push(
+    { x: -157.2, z: -674.5, w: 56.6, d: 26.8, color: '#9a3412', label: 'NCRB Recreation Bldg' },
+    { x: -172.7, z: -642.5, w: 29.0, d: 25.4, color: '#1d5b8c', label: '' },
+    { x: -140.7, z: -642.5, w: 25.4, d: 25.4, color: '#15803d', label: '' }
+  );
+
   placeLandmark3D(buildBursleyHall3D(makeLabelTexture), {
     x: -158, z: -542, w: 40, d: 24, h: 19,
     label: 'Bursley Hall', minimapColor: '#b45309',

@@ -2538,3 +2538,743 @@ export function buildHuronHighSchool3D(makeSign, { addTree = null, animated = nu
 
   return g;
 }
+
+// ============================================================================
+// 10. NCRB — NORTH CAMPUS RECREATION BUILDING (BLOCK ABOVE / NORTH OF BURSLEY)
+// ============================================================================
+// Placed on the block directly north of Bursley Hall (X = -205..-110, Z = -715..-585,
+// centered at CX = -157.5, CZ = -650.0):
+// - Multi-volume modernist red-brick & glass UM recreation center:
+//   * West Volume: Tall Gym / Fieldhouse wing with brick pilasters, high clerestory windows & dark metal fascia
+//   * Center Volume: 2018-renovated 2-story transparent glass "beacon" entry lobby & cardio mezzanine facing the lot
+//   * East Volume: Natatorium / aquatics pool bay with 4 angled sawtooth clerestory skylights & dark metal fascia
+// - Crisp "NCRB • NORTH CAMPUS RECREATION" entrance signage, U-loop bike racks & warm twilight/night interior glow
+// - Realistic outdoor recreation grounds: full-court outdoor basketball + regulation tennis court,
+//   intramural turf/grass stretch, non-overlapping paved walkways, and a striped student parking lot!
+
+let _ncrbCourtsTexCache = null;
+function getNcrbOutdoorCourtsTexture() {
+  if (_ncrbCourtsTexCache) return _ncrbCourtsTexCache;
+  const W = 512;
+  const H = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    // Base recreational acrylic apron (slate-green border)
+    ctx.fillStyle = '#26533b';
+    ctx.fillRect(0, 0, W, H);
+
+    // --- LEFT COURT (x = 0..256): UM Maize & Navy Outdoor Basketball Court ---
+    ctx.fillStyle = '#1e3a5f'; // Exterior court surround
+    ctx.fillRect(10, 18, 232, 476);
+    ctx.fillStyle = '#234b7a'; // Main playing hardwood/acrylic blue
+    ctx.fillRect(28, 46, 196, 420);
+
+    // UM Navy painted free-throw keys & center Block-M circle
+    ctx.fillStyle = '#00274c';
+    ctx.fillRect(94, 46, 64, 92);
+    ctx.fillRect(94, 374, 64, 92);
+    ctx.beginPath();
+    ctx.arc(126, 256, 30, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Crisp white & maize basketball court lines
+    ctx.strokeStyle = '#f8fafc';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(28, 46, 196, 420);
+    // Midcourt line & center circle
+    ctx.beginPath();
+    ctx.moveTo(28, 256);
+    ctx.lineTo(224, 256);
+    ctx.stroke();
+    ctx.strokeStyle = '#ffcb05';
+    ctx.beginPath();
+    ctx.arc(126, 256, 30, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // North & South keys, free-throw circles, and 3-point arcs
+    ctx.strokeStyle = '#f8fafc';
+    ctx.strokeRect(94, 46, 64, 92);
+    ctx.strokeRect(94, 374, 64, 92);
+    ctx.beginPath();
+    ctx.arc(126, 138, 28, 0, Math.PI);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(126, 374, 28, Math.PI, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(126, 74, 78, 0.12, Math.PI - 0.12);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(126, 438, 78, Math.PI + 0.12, Math.PI * 2 - 0.12);
+    ctx.stroke();
+
+    // Crisp Maize Block 'M' at center court
+    ctx.fillStyle = '#ffcb05';
+    ctx.font = '900 28px Impact, "Arial Black", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('M', 126, 257);
+
+    // --- RIGHT COURT (x = 256..512): Regulation Outdoor Tennis Court ---
+    ctx.fillStyle = '#245d3c';
+    ctx.fillRect(268, 18, 234, 476);
+    ctx.fillStyle = '#1d5b8c'; // US-Open royal blue inner court
+    ctx.fillRect(292, 54, 186, 404);
+
+    ctx.strokeStyle = '#f8fafc';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(292, 54, 186, 404); // Doubles boundary
+    ctx.beginPath();
+    // Singles sidelines
+    ctx.moveTo(314, 54);
+    ctx.lineTo(314, 458);
+    ctx.moveTo(456, 54);
+    ctx.lineTo(456, 458);
+    // Service lines & center service line
+    ctx.moveTo(314, 148);
+    ctx.lineTo(456, 148);
+    ctx.moveTo(314, 364);
+    ctx.lineTo(456, 364);
+    ctx.moveTo(385, 148);
+    ctx.lineTo(385, 364);
+    // Net line & baseline center marks
+    ctx.moveTo(284, 256);
+    ctx.lineTo(486, 256);
+    ctx.moveTo(385, 54);
+    ctx.lineTo(385, 66);
+    ctx.moveTo(385, 458);
+    ctx.lineTo(385, 446);
+    ctx.stroke();
+  }
+
+  _ncrbCourtsTexCache = applyPbrTextureSettings(new THREE.CanvasTexture(canvas), {
+    repeatX: 1,
+    repeatY: 1,
+    srgb: true,
+    wrap: false,
+  });
+  return _ncrbCourtsTexCache;
+}
+
+export function buildNcrbComplex3D(makeSign, { addTree = null, animated = null } = {}) {
+  const g = new THREE.Group();
+
+  // Shared cached PBR materials so draw calls remain minimal
+  const ncrbModBrick = getMasonryMaterial('#943f30', '#5b2218', { style: 'brick', repeatX: 4, repeatY: 3 });
+  const ncrbFieldBrick = getMasonryMaterial('#833628', '#4f1d14', { style: 'brick', repeatX: 5, repeatY: 3 });
+  const lawnMat = createTiledPbrMaterial('grass', {
+    width: 66,
+    depth: 100,
+    tileMeters: 12,
+    tintHex: 0x377a3c,
+    variant: 'mowed',
+    roughness: 0.94,
+    metalness: 0.0,
+    normalScale: 0.48,
+  });
+  const turfFieldMat = createTiledPbrMaterial('grass', {
+    width: 26,
+    depth: 25,
+    tileMeters: 8,
+    tintHex: 0x2d8a43,
+    variant: 'mowed',
+    roughness: 0.9,
+    metalness: 0.0,
+    normalScale: 0.42,
+  });
+  const walkConcreteMat = createTiledPbrMaterial('concrete', {
+    width: 24,
+    depth: 24,
+    tileMeters: 6,
+    tintHex: 0xe2e5ea,
+    roughness: 0.87,
+    metalness: 0.04,
+    normalScale: 0.54,
+  });
+  const lotAsphaltMat = createTiledPbrMaterial('asphalt', {
+    width: 58,
+    depth: 24,
+    tileMeters: 12,
+    roughness: 0.84,
+    metalness: 0.08,
+    normalScale: 0.62,
+  });
+
+  const umBlueTrimMat = new THREE.MeshStandardMaterial({ color: 0x00274c, roughness: 0.4, metalness: 0.28 });
+  const umMaizeTrimMat = new THREE.MeshStandardMaterial({ color: 0xffcb05, roughness: 0.34, metalness: 0.24 });
+  const hoopOrangeMat = new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.35, metalness: 0.45 });
+  const hedgeMat = new THREE.MeshStandardMaterial({ color: 0x1e5b2c, roughness: 0.9 });
+  const whiteStripeMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+  const yellowStripeMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+  const adaBlueMat = new THREE.MeshBasicMaterial({ color: 0x2563eb });
+
+  // Dynamic twilight/night warm interior & aquatics skylight glow materials
+  const ncrbLobbyGlowMat = new THREE.MeshStandardMaterial({
+    color: 0xfff3c8,
+    emissive: 0xfbbf24,
+    emissiveIntensity: 0.48,
+    roughness: 0.2,
+  });
+  const ncrbPoolGlowMat = new THREE.MeshStandardMaterial({
+    color: 0xbaf2ff,
+    emissive: 0x38bdf8,
+    emissiveIntensity: 0.36,
+    roughness: 0.18,
+  });
+
+  // Batched BoxGeometry collectors across the NCRB complex (castShadow disabled on small props!)
+  const brickBoxes = [];
+  const limestoneBoxes = [];
+  const steelBoxes = [];
+  const darkMetalBoxes = [];
+  const maizeBoxes = [];
+  const hedgeBoxes = [];
+  const whiteStripeBoxes = [];
+  const yellowStripeBoxes = [];
+  const concreteWalkBoxes = [];
+
+  // ============================================================================
+  // A. NCRB BLOCK GROUNDS LAWN & NON-OVERLAPPING PAVED WALKWAYS (66m x 100m)
+  // ============================================================================
+  const baseLawn = new THREE.Mesh(new THREE.PlaneGeometry(66.0, 100.0), lawnMat);
+  baseLawn.rotation.x = -Math.PI / 2;
+  baseLawn.position.set(0, 0.042, 0);
+  baseLawn.receiveShadow = true;
+  g.add(baseLawn);
+
+  // Non-overlapping Concrete Walkways (top y = 0.094, cleanly above 0.042 lawn & 0.066 asphalt!)
+  concreteWalkBoxes.push(
+    // Main East-West NCRB South Entry Promenade linking Broadway (-32) to Murfin (+32)
+    { x: 0,    y: 0.047, z: -8.6,  w: 63.0, h: 0.094, d: 4.4 },
+    // Central North-South Spine Walk between Outdoor Courts (west) & Intramural Turf (east) down to Student Lot
+    { x: 1.4,  y: 0.047, z: 7.5,   w: 4.2,  h: 0.094, d: 27.8 },
+    // West Perimeter Walk along Courts
+    { x: -31.8, y: 0.047, z: 7.5,  w: 2.2,  h: 0.094, d: 27.8 },
+    // East Perimeter Walk along Turf
+    { x: 31.2, y: 0.047, z: 7.5,   w: 2.2,  h: 0.094, d: 27.8 },
+    // South Lot Curbside Sidewalk linking West & East Drives across Student Lot Frontage
+    { x: 0,    y: 0.047, z: 22.6,  w: 58.0, h: 0.094, d: 2.4 }
+  );
+
+  // ============================================================================
+  // B. MULTI-VOLUME MODERNIST RED-BRICK & GLASS NCRB RECREATION BUILDING
+  //    (Footprint centered at z = -25.0, spanning x = -28..+28 [56m], z = -38.5..-11.0 [27.5m])
+  // ============================================================================
+
+  // --- 1. West Volume: Tall Gym / Fieldhouse Wing (x = -17.2, z = -25.0, w = 21.6, d = 26.0, h = 15.0m) ---
+  const gymX = -17.2;
+  const gymZ = -25.0;
+  const gymW = 21.6;
+  const gymD = 26.0;
+  const gymBrickH = 11.2;
+
+  const gymBody = new THREE.Mesh(new THREE.BoxGeometry(gymW, gymBrickH, gymD), ncrbFieldBrick);
+  gymBody.position.set(gymX, gymBrickH * 0.5, gymZ);
+  gymBody.castShadow = true;
+  gymBody.receiveShadow = true;
+  g.add(gymBody);
+
+  // Limestone water-table plinth & upper clerestory sill ledge
+  limestoneBoxes.push(
+    { x: gymX, y: 0.58, z: gymZ, w: gymW + 0.34, h: 1.16, d: gymD + 0.34 },
+    { x: gymX, y: gymBrickH + 0.16, z: gymZ, w: gymW + 0.44, h: 0.32, d: gymD + 0.44 }
+  );
+
+  // Rhythmic modernist vertical brick pilasters articulating the fieldhouse masonry
+  for (let pz = -10.0; pz <= 10.01; pz += 5.0) {
+    brickBoxes.push(
+      { x: gymX - gymW * 0.5 - 0.16, y: gymBrickH * 0.5, z: gymZ + pz, w: 0.38, h: gymBrickH - 0.2, d: 0.86 }
+    );
+  }
+  for (let px = -8.0; px <= 8.01; px += 4.0) {
+    brickBoxes.push(
+      { x: gymX + px, y: gymBrickH * 0.5, z: gymZ + gymD * 0.5 + 0.16, w: 0.86, h: gymBrickH - 0.2, d: 0.38 },
+      { x: gymX + px, y: gymBrickH * 0.5, z: gymZ - gymD * 0.5 - 0.16, w: 0.86, h: gymBrickH - 0.2, d: 0.38 }
+    );
+  }
+
+  // Glowing Upper Gym Clerestory Ribbon Windows (y = 11.35 .. 13.05) + Steel Mullions
+  const gymClerestory = new THREE.Mesh(
+    new THREE.BoxGeometry(gymW - 0.5, 1.7, gymD - 0.5),
+    ncrbLobbyGlowMat
+  );
+  gymClerestory.position.set(gymX, 12.2, gymZ);
+  g.add(gymClerestory);
+
+  for (let px = -8.0; px <= 8.01; px += 2.66) {
+    steelBoxes.push(
+      { x: gymX + px, y: 12.2, z: gymZ + gymD * 0.5 - 0.2, w: 0.14, h: 1.72, d: 0.16 },
+      { x: gymX + px, y: 12.2, z: gymZ - gymD * 0.5 + 0.2, w: 0.14, h: 1.72, d: 0.16 }
+    );
+  }
+
+  // Bold Dark Standing-Seam Metal Fascia Crown (y = 13.08 .. 14.95) + Rooftop Air-Handling Units
+  const gymFascia = new THREE.Mesh(
+    new THREE.BoxGeometry(gymW + 0.56, 1.88, gymD + 0.56),
+    ARCH_MATS.charcoalMetal
+  );
+  gymFascia.position.set(gymX, 14.02, gymZ);
+  gymFascia.castShadow = true;
+  g.add(gymFascia);
+
+  maizeBoxes.push(
+    { x: gymX, y: 13.18, z: gymZ + gymD * 0.5 + 0.3, w: gymW + 0.58, h: 0.14, d: 0.08 },
+    { x: gymX, y: 13.18, z: gymZ - gymD * 0.5 - 0.3, w: gymW + 0.58, h: 0.14, d: 0.08 }
+  );
+  steelBoxes.push(
+    { x: gymX - 4.2, y: 15.65, z: gymZ - 3.6, w: 4.2, h: 1.4, d: 3.0 },
+    { x: gymX + 3.8, y: 15.5,  z: gymZ + 4.2, w: 3.4, h: 1.1, d: 2.6 }
+  );
+
+  // --- 2. Central Volume: 2018-Renovated Transparent Glass "Beacon" Entry Lobby & Cardio Atrium ---
+  //     (x = 1.0, z = -23.8, w = 15.2, d = 25.6, h = 12.8m — projects forward toward South Entry Plaza & Lot!)
+  const lobX = 1.0;
+  const lobZ = -23.8;
+  const lobW = 15.2;
+  const lobD = 25.6;
+  const lobH = 12.8;
+
+  // Outer transparent/reflective blue curtain-wall envelope
+  const lobGlassShell = new THREE.Mesh(
+    new THREE.BoxGeometry(lobW - 0.4, lobH - 1.2, lobD - 0.3),
+    ARCH_MATS.blueCurtainGlass
+  );
+  lobGlassShell.position.set(lobX, (lobH - 1.2) * 0.5, lobZ);
+  lobGlassShell.castShadow = true;
+  lobGlassShell.receiveShadow = true;
+  g.add(lobGlassShell);
+
+  // Warm-glowing 2-story interior fitness/cardio mezzanine & main lobby core (shines brightly at twilight/night!)
+  const lobWarmCore = new THREE.Mesh(
+    new THREE.BoxGeometry(lobW - 1.8, lobH - 2.2, lobD - 1.6),
+    ncrbLobbyGlowMat
+  );
+  lobWarmCore.position.set(lobX, (lobH - 2.2) * 0.5 + 0.2, lobZ);
+  lobWarmCore.castShadow = false;
+  const cardioGlowPane = new THREE.Mesh(
+    new THREE.BoxGeometry(lobW - 2.0, 3.4, 0.18),
+    ncrbLobbyGlowMat
+  );
+  cardioGlowPane.position.set(lobX, 7.6, lobZ + lobD * 0.5 - 0.12);
+  cardioGlowPane.castShadow = false;
+  const vestibuleGlowPane = new THREE.Mesh(
+    new THREE.BoxGeometry(6.8, 3.2, 0.2),
+    ncrbLobbyGlowMat
+  );
+  vestibuleGlowPane.position.set(lobX, 1.75, lobZ + lobD * 0.5 - 0.1);
+  vestibuleGlowPane.castShadow = false;
+  g.add(lobWarmCore, cardioGlowPane, vestibuleGlowPane);
+
+  // Framing red-brick corner piers, 2nd-floor mezzanine spandrel & dark-metal roof fascia cap
+  brickBoxes.push(
+    { x: lobX - lobW * 0.5 + 0.65, y: (lobH - 1.1) * 0.5, z: lobZ + lobD * 0.5 - 0.45, w: 1.3, h: lobH - 1.1, d: 1.0 },
+    { x: lobX + lobW * 0.5 - 0.65, y: (lobH - 1.1) * 0.5, z: lobZ + lobD * 0.5 - 0.45, w: 1.3, h: lobH - 1.1, d: 1.0 }
+  );
+  darkMetalBoxes.push(
+    { x: lobX, y: lobH - 0.6, z: lobZ, w: lobW + 0.5, h: 1.3, d: lobD + 0.5 },
+    { x: lobX, y: 5.2, z: lobZ + lobD * 0.5 - 0.1, w: lobW - 1.2, h: 0.42, d: 0.28 }
+  );
+  for (let mx = -5.0; mx <= 5.01; mx += 2.5) {
+    steelBoxes.push(
+      { x: lobX + mx, y: (lobH - 1.2) * 0.5, z: lobZ + lobD * 0.5 - 0.08, w: 0.13, h: lobH - 1.3, d: 0.16 },
+      { x: lobX + mx, y: (lobH - 1.2) * 0.5, z: lobZ - lobD * 0.5 + 0.08, w: 0.13, h: lobH - 1.3, d: 0.16 }
+    );
+  }
+
+  // Modern Cantilevered Dark-Metal Entrance Canopy projecting over the South Entry Plaza (+Z)
+  const canZ = lobZ + lobD * 0.5 + 2.15;
+  const canopyMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(lobW + 1.4, 0.5, 4.3),
+    ARCH_MATS.charcoalMetal
+  );
+  canopyMesh.position.set(lobX, 4.35, canZ);
+  canopyMesh.castShadow = true;
+  g.add(canopyMesh);
+
+  maizeBoxes.push({ x: lobX, y: 4.16, z: canZ + 2.16, w: lobW + 1.44, h: 0.1, d: 0.08 });
+  for (const cxOff of [-6.4, 6.4]) {
+    limestoneBoxes.push({ x: lobX + cxOff, y: 0.48, z: canZ + 1.5, w: 0.56, h: 0.96, d: 0.56 });
+    steelBoxes.push({ x: lobX + cxOff, y: 2.55, z: canZ + 1.5, w: 0.24, h: 3.3, d: 0.24 });
+  }
+  for (const lxOff of [-4.2, 0, 4.2]) {
+    const soffitLamp = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.07, 0.55), ncrbLobbyGlowMat);
+    soffitLamp.position.set(lobX + lxOff, 4.07, canZ + 0.2);
+    soffitLamp.castShadow = false;
+    g.add(soffitLamp);
+  }
+
+  // Crisp "NCRB • NORTH CAMPUS RECREATION" Entrance Signage (South Main Entrance + North Plymouth Elevation!)
+  addSignRig(g, makeSign, 'NCRB • NORTH CAMPUS RECREATION', {
+    x: lobX,
+    y: 10.75,
+    z: lobZ + lobD * 0.5 + 0.22,
+    rotY: 0,
+    w: 15.0,
+    h: 1.9,
+    bg: '#00274c',
+    fg: '#ffcb05',
+    subText: 'UM RECREATIONAL SPORTS • GYMNASIUM & NATATORIUM',
+  });
+  addSignRig(g, makeSign, 'NCRB • NORTH CAMPUS RECREATION', {
+    x: lobX,
+    y: 10.75,
+    z: lobZ - lobD * 0.5 - 0.22,
+    rotY: Math.PI,
+    w: 15.0,
+    h: 1.9,
+    bg: '#00274c',
+    fg: '#ffcb05',
+    subText: '2375 HUBBARD • WOLVERINE FITNESS & AQUATICS',
+  });
+
+  // --- 3. East Volume: Natatorium / Aquatics Pool Bay with Angled Clerestory Skylights ---
+  //     (x = 18.6, z = -25.0, w = 20.0, d = 24.4, h = 11.6m)
+  const poolX = 18.6;
+  const poolZ = -25.0;
+  const poolW = 20.0;
+  const poolD = 24.4;
+  const poolWallH = 10.2;
+
+  const poolBody = new THREE.Mesh(new THREE.BoxGeometry(poolW, poolWallH, poolD), ncrbModBrick);
+  poolBody.position.set(poolX, poolWallH * 0.5, poolZ);
+  poolBody.castShadow = true;
+  poolBody.receiveShadow = true;
+  g.add(poolBody);
+
+  limestoneBoxes.push(
+    { x: poolX, y: 0.55, z: poolZ, w: poolW + 0.32, h: 1.1, d: poolD + 0.32 },
+    { x: poolX, y: 6.4,  z: poolZ, w: poolW + 0.36, h: 0.34, d: poolD + 0.36 }
+  );
+
+  // Frosted Aqua-Glowing Natatorium Clerestory Ribbon Windows + Dark Metal Roof Fascia
+  const poolWindowBand = new THREE.Mesh(
+    new THREE.BoxGeometry(poolW + 0.14, 1.55, poolD - 2.6),
+    ncrbPoolGlowMat
+  );
+  poolWindowBand.position.set(poolX, 7.45, poolZ);
+  poolWindowBand.castShadow = false;
+  const poolSouthGlass = new THREE.Mesh(
+    new THREE.BoxGeometry(poolW - 3.2, 1.55, 0.24),
+    ncrbPoolGlowMat
+  );
+  poolSouthGlass.position.set(poolX, 7.45, poolZ + poolD * 0.5 + 0.04);
+  poolSouthGlass.castShadow = false;
+  const poolFascia = new THREE.Mesh(
+    new THREE.BoxGeometry(poolW + 0.52, 1.45, poolD + 0.52),
+    ARCH_MATS.charcoalMetal
+  );
+  poolFascia.position.set(poolX, poolWallH + 0.72, poolZ);
+  poolFascia.castShadow = true;
+  g.add(poolWindowBand, poolSouthGlass, poolFascia);
+
+  // 4 Signature Angled Sawtooth Clerestory Natatorium Skylights atop the Pool Bay Roof!
+  for (let i = 0; i < 4; i++) {
+    const sx = poolX - 6.6 + i * 4.4;
+    const sawRoof = createPitchedRoofMesh(3.8, poolD - 3.2, 2.35, ARCH_MATS.charcoalMetal, false);
+    sawRoof.position.set(sx, poolWallH + 1.44, poolZ);
+    const skyGlaze = new THREE.Mesh(
+      new THREE.BoxGeometry(0.28, 1.95, poolD - 3.8),
+      ARCH_MATS.skylightGlass
+    );
+    skyGlaze.position.set(sx + 1.02, poolWallH + 2.25, poolZ);
+    skyGlaze.rotation.z = -0.44;
+    skyGlaze.castShadow = false;
+    const poolBounce = new THREE.Mesh(
+      new THREE.BoxGeometry(1.6, 0.22, poolD - 4.4),
+      ncrbPoolGlowMat
+    );
+    poolBounce.position.set(sx + 0.4, poolWallH + 1.52, poolZ);
+    poolBounce.castShadow = false;
+    g.add(sawRoof, skyGlaze, poolBounce);
+  }
+
+  // ============================================================================
+  // C. ENTRY PLAZA PROPS: UM U-LOOP BIKE RACKS, CAMPUS BENCHES & HEDGES
+  // ============================================================================
+  for (const bankX of [-6.8, 9.2]) {
+    for (let i = 0; i < 5; i++) {
+      const rx = bankX + (i - 2) * 0.82;
+      const rz = -9.6;
+      steelBoxes.push(
+        { x: rx, y: 0.46, z: rz - 0.34, w: 0.07, h: 0.78, d: 0.07 },
+        { x: rx, y: 0.46, z: rz + 0.34, w: 0.07, h: 0.78, d: 0.07 },
+        { x: rx, y: 0.84, z: rz,        w: 0.07, h: 0.07, d: 0.75 }
+      );
+    }
+  }
+  for (const [bx, bz] of [[-14.5, -10.2], [17.5, -10.2], [1.4, 2.5], [1.4, 12.5]]) {
+    darkMetalBoxes.push(
+      { x: bx, y: 0.4, z: bz, w: 2.1, h: 0.12, d: 0.56 },
+      { x: bx - 0.8, y: 0.22, z: bz, w: 0.12, h: 0.34, d: 0.48 },
+      { x: bx + 0.8, y: 0.22, z: bz, w: 0.12, h: 0.34, d: 0.48 }
+    );
+  }
+  hedgeBoxes.push(
+    { x: gymX,  y: 0.45, z: -11.3, w: 18.4, h: 0.82, d: 0.95 },
+    { x: poolX, y: 0.45, z: -12.1, w: 17.2, h: 0.82, d: 0.95 }
+  );
+
+  // ============================================================================
+  // D. OUTDOOR RECREATION GROUNDS: BASKETBALL + TENNIS COURTS & TURF STRETCH
+  // ============================================================================
+  // 1. West Outdoor Courts Pad (x = -15.2, z = 7.5, w = 29.0, d = 25.4)
+  const ctX = -15.2;
+  const ctZ = 7.5;
+  const ctW = 29.0;
+  const ctD = 25.4;
+
+  const courtsMat = new THREE.MeshStandardMaterial({
+    map: getNcrbOutdoorCourtsTexture(),
+    roughness: 0.85,
+    metalness: 0.02,
+  });
+  const courtsPlane = new THREE.Mesh(new THREE.PlaneGeometry(ctW, ctD), courtsMat);
+  courtsPlane.rotation.x = -Math.PI / 2;
+  courtsPlane.position.set(ctX, 0.088, ctZ);
+  courtsPlane.receiveShadow = true;
+  g.add(courtsPlane);
+
+  // Twin 3D Gooseneck Outdoor Basketball Hoops on the West Half Court (local x = ctX - 7.35 = -22.55)
+  const bballX = ctX - 7.35;
+  for (const dir of [-1, 1]) {
+    const postZ = ctZ + dir * (ctD * 0.5 - 1.15);
+    const boardZ = ctZ + dir * (ctD * 0.5 - 2.35);
+    const rimZ = ctZ + dir * (ctD * 0.5 - 2.82);
+
+    // Gooseneck pole + horizontal extension arm
+    darkMetalBoxes.push(
+      { x: bballX, y: 1.85, z: postZ, w: 0.16, h: 3.6, d: 0.16 },
+      { x: bballX, y: 3.42, z: (postZ + boardZ) * 0.5, w: 0.14, h: 0.14, d: 1.3 }
+    );
+    // Tempered glass backboard + white perimeter frame
+    const board = new THREE.Mesh(new THREE.BoxGeometry(1.85, 1.12, 0.07), ARCH_MATS.balconyGlass);
+    board.position.set(bballX, 3.25, boardZ);
+    board.castShadow = false;
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.025, 8, 16), hoopOrangeMat);
+    rim.rotation.x = Math.PI / 2;
+    rim.position.set(bballX, 3.05, rimZ);
+    rim.castShadow = false;
+    const net = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.25, 0.16, 0.36, 10, 1, true),
+      new THREE.MeshBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.65, side: THREE.DoubleSide })
+    );
+    net.position.set(bballX, 2.86, rimZ);
+    net.castShadow = false;
+    g.add(board, rim, net);
+    whiteStripeBoxes.push({ x: bballX, y: 3.16, z: boardZ - dir * 0.045, w: 0.58, h: 0.44, d: 0.02 });
+  }
+
+  // 3D Regulation Tennis Net on the East Half Court (local x = ctX + 7.35 = -7.85)
+  const tenX = ctX + 7.35;
+  const tenNet = new THREE.Mesh(
+    new THREE.PlaneGeometry(11.6, 0.94),
+    new THREE.MeshBasicMaterial({ color: 0x1e293b, transparent: true, opacity: 0.58, side: THREE.DoubleSide })
+  );
+  tenNet.position.set(tenX, 0.56, ctZ);
+  tenNet.castShadow = false;
+  g.add(tenNet);
+  whiteStripeBoxes.push({ x: tenX, y: 1.04, z: ctZ, w: 11.65, h: 0.07, d: 0.06 });
+  darkMetalBoxes.push(
+    { x: tenX - 5.85, y: 0.58, z: ctZ, w: 0.1, h: 1.12, d: 0.1 },
+    { x: tenX + 5.85, y: 0.58, z: ctZ, w: 0.1, h: 1.12, d: 0.1 }
+  );
+
+  // Chain-Link Perimeter Fencing around the Outdoor Courts (with Open North & East Walk-In Gates!)
+  const fenceH = 2.75;
+  const fMinX = ctX - ctW * 0.5;
+  const fMaxX = ctX + ctW * 0.5;
+  const fMinZ = ctZ - ctD * 0.5;
+  const fMaxZ = ctZ + ctD * 0.5;
+  const courtFenceMat = new THREE.MeshBasicMaterial({
+    map: getHuronChainLinkTexture(),
+    transparent: true,
+    opacity: 0.72,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+
+  const fenceSegs = [
+    { x: fMinX, z: ctZ, len: ctD, rotY: Math.PI / 2 },              // West fence
+    { x: ctX,   z: fMaxZ, len: ctW, rotY: 0 },                      // South fence
+    { x: fMinX + 6.0, z: fMinZ, len: 12.0, rotY: 0 },               // North fence left of 5m gate
+    { x: fMaxX - 6.0, z: fMinZ, len: 12.0, rotY: 0 },               // North fence right of 5m gate
+    { x: fMaxX, z: fMinZ + 5.1, len: 10.2, rotY: Math.PI / 2 },     // East fence north of 5.2m gate
+    { x: fMaxX, z: fMaxZ - 5.1, len: 10.2, rotY: Math.PI / 2 },     // East fence south of 5.2m gate
+  ];
+  for (const seg of fenceSegs) {
+    const p = new THREE.Mesh(new THREE.PlaneGeometry(seg.len, fenceH), courtFenceMat);
+    p.position.set(seg.x, fenceH * 0.5 + 0.09, seg.z);
+    p.rotation.y = seg.rotY;
+    p.castShadow = false;
+    g.add(p);
+
+    const isZ = Math.abs(seg.rotY) > 0.5;
+    steelBoxes.push(
+      { x: seg.x, y: fenceH + 0.07, z: seg.z, w: isZ ? 0.07 : seg.len, h: 0.07, d: isZ ? seg.len : 0.07 },
+      { x: seg.x, y: 0.15,          z: seg.z, w: isZ ? 0.06 : seg.len, h: 0.06, d: isZ ? seg.len : 0.06 }
+    );
+    const nPosts = Math.max(1, Math.round(seg.len / 4.8));
+    for (let k = 0; k <= nPosts; k++) {
+      const off = -seg.len * 0.5 + (k / nPosts) * seg.len;
+      steelBoxes.push({
+        x: seg.x + (isZ ? 0 : off),
+        y: fenceH * 0.5 + 0.09,
+        z: seg.z + (isZ ? off : 0),
+        w: 0.09,
+        h: fenceH + 0.08,
+        d: 0.09,
+      });
+    }
+  }
+
+  // 2. East Recreational Intramural Turf / Grass Stretch (x = 16.8, z = 7.5, w = 25.4, d = 25.4)
+  const tfX = 16.8;
+  const tfZ = 7.5;
+  const tfW = 25.4;
+  const tfD = 25.4;
+  const turfPad = new THREE.Mesh(new THREE.PlaneGeometry(tfW, tfD), turfFieldMat);
+  turfPad.rotation.x = -Math.PI / 2;
+  turfPad.position.set(tfX, 0.072, tfZ);
+  turfPad.receiveShadow = true;
+  g.add(turfPad);
+
+  // Crisp White Intramural Field Boundary Lines + Center Circle Lines + Twin Mini Practice Goals
+  whiteStripeBoxes.push(
+    { x: tfX, y: 0.086, z: tfZ - tfD * 0.45, w: tfW * 0.88, h: 0.016, d: 0.14 },
+    { x: tfX, y: 0.086, z: tfZ + tfD * 0.45, w: tfW * 0.88, h: 0.016, d: 0.14 },
+    { x: tfX - tfW * 0.44, y: 0.086, z: tfZ, w: 0.14, h: 0.016, d: tfD * 0.9 },
+    { x: tfX + tfW * 0.44, y: 0.086, z: tfZ, w: 0.14, h: 0.016, d: tfD * 0.9 },
+    { x: tfX, y: 0.086, z: tfZ, w: tfW * 0.88, h: 0.016, d: 0.12 }
+  );
+  for (const gzDir of [-1, 1]) {
+    const gz = tfZ + gzDir * (tfD * 0.45);
+    whiteStripeBoxes.push(
+      { x: tfX - 1.8, y: 0.72, z: gz, w: 0.09, h: 1.35, d: 0.09 },
+      { x: tfX + 1.8, y: 0.72, z: gz, w: 0.09, h: 1.35, d: 0.09 },
+      { x: tfX,       y: 1.38, z: gz, w: 3.68, h: 0.09, d: 0.09 },
+      { x: tfX - 1.8, y: 0.12, z: gz + gzDir * 0.45, w: 0.08, h: 0.08, d: 0.9 },
+      { x: tfX + 1.8, y: 0.12, z: gz + gzDir * 0.45, w: 0.08, h: 0.08, d: 0.9 },
+      { x: tfX,       y: 0.12, z: gz + gzDir * 0.9,  w: 3.68, h: 0.08, d: 0.08 }
+    );
+  }
+
+  // ============================================================================
+  // E. SOUTH NCRB STUDENT PARKING LOT & DRIVEWAY APRONS (z = 35.0, world z = -615.0)
+  // ============================================================================
+  const lotZ = 35.0;
+  const lotW = 58.0;
+  const lotD = 22.0;
+
+  const lotMain = new THREE.Mesh(new THREE.PlaneGeometry(lotW, lotD), lotAsphaltMat);
+  lotMain.rotation.x = -Math.PI / 2;
+  lotMain.position.set(0, 0.064, lotZ);
+  lotMain.receiveShadow = true;
+  g.add(lotMain);
+
+  // Twin Driveway Aprons connecting cleanly south to Duffield / Cram Dr (Z = -585, north sidewalk -598.4)
+  for (const ax of [-20.5, 20.5]) {
+    const apron = new THREE.Mesh(new THREE.PlaneGeometry(8.4, 5.6), lotAsphaltMat);
+    apron.rotation.x = -Math.PI / 2;
+    apron.position.set(ax, 0.064, 48.8); // z = 46.0..51.6 -> world z = -604.0..-598.4 (meets sidewalk flush!)
+    apron.receiveShadow = true;
+    g.add(apron);
+    whiteStripeBoxes.push({ x: ax, y: 0.086, z: 46.8, w: 6.8, h: 0.018, d: 0.34 });
+  }
+
+  // Batched Parking Stall Stripes & Wheel Stops (aligned to PARKING_LOT_DEFS rows at world z = -621.0 & -609.0 -> local z = 29.0 & 41.0!)
+  for (const rowLocalZ of [29.0, 41.0]) {
+    const stopZ = rowLocalZ < lotZ ? rowLocalZ - 2.3 : rowLocalZ + 2.3;
+    for (let sx = -24.2; sx <= 24.3; sx += 4.4) {
+      if (sx > -3.6 && sx < 6.4) continue; // Keep central pedestrian crosswalk aisle clear!
+      whiteStripeBoxes.push({ x: sx - 2.2, y: 0.086, z: rowLocalZ, w: 0.16, h: 0.018, d: 4.8 });
+      limestoneBoxes.push({ x: sx, y: 0.12, z: stopZ, w: 2.0, h: 0.13, d: 0.24 });
+    }
+    whiteStripeBoxes.push(
+      { x: -3.2, y: 0.086, z: rowLocalZ, w: 0.16, h: 0.018, d: 4.8 },
+      { x: 26.4, y: 0.086, z: rowLocalZ, w: 0.16, h: 0.018, d: 4.8 }
+    );
+  }
+  // Zebra Crosswalk through Student Parking Lot to Central Recreation Spine Walk (x = 1.4)
+  for (let i = -2; i <= 2; i++) {
+    whiteStripeBoxes.push({ x: 1.4 + i * 0.72, y: 0.087, z: lotZ, w: 0.34, h: 0.018, d: 4.6 });
+  }
+  yellowStripeBoxes.push({ x: 1.4, y: 0.087, z: 24.0, w: 8.6, h: 0.018, d: 0.22 });
+
+  const adaTile = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5), adaBlueMat);
+  adaTile.rotation.x = -Math.PI / 2;
+  adaTile.position.set(7.8, 0.085, 29.0);
+  adaTile.castShadow = false;
+  g.add(adaTile);
+
+  // UM Brick & Limestone NCRB Monument Sign along South Frontage facing Bursley Hall (+Z)
+  brickBoxes.push({ x: 0, y: 0.68, z: 48.0, w: 7.4, h: 1.0, d: 0.78 });
+  limestoneBoxes.push({ x: 0, y: 1.26, z: 48.0, w: 7.8, h: 0.18, d: 0.92 });
+  addSignRig(g, makeSign, 'NCRB • NORTH CAMPUS RECREATION', {
+    x: 0,
+    y: 1.98,
+    z: 48.0,
+    rotY: 0,
+    w: 7.0,
+    h: 1.15,
+    bg: '#00274c',
+    fg: '#ffcb05',
+    subText: 'UM REC SPORTS • COURTS & STUDENT LOT',
+  });
+  hedgeBoxes.push({ x: 0, y: 0.42, z: 49.3, w: 26.0, h: 0.68, d: 0.95 });
+
+  // ============================================================================
+  // F. FLUSH ALL BATCHED PROPS & DETAILS (9 InstancedMeshes, castShadow=false on small props!)
+  // ============================================================================
+  const batches = [
+    [concreteWalkBoxes, walkConcreteMat, false, true],
+    [brickBoxes,        ncrbFieldBrick,  false, true],
+    [limestoneBoxes,    ARCH_MATS.limestoneLight, false, true],
+    [steelBoxes,        ARCH_MATS.steelMullion,   false, false],
+    [darkMetalBoxes,    ARCH_MATS.darkIron,       false, false],
+    [maizeBoxes,        umMaizeTrimMat,           false, false],
+    [hedgeBoxes,        hedgeMat,                 false, true],
+    [whiteStripeBoxes,  whiteStripeMat,           false, false],
+    [yellowStripeBoxes, yellowStripeMat,          false, false],
+  ];
+  for (const [arr, mat, cast, receive] of batches) {
+    const inst = createBatchedBoxInstances(arr, mat, { castShadow: cast, receiveShadow: receive });
+    if (inst) g.add(inst);
+  }
+
+  // Mature Shade Trees along NCRB Perimeter Greenbelt (batched into global 5-mesh tree system!)
+  if (addTree) {
+    const CX = -157.5;
+    const CZ = -650.0;
+    const ncrbTrees = [
+      [CX - 30.5, CZ - 44.5, 1.1],
+      [CX + 30.5, CZ - 44.5, 1.1],
+      [CX - 31.0, CZ - 14.0, 1.05],
+      [CX + 31.0, CZ - 14.0, 1.05],
+      [CX + 31.0, CZ + 20.5, 1.05],
+      [CX - 31.0, CZ + 20.5, 1.05],
+      [CX - 11.5, CZ + 48.2, 1.0],
+      [CX + 11.5, CZ + 48.2, 1.0],
+    ];
+    for (const [tx, tz, sc] of ncrbTrees) {
+      addTree(tx, tz, sc);
+    }
+  }
+
+  // Dynamic Twilight/Night Interior Beacon & Aquatics Clerestory Glow
+  if (animated) {
+    animated.push({
+      update(_t, _dt, nightFactor = 0.25) {
+        ncrbLobbyGlowMat.emissiveIntensity = 0.34 + nightFactor * 1.95;
+        ncrbPoolGlowMat.emissiveIntensity = 0.28 + nightFactor * 1.55;
+      },
+    });
+  }
+
+  // Keep umBlueTrimMat referenced cleanly if needed for future extensions
+  void umBlueTrimMat;
+
+  return g;
+}

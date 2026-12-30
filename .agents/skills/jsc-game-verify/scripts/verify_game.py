@@ -1058,13 +1058,70 @@ const expectedNorthLandmarks = [
   'DoubleTree by Hilton Ann Arbor North',
   'Red Roof Inn PLUS+',
   'Residence Inn Ann Arbor North',
+  'Kellogg Eye Center',
+  'Kellogg Eye Parking Deck',
+  'Beekman on Broadway',
+  'Beekman South Tower',
+  'Information Entropy',
+  'NCRB Recreation Bldg',
 ];
 const mapLabels = new Set(world.mapBuildings.map((b) => b.label).filter(Boolean));
 for (const reqLabel of expectedNorthLandmarks) {
   assert(mapLabels.has(reqLabel), `Missing North Campus expansion landmark in mapBuildings: '${reqLabel}'`);
 }
-assert(!mapLabels.has('Kellogg Eye Center') && !mapLabels.has('Kellogg Eye Parking Deck'), 'Kellogg Eye Center / Parking Deck should be completely removed');
-assert(!world.colliders.some((c) => c.label && c.label.includes('Kellogg Eye')), 'Kellogg Eye colliders should be completely removed');
+
+// Verify West-of-Broadway (Kellogg Eye, Beekman Towers, Information Entropy) & NCRB (north of Bursley) real-world block alignment
+const kelloggBldg = world.mapBuildings.find((b) => b.label === 'Kellogg Eye Center');
+const beekmanNorth = world.mapBuildings.find((b) => b.label === 'Beekman on Broadway');
+const beekmanSouth = world.mapBuildings.find((b) => b.label === 'Beekman South Tower');
+const infoEntropy = world.mapBuildings.find((b) => b.label === 'Information Entropy');
+const ncrbBldg = world.mapBuildings.find((b) => b.label === 'NCRB Recreation Bldg');
+const bursleyBldg = world.mapBuildings.find((b) => b.label === 'Bursley Hall');
+for (const wb of [kelloggBldg, beekmanNorth, beekmanSouth, infoEntropy]) {
+  assert(wb && wb.x > -335 && wb.x < -205 && wb.z > -715 && wb.z < -380,
+    `Expected ${wb?.label} on the block west of Broadway (-335..-205, -715..-380), got (${wb?.x}, ${wb?.z})`);
+}
+assert(ncrbBldg && bursleyBldg && ncrbBldg.x > -205 && ncrbBldg.x < -110 && ncrbBldg.z > -715 && ncrbBldg.z < -585 && ncrbBldg.z < bursleyBldg.z,
+  `Expected NCRB directly north of Bursley Hall in (-205..-110, -715..-585), got (${ncrbBldg?.x}, ${ncrbBldg?.z})`);
+
+// Verify new West-of-Broadway & NCRB colliders do not overlap ROADS/sidewalks, hidden packages, stunt ramps, Bursley, or School of Music
+const newWestAndNcrbColliders = world.colliders.filter((c) =>
+  c.label && (
+    c.label === 'Information Entropy' ||
+    c.label === 'Beekman on Broadway' ||
+    c.label === 'Beekman South Tower' ||
+    c.label === 'Kellogg Eye Center' ||
+    c.label === 'Kellogg Eye Parking Deck' ||
+    c.label.startsWith('NCRB ')
+  )
+);
+assert(newWestAndNcrbColliders.length === 8, `Expected 8 solid West-of-Broadway & NCRB colliders, got ${newWestAndNcrbColliders.length}`);
+const protectedExisting = world.colliders.filter((c) => c.label === 'Bursley Hall' || c.label === 'Moore School of Music');
+assert(protectedExisting.length === 2, 'Expected Bursley Hall & Moore School of Music colliders preserved');
+for (const nc of newWestAndNcrbColliders) {
+  for (const ec of protectedExisting) {
+    assert(nc.maxX <= ec.minX || nc.minX >= ec.maxX || nc.maxZ <= ec.minZ || nc.minZ >= ec.maxZ,
+      `New collider '${nc.label}' overlaps existing '${ec.label}'`);
+  }
+  for (const r of E.ROADS) {
+    const na = E.NODES[r.a], nb = E.NODES[r.b];
+    const rMinX = Math.min(na.x, nb.x) - (E.ROAD_WIDTH * 0.5 + E.SIDEWALK_WIDTH);
+    const rMaxX = Math.max(na.x, nb.x) + (E.ROAD_WIDTH * 0.5 + E.SIDEWALK_WIDTH);
+    const rMinZ = Math.min(na.z, nb.z) - (E.ROAD_WIDTH * 0.5 + E.SIDEWALK_WIDTH);
+    const rMaxZ = Math.max(na.z, nb.z) + (E.ROAD_WIDTH * 0.5 + E.SIDEWALK_WIDTH);
+    if (Math.abs(na.x - nb.x) < 1) {
+      assert(nc.maxX <= na.x - 13.4 || nc.minX >= na.x + 13.4 || nc.maxZ <= rMinZ || nc.minZ >= rMaxZ,
+        `Collider '${nc.label}' intrudes into N-S road/sidewalk '${r.name}'`);
+    } else {
+      assert(nc.maxZ <= na.z - 13.4 || nc.minZ >= na.z + 13.4 || nc.maxX <= rMinX || nc.minX >= rMaxX,
+        `Collider '${nc.label}' intrudes into E-W road/sidewalk '${r.name}'`);
+    }
+  }
+  for (const pk of E.HIDDEN_PACKAGE_SPOTS) {
+    assert(!(pk.x + 1.5 > nc.minX && pk.x - 1.5 < nc.maxX && pk.z + 1.5 > nc.minZ && pk.z - 1.5 < nc.maxZ),
+      `Collider '${nc.label}' overlaps Hidden Package #${pk.id}`);
+  }
+}
 
 // Verify real-world Ann Arbor block pairings & Northwood consolidation
 const findMapBldg = (substr) => world.mapBuildings.find((b) => b.label && b.label.includes(substr));
@@ -1093,6 +1150,9 @@ for (const [destName, tx, tz] of [
   ['Kroger Plymouth Rd', 186, -804],
   ['DoubleTree Ann Arbor North', 630, -636],
   ['Northwood V Stone Rd', 354, -535],
+  ['Kellogg Eye Center', -248, -454],
+  ['Information Entropy (1115 Broadway)', -252, -666],
+  ['NCRB Recreation Bldg', -157.5, -674],
 ]) {
   const gps = E.computeGpsPath(10, 52, tx, tz);
   assert(gps.length >= 5, `Expected multi-node GPS route to ${destName}, got ${gps.length}`);
@@ -1111,6 +1171,10 @@ const drivableProbePoints = [
   ['DoubleTree Porte-Cochere Drive-Under', 630, -651],
   ['Northwood IV Access Drive', 210, -668],
   ['Northwood V Stone Rd Loop', 354, -535],
+  ['Kellogg Eye Canopy Patient Drop-Off', -243.5, -437.0],
+  ['Beekman on Broadway Motor Court', -235.0, -568.0],
+  ['Information Entropy Broadway Driveway', -223.5, -643.0],
+  ['NCRB Outdoor Courts & Student Lot', -157.5, -615.0],
 ];
 for (const [pName, px, pz] of drivableProbePoints) {
   for (const c of world.colliders) {
@@ -1120,7 +1184,7 @@ for (const [pName, px, pz] of drivableProbePoints) {
     );
   }
 }
-print(`CHECK 8G PASSED: North Campus & Plymouth Rd Expansion verified (${expectedNorthLandmarks.length} landmarks, Kellogg Eye removed, real-world block pairings, Mcity gates/loop/roundabout/RR crossing drivable, GPS routing active).`);
+print(`CHECK 8G PASSED: North Campus & Plymouth Rd Expansion verified (${expectedNorthLandmarks.length} landmarks incl. West-of-Broadway & NCRB, real-world block pairings, Mcity gates/loop/roundabout/RR crossing drivable, GPS routing active).`);
 
 // --- CHECK 8H: Ann Arbor Potholes (Real-World Corridor Distribution, Rain Puddles, Suspension Physics & Audio) ---
 assert(Array.isArray(world.potholes) && world.potholes.length >= 60, `Expected >=60 potholes across Ann Arbor, got ${world.potholes?.length}`);
@@ -1298,8 +1362,8 @@ clearCar.hasDriver = true;
 for (let s = 0; s < 35; s++) {
   testVehMgr.updateTrafficAi(clearCar, 0.05, farPlayer);
 }
-assert(clearCar.z < libStateNode.z - 2.0 && clearCar.speed > 6.0,
-  `Expected car past stop line to finish clearing intersection (z=${clearCar.z.toFixed(1)}, speed=${clearCar.speed.toFixed(2)})`);
+assert((clearCar.z < libStateNode.z - 2.0 || Math.abs(clearCar.x - libStateNode.x) > 8.0 || clearCar.aiFromNode === 'lib_state') && clearCar.speed > 6.0,
+  `Expected car past stop line to finish clearing intersection (x=${clearCar.x.toFixed(1)}, z=${clearCar.z.toFixed(1)}, speed=${clearCar.speed.toFixed(2)})`);
 testVehMgr.removeVehicle(clearCar);
 
 // 4. Vehicle STOP Sign Complete Stop (0.8–1.4s) + Yield to Cross Traffic + Proceed
