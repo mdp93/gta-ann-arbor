@@ -12,13 +12,14 @@ import {
   ARGO_LIVERY_POS,
   getDistrictAt,
   getSurfaceElevation,
+  computeGpsPath,
 } from './worldData.js';
 import { configurePbrAnisotropy, getPbrAnisotropy } from './pbrTextures.js';
 import { createAnnArborWorldBuilder } from './worldBuilder.js';
 import { buildPbrEnvironment, AtmosphereController, configureSunShadows } from './environment.js';
 import { WeatherController } from './weather.js';
 import { MinimapRenderer } from './minimap.js';
-import { VehicleManager, sanitizeLicensePlateText } from './vehicles.js';
+import { VehicleManager, VEHICLE_TYPES, sanitizeLicensePlateText } from './vehicles.js';
 import { ParkingLotManager } from './parkingLots.js';
 import { AircraftManager, getAircraftGroundElevation } from './aircraft.js';
 import { JetpackManager, JETPACK_SPAWNS } from './jetpack.js';
@@ -93,6 +94,8 @@ const mapCanvasWrap = document.getElementById('map-canvas-wrap');
 const mapFooterBar = document.getElementById('map-footer-bar');
 const mapStatsPanel = document.getElementById('map-stats-panel');
 const mapStatsTabBtn = document.getElementById('map-stats-tab-btn');
+const mapSafehousesPanel = document.getElementById('map-safehouses-panel');
+const mapSafehousesTabBtn = document.getElementById('map-safehouses-tab-btn');
 const mapFilterGroup = document.getElementById('map-filter-group');
 const mapLayerGroup = document.getElementById('map-layer-group');
 const mapZoomInBtn = document.getElementById('map-zoom-in');
@@ -565,6 +568,8 @@ let mouseOrbitHoldTimer = 0;
 let gameStarted = false;
 let mapOpen = false;
 let mapStatsOpen = false;
+let mapSafehousesOpen = false;
+let safehouseWaypoint = null;
 let shopOpen = false;
 let shopStatsView = false;
 let activeShopVenue = null;
@@ -1309,26 +1314,202 @@ function refreshFullMap() {
   minimap.renderFullMap(collectMapState());
 }
 
-function setMapStatsTab(open) {
-  mapStatsOpen = Boolean(open);
-  mapCanvasWrap?.classList.toggle('hidden', mapStatsOpen);
-  mapFooterBar?.classList.toggle('hidden', mapStatsOpen);
+function setMapTab(tab) {
+  mapStatsOpen = tab === 'stats';
+  mapSafehousesOpen = tab === 'safehouses';
+  const showMap = tab === 'map';
+
+  mapCanvasWrap?.classList.toggle('hidden', !showMap);
+  mapFooterBar?.classList.toggle('hidden', !showMap);
   mapStatsPanel?.classList.toggle('hidden', !mapStatsOpen);
+  mapSafehousesPanel?.classList.toggle('hidden', !mapSafehousesOpen);
+
   if (mapStatsTabBtn) {
     mapStatsTabBtn.classList.toggle('active', mapStatsOpen);
     mapStatsTabBtn.textContent = mapStatsOpen ? 'BACK TO MAP' : 'STATS & ACHIEVEMENTS';
   }
+  if (mapSafehousesTabBtn) {
+    mapSafehousesTabBtn.classList.toggle('active', mapSafehousesOpen);
+    mapSafehousesTabBtn.textContent = mapSafehousesOpen ? 'BACK TO MAP' : 'SAFEHOUSES';
+  }
+
   if (mapStatsOpen) {
     renderStatsPanel(mapStatsPanel, { inShop: false });
+  } else if (mapSafehousesOpen) {
+    renderSafehousesPanel();
   } else if (mapOpen) {
     refreshFullMap();
   }
 }
 
+function setMapStatsTab(open) {
+  setMapTab(open ? 'stats' : 'map');
+}
+
+function focusSafehouseOnMap(venue) {
+  safehouseWaypoint = { x: venue.x, z: venue.z, id: venue.id, name: venue.name };
+  setMapTab('map');
+  minimap.focusWorldPoint(venue.x, venue.z, 2.6);
+  refreshFullMap();
+  showToast(`GPS waypoint set: ${venue.name}`, 'info');
+}
+
+function renderSafehousesPanel() {
+  if (!mapSafehousesPanel) return;
+  mapSafehousesPanel.innerHTML = '';
+
+  const safehouses = VENUES.filter((v) => v.kind === 'safehouse');
+  const ownedCount = safehouses.filter((v) => shopsMgr.ownedSafehouses.has(v.id)).length;
+
+  const header = document.createElement('div');
+  header.className = 'safehouses-header-row';
+  const title = document.createElement('div');
+  title.className = 'stats-section-title';
+  title.textContent = `ANN ARBOR SAFEHOUSES (${ownedCount} / ${safehouses.length} OWNED)`;
+  header.appendChild(title);
+  if (safehouseWaypoint) {
+    const clearBtn = document.createElement('button');
+    clearBtn.type = 'button';
+    clearBtn.className = 'map-pill';
+    clearBtn.textContent = 'CLEAR WAYPOINT';
+    clearBtn.addEventListener('click', () => {
+      safehouseWaypoint = null;
+      audio?.playClick();
+      renderSafehousesPanel();
+    });
+    header.appendChild(clearBtn);
+  }
+  mapSafehousesPanel.appendChild(header);
+
+  const grid = document.createElement('div');
+  grid.className = 'safehouses-grid';
+
+  for (const v of safehouses) {
+    const owned = shopsMgr.ownedSafehouses.has(v.id);
+    const distM = Math.round(Math.hypot(v.x - player.x, v.z - player.z));
+    const savedCar = shopsMgr.savedGarageCars?.[v.id] || null;
+    const savedCarName = savedCar
+      ? VEHICLE_TYPES[savedCar.typeId]?.name || savedCar.typeId
+      : null;
+
+    const card = document.createElement('div');
+    card.className = `safehouse-card${owned ? ' is-owned' : ''}`;
+    card.addEventListener('click', () => {
+      audio?.playClick();
+      focusSafehouseOnMap(v);
+    });
+
+    const top = document.createElement('div');
+    top.className = 'safehouse-card-top';
+
+    const nameWrap = document.createElement('div');
+    const nameEl = document.createElement('div');
+    nameEl.className = 'safehouse-name';
+    nameEl.textContent = v.name;
+    const subEl = document.createElement('div');
+    subEl.className = 'safehouse-subtitle';
+    subEl.textContent = v.subtitle || '';
+    nameWrap.appendChild(nameEl);
+    nameWrap.appendChild(subEl);
+
+    const badge = document.createElement('span');
+    badge.className = `safehouse-badge ${owned ? 'owned' : 'for-sale'}`;
+    badge.textContent = owned ? 'OWNED' : `FOR SALE — $${v.cost.toLocaleString()}`;
+
+    top.appendChild(nameWrap);
+    top.appendChild(badge);
+    card.appendChild(top);
+
+    const meta = document.createElement('div');
+    meta.className = 'safehouse-meta';
+
+    const distTag = document.createElement('span');
+    distTag.className = 'safehouse-meta-tag';
+    distTag.textContent = `${distM}m away`;
+    meta.appendChild(distTag);
+
+    const garageTag = document.createElement('span');
+    garageTag.className = `safehouse-meta-tag${savedCarName ? ' has-car' : ''}`;
+    if (!v.garageSpot) {
+      garageTag.textContent = 'No Garage';
+    } else if (savedCarName) {
+      garageTag.textContent = `Garage: ${savedCarName}`;
+    } else {
+      garageTag.textContent = 'Personal Garage (Empty)';
+    }
+    meta.appendChild(garageTag);
+    card.appendChild(meta);
+
+    const actions = document.createElement('div');
+    actions.className = 'safehouse-actions';
+
+    if (owned) {
+      const ftBtn = document.createElement('button');
+      ftBtn.type = 'button';
+      ftBtn.className = 'safehouse-action-btn fast-travel';
+      ftBtn.textContent = `FAST TRAVEL ($${FAST_TRAVEL_FEE})`;
+      ftBtn.disabled = player.cash < FAST_TRAVEL_FEE;
+      ftBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!shopsMgr.canFastTravel(player, v.id)) {
+          showToast(`Need $${FAST_TRAVEL_FEE} to fast travel!`, 'warn');
+          return;
+        }
+        player.cash -= FAST_TRAVEL_FEE;
+        audio.playCash();
+        audio.playDoor();
+        mapOpen = false;
+        setMapTab('map');
+        mapModal.classList.add('hidden');
+        runRespawnFade(() => {
+          shopsMgr.executeFastTravelTeleport(player, v);
+          shopsMgr.saveGame(player, true);
+          showToast(`Fast traveled to ${v.name} (-$${FAST_TRAVEL_FEE})!`, 'cash');
+        }, { delayMs: 0, fadeMs: 360, holdMs: 220 });
+      });
+      actions.appendChild(ftBtn);
+    } else {
+      const wpBtn = document.createElement('button');
+      wpBtn.type = 'button';
+      wpBtn.className = 'safehouse-action-btn waypoint';
+      wpBtn.textContent = 'SET WAYPOINT';
+      wpBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        audio?.playClick();
+        focusSafehouseOnMap(v);
+      });
+      actions.appendChild(wpBtn);
+    }
+
+    const focusBtn = document.createElement('button');
+    focusBtn.type = 'button';
+    focusBtn.className = 'safehouse-action-btn';
+    focusBtn.textContent = 'VIEW ON MAP';
+    focusBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      audio?.playClick();
+      focusSafehouseOnMap(v);
+    });
+    actions.appendChild(focusBtn);
+
+    card.appendChild(actions);
+    grid.appendChild(card);
+  }
+
+  mapSafehousesPanel.appendChild(grid);
+}
+
 if (mapStatsTabBtn) {
   mapStatsTabBtn.addEventListener('click', () => {
     audio?.playClick();
-    setMapStatsTab(!mapStatsOpen);
+    setMapTab(mapStatsOpen ? 'map' : 'stats');
+  });
+}
+
+if (mapSafehousesTabBtn) {
+  mapSafehousesTabBtn.addEventListener('click', () => {
+    audio?.playClick();
+    setMapTab(mapSafehousesOpen ? 'map' : 'safehouses');
   });
 }
 
@@ -2533,8 +2714,18 @@ function collectMapState() {
     ...sideHustleMgr.getMapMarkers(),
     ...missionMgr.getCompletedMapMarkers(),
   ];
-  const primaryTarget = missionMgr.active?.targetPos || sideHustleMgr.active?.targetPos || null;
-  const gpsPath = missionMgr.active ? missionMgr.gpsPath : sideHustleMgr.gpsPath;
+  const primaryTarget =
+    missionMgr.active?.targetPos ||
+    sideHustleMgr.active?.targetPos ||
+    safehouseWaypoint ||
+    null;
+  const gpsPath = missionMgr.active
+    ? missionMgr.gpsPath
+    : sideHustleMgr.active
+      ? sideHustleMgr.gpsPath
+      : safehouseWaypoint
+        ? computeGpsPath(player.x, player.z, safehouseWaypoint.x, safehouseWaypoint.z)
+        : null;
   return {
     px: player.x,
     pz: player.z,
@@ -2816,7 +3007,7 @@ function animate(now) {
   }
 
   if (mapOpen || shopOpen) {
-    if (mapOpen && !mapStatsOpen) {
+    if (mapOpen && !mapStatsOpen && !mapSafehousesOpen) {
       minimap.renderFullMap(minimap.lastFullState || collectMapState(), dt);
     }
     renderScene();

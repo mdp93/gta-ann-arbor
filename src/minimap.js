@@ -125,6 +125,15 @@ export class MinimapRenderer {
     this.panZ = 0;
   }
 
+  focusWorldPoint(wx, wz, zoom = 2.6) {
+    this.zoom = Math.max(1.0, Math.min(5.5, zoom));
+    const worldCenterX = (WORLD_BOUNDS.minX + WORLD_BOUNDS.maxX) / 2;
+    const worldCenterZ = (WORLD_BOUNDS.minZ + WORLD_BOUNDS.maxZ) / 2;
+    this.panX = wx - worldCenterX;
+    this.panZ = wz - worldCenterZ;
+    this.clampPan();
+  }
+
   setFilterMode(mode) {
     this.filterMode = mode;
   }

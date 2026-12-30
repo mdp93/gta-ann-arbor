@@ -227,6 +227,161 @@ html, body {
   color: #fde047;
 }
 
+.map-safehouses-pill {
+  border: 1px solid rgba(16, 185, 129, 0.45);
+  color: #6ee7b7;
+}
+
+.safehouses-panel {
+  width: min(860px, 88vw);
+  max-height: 68vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 6px 4px;
+}
+
+.safehouses-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.safehouses-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 10px;
+}
+
+.safehouse-card {
+  background: rgba(0, 0, 0, 0.48);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 10px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease, transform 0.12s ease;
+}
+
+.safehouse-card:hover {
+  border-color: rgba(255, 203, 5, 0.55);
+  background: rgba(15, 23, 42, 0.72);
+  transform: translateY(-1px);
+}
+
+.safehouse-card.is-owned {
+  border-color: rgba(16, 185, 129, 0.38);
+}
+
+.safehouse-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.safehouse-name {
+  font-weight: 800;
+  font-size: 14px;
+  color: #f8fafc;
+  letter-spacing: 0.3px;
+}
+
+.safehouse-subtitle {
+  font-size: 11px;
+  color: rgba(226, 232, 240, 0.72);
+  margin-top: 2px;
+  line-height: 1.3;
+}
+
+.safehouse-badge {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  padding: 3px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.safehouse-badge.owned {
+  background: rgba(16, 185, 129, 0.18);
+  color: #6ee7b7;
+  border: 1px solid rgba(16, 185, 129, 0.5);
+}
+
+.safehouse-badge.for-sale {
+  background: rgba(245, 158, 11, 0.18);
+  color: #fcd34d;
+  border: 1px solid rgba(245, 158, 11, 0.5);
+}
+
+.safehouse-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  font-size: 11px;
+  color: #cbd5e1;
+}
+
+.safehouse-meta-tag {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 6px;
+  padding: 2px 7px;
+}
+
+.safehouse-meta-tag.has-car {
+  color: #fde047;
+  border-color: rgba(255, 203, 5, 0.32);
+}
+
+.safehouse-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.safehouse-action-btn {
+  flex: 1;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.08);
+  color: #f8fafc;
+  cursor: pointer;
+}
+
+.safehouse-action-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.safehouse-action-btn.fast-travel {
+  background: rgba(16, 185, 129, 0.22);
+  border-color: rgba(16, 185, 129, 0.55);
+  color: #a7f3d0;
+}
+
+.safehouse-action-btn.waypoint {
+  background: rgba(245, 158, 11, 0.2);
+  border-color: rgba(245, 158, 11, 0.5);
+  color: #fde68a;
+}
+
+.safehouse-action-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .stats-panel {
   width: min(860px, 88vw);
   max-height: 68vh;
