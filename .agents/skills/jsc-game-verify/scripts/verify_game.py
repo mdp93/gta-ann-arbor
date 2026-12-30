@@ -410,7 +410,9 @@ for (const r of world.ramps) {
 print('CHECK 1 PASSED: All ' + world.ramps.length + ' Unique Stunt Ramps clear of colliders & river.');
 
 // --- CHECK 2: Venues & Safehouse Garage Carports clear of colliders & river ---
-assert(E.VENUES.length === 8, 'Expected 8 venues, got ' + E.VENUES.length);
+assert(E.VENUES.length === 11, 'Expected 11 venues, got ' + E.VENUES.length);
+const safehouseCount = E.VENUES.filter((v) => v.kind === 'safehouse').length;
+assert(safehouseCount === 6, 'Expected 6 safehouses, got ' + safehouseCount);
 for (const v of E.VENUES) {
   assert(!E.isInHuronRiver(v.x, v.z), 'Venue in river water: ' + v.id);
   for (const c of world.colliders) {
@@ -491,6 +493,9 @@ stuntCar.isPlayerControlled = false;
 player.cash = 25000; player.maxHealth = 125; player.health = 118; player.armor = 85; player.sprintMult = 1.15;
 player.grantWeapon('pistol', 28);
 shopsMgr.ownedSafehouses.add('tower_plaza_penthouse');
+shopsMgr.ownedSafehouses.add('eisenhower_condo');
+shopsMgr.ownedSafehouses.add('burns_park_bungalow');
+shopsMgr.ownedSafehouses.add('broadway_luxury_loft');
 const towerVenue = E.VENUES.find((v) => v.id === 'tower_plaza_penthouse');
 assert(shopsMgr.storeVehicleInGarage(towerVenue, customCar) === true, 'Garage store failed');
 missionMgr.completed.add('zingerman_run');
@@ -505,6 +510,13 @@ const shopsMgr2 = new E.ShopsAndSafehousesManager(
   { onToast: showToast, onBanner: showBanner }
 );
 assert(shopsMgr2.loadGame(player2) === true && player2.cash === 25000 && player2.equippedOutfit === 'football', 'Save/Load restore mismatch');
+for (const shId of ['west_quad_dorm', 'tower_plaza_penthouse', 'eisenhower_condo', 'burns_park_bungalow', 'broadway_luxury_loft']) {
+  assert(shopsMgr2.ownedSafehouses.has(shId), 'Missing persisted safehouse: ' + shId);
+}
+const shMapIcons = shopsMgr2.getMapIcons().filter((i) => i.kind === 'safehouse');
+assert(shMapIcons.length === 6, 'Expected 6 safehouse map icons, got ' + shMapIcons.length);
+assert(shMapIcons.filter((i) => i.owned && i.color === '#10b981').length === 5, 'Expected 5 owned emerald safehouse icons');
+assert(shMapIcons.filter((i) => !i.owned && i.color === '#f59e0b').length === 1, 'Expected 1 unowned amber safehouse icon');
 const respawnedCar = shopsMgr2.spawnedGarageInstances['tower_plaza_penthouse'];
 assert(respawnedCar && respawnedCar.customColor === 0xffcb05 && respawnedCar.hasWingedLivery && respawnedCar.turboLevel === 1, 'Garage respawn mismatch');
 print('CHECK 5 PASSED: Persistent Save/Load round-trip & Garage respawn verified.');
