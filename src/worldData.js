@@ -37,6 +37,46 @@ export const MCITY_GRAVEL_ZONE = { minX: 455.0, maxX: 465.0, minZ: -636.5, maxZ:
 
 export const RIVER_Z = -300;
 export const RIVER_HALF_WIDTH = 33; // Z = -333 to -267
+export const RIVER_WATER_Y = -1.45;
+export const RIVER_BED_DEEP_Y = -2.45;
+
+// Real-world Argo Canoe Livery position on the North Bank below Wall/Bonisteel Blvd, west of Broadway
+export const ARGO_LIVERY_POS = {
+  x: -248.0,
+  z: -352.0,
+  rackX: -234.5,
+  rackZ: -340.5,
+  launchPadX: -230.0,
+  launchPadZ: -334.2,
+  waterLaunchX: -227.5,
+  waterLaunchZ: -319.5,
+};
+
+// Downstream Nichols Arboretum / Hospital river takeout & float-bonus milestone
+export const ARB_BEACH_TAKEOUT = {
+  x: 318.0,
+  z: -268.0,
+  triggerX: 268.0,
+  bonusCash: 350,
+};
+
+// Walkable low wooden riverside docks, stairs & sloped boat/tube launch ramps
+export const RIVER_DOCK_ZONES = [
+  // Argo Canoe Livery upper boardwalk & stairs stepping down to water dock
+  { id: 'argo_stairs', minX: -253.5, maxX: -235.5, minZ: -343.5, maxZ: -335.2, z0: -343.5, y0: 0.08, z1: -335.2, y1: -1.14 },
+  // Argo Canoe Livery waterside timber dock (0.31m above water surface — easy climb-out!)
+  { id: 'argo_dock', minX: -252.5, maxX: -235.5, minZ: -335.2, maxZ: -326.8, y: -1.14 },
+  // Argo Canoe Livery sloped timber & pebble launch ramp right into the Huron River
+  { id: 'argo_ramp', minX: -235.5, maxX: -224.5, minZ: -338.0, maxZ: -323.5, z0: -338.0, y0: 0.06, z1: -323.5, y1: -1.85 },
+  // Broadway / Kellogg North Bank timber wading dock
+  { id: 'kellogg_dock', minX: -188.5, maxX: -179.5, minZ: -334.6, maxZ: -327.6, y: -1.15 },
+  // Huron Towers North Bank riverside dock
+  { id: 'huron_towers_dock', minX: 91.5, maxX: 100.5, minZ: -334.6, maxZ: -327.5, y: -1.15 },
+  // Gallup Park Canoe Livery waterside dock step
+  { id: 'gallup_dock', minX: 170.5, maxX: 181.5, minZ: -335.5, maxZ: -327.6, y: -1.15 },
+  // Nichols Arboretum Beach wooden takeout dock
+  { id: 'arb_dock', minX: 322.5, maxX: 333.5, minZ: -272.6, maxZ: -264.5, y: -1.14 },
+];
 
 export const ROAD_WIDTH = 16;          // Asphalt width (-8.0 to +8.0 from centerline)
 export const SIDEWALK_WIDTH = 5.4;     // Wide walkable sidewalk on each side (8.0 to 13.4 from centerline)
@@ -672,9 +712,57 @@ export function isInHuronRiver(x, z) {
   return true;
 }
 
-// Compute exact ground / raised-sidewalk height at (x, z) so pedestrians & player walk up on the raised sidewalks!
+export function getRiverDockElevation(x, z) {
+  if (z < RIVER_Z - RIVER_HALF_WIDTH - 14 || z > RIVER_Z + RIVER_HALF_WIDTH + 10) return null;
+  for (let i = 0; i < RIVER_DOCK_ZONES.length; i++) {
+    const d = RIVER_DOCK_ZONES[i];
+    if (x >= d.minX && x <= d.maxX && z >= d.minZ && z <= d.maxZ) {
+      if (d.y !== undefined) return d.y;
+      const span = (d.z1 - d.z0) || 1;
+      const t = Math.max(0, Math.min(1, (z - d.z0) / span));
+      return d.y0 + (d.y1 - d.y0) * t;
+    }
+  }
+  return null;
+}
+
+export function getHuronRiverBedElevation(x, z) {
+  const dockY = getRiverDockElevation(x, z);
+  if (dockY !== null) return dockY;
+
+  const distFromCenter = Math.abs(z - RIVER_Z);
+  if (distFromCenter >= 34.5) return null;
+
+  // Natural sloped grassy & pebble riverbank from z = +/-34.5 (y = +0.04) down to shoreline z = +/-28.4 (y = -1.45)
+  if (distFromCenter >= 28.4) {
+    const t = (34.5 - distFromCenter) / (34.5 - 28.4);
+    return 0.04 + (RIVER_WATER_Y - 0.04) * t;
+  }
+  // Shallow wading pebble/sand shelf from +/-28.4 (y = -1.45) down to main channel +/-23.8 (y = -2.45)
+  if (distFromCenter >= 23.8) {
+    const t = (28.4 - distFromCenter) / (28.4 - 23.8);
+    return RIVER_WATER_Y + (RIVER_BED_DEEP_Y - RIVER_WATER_Y) * t;
+  }
+  return RIVER_BED_DEEP_Y;
+}
+
+export function getHuronRiverDepth(x, z, waterY = RIVER_WATER_Y) {
+  if (isOverBridgeDeck(x, z)) return 0;
+  const bedY = getHuronRiverBedElevation(x, z);
+  if (bedY === null) return 0;
+  return Math.max(0, waterY - bedY);
+}
+
+export function isSwimmableHuronRiver(x, z, waterY = RIVER_WATER_Y) {
+  return getHuronRiverDepth(x, z, waterY) >= 0.48;
+}
+
+// Compute exact ground / raised-sidewalk / sloped-riverbank height at (x, z)
 export function getSurfaceElevation(x, z) {
-  if (isInHuronRiver(x, z)) return -1.2;
+  if (!isOverBridgeDeck(x, z)) {
+    const riverBedY = getHuronRiverBedElevation(x, z);
+    if (riverBedY !== null) return riverBedY;
+  }
 
   const halfAsphalt = ROAD_WIDTH * 0.5;                // 8.0
   const outerSidewalk = halfAsphalt + SIDEWALK_WIDTH;  // 13.4

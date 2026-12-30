@@ -132,6 +132,11 @@ export class SoundEngine {
     this.jetpackToneFilter = null;
     this.jetpackToneGain = null;
 
+    this.riverNoiseSrc = null;
+    this.riverFilter = null;
+    this.riverGain = null;
+    this.riverPhase = 0;
+
     this.sirenOsc = null;
     this.sirenGain = null;
     this.sirenPhase = 0;
@@ -148,6 +153,8 @@ export class SoundEngine {
     this.lastTrunkThud = 0;
     this.lastPropKnock = 0;
     this.lastPotholeThud = 0;
+    this.lastWaterSplash = 0;
+    this.lastSwimStroke = 0;
 
     // Dedicated lookahead timer decoupled from requestAnimationFrame
     this._radioTimerId = null;
@@ -255,6 +262,21 @@ export class SoundEngine {
     this.jetpackToneFilter.connect(this.jetpackToneGain);
     this.jetpackToneGain.connect(this.master);
     this.jetpackOsc.start();
+
+    // Continuous Huron River Current & Gentle Rapids Ambient Loop
+    this.riverNoiseSrc = this.ctx.createBufferSource();
+    this.riverNoiseSrc.buffer = this._noiseBuffer;
+    this.riverNoiseSrc.loop = true;
+    this.riverFilter = this.ctx.createBiquadFilter();
+    this.riverFilter.type = 'bandpass';
+    this.riverFilter.frequency.value = 440;
+    this.riverFilter.Q.value = 0.85;
+    this.riverGain = this.ctx.createGain();
+    this.riverGain.gain.value = 0;
+    this.riverNoiseSrc.connect(this.riverFilter);
+    this.riverFilter.connect(this.riverGain);
+    this.riverGain.connect(this.master);
+    this.riverNoiseSrc.start();
 
     // Police Wail Siren Synth
     this.sirenOsc = this.ctx.createOscillator();
@@ -449,7 +471,7 @@ export class SoundEngine {
     };
   }
 
-  update(dt, inVehicle, speedRatio = 0, pitchMult = 1.0, aircraftState = null, jetpackState = null) {
+  update(dt, inVehicle, speedRatio = 0, pitchMult = 1.0, aircraftState = null, jetpackState = null, riverState = null) {
     if (!this.ready) return;
     const inAircraft = Boolean(aircraftState && aircraftState.active);
     this.inVehicle = Boolean(inVehicle || inAircraft);
@@ -504,6 +526,25 @@ export class SoundEngine {
       } else {
         this.jetpackGain.gain.setTargetAtTime(0, now, 0.06);
         this.jetpackToneGain.gain.setTargetAtTime(0, now, 0.06);
+      }
+    }
+
+    // Continuous Huron River Current & Gentle Whitewater Rapids Murmur
+    if (this.riverGain && this.riverFilter) {
+      if (riverState && (riverState.proximity > 0.01 || riverState.inWater || riverState.isTubing)) {
+        this.riverPhase += dt * 1.8;
+        const prox = Math.max(0, Math.min(1, riverState.proximity || 0));
+        const rapids = Math.max(0, Math.min(1, riverState.rapidsFactor || 0));
+        const swim = Math.max(0, Math.min(1, riverState.swimSpeedRatio || 0));
+        const immersion = (riverState.inWater || riverState.isTubing) ? 1.0 : 0.0;
+        const vehAtten = inAircraft ? 0.15 : inVehicle ? 0.55 : 1.0;
+
+        const baseGain = (prox * 0.026 + rapids * prox * 0.018 + immersion * 0.028 + swim * 0.014) * vehAtten;
+        const cutoff = 360 + rapids * 260 + immersion * 140 + Math.sin(this.riverPhase) * 45;
+        this.riverGain.gain.setTargetAtTime(Math.min(0.088, baseGain), now, 0.12);
+        this.riverFilter.frequency.setTargetAtTime(cutoff, now, 0.12);
+      } else {
+        this.riverGain.gain.setTargetAtTime(0, now, 0.15);
       }
     }
 
@@ -874,5 +915,43 @@ export class SoundEngine {
     this.tone(420, 0.09, 'triangle', 0.15, t0);
     this.tone(240, 0.14, 'triangle', 0.14, t0 + 0.07);
     this.noise(0.1, 0.1, 600, t0);
+  }
+
+  playWaterSplash(intensity = 0.55) {
+    if (!this.ready) return;
+    const now = this.ctx.currentTime;
+    if (now - this.lastWaterSplash < 0.12) return;
+    this.lastWaterSplash = now;
+
+    const clamped = Math.max(0.2, Math.min(1.0, intensity));
+    const vol = Math.min(0.32, 0.09 + clamped * 0.21);
+
+    // Layered water spray burst + low buoyant plunge bubble
+    this.noise(0.24 + clamped * 0.16, vol, 920 + clamped * 420, now);
+    this.noise(0.32 + clamped * 0.18, vol * 0.65, 420, now + 0.03);
+
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(175 + clamped * 35, now);
+    osc.frequency.exponentialRampToValueAtTime(64, now + 0.18);
+    g.gain.setValueAtTime(vol * 0.55, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.21);
+    osc.connect(g);
+    g.connect(this.master);
+    osc.start(now);
+    osc.stop(now + 0.23);
+  }
+
+  playSwimStroke(isFast = false) {
+    if (!this.ready) return;
+    const now = this.ctx.currentTime;
+    const minGap = isFast ? 0.22 : 0.34;
+    if (now - this.lastSwimStroke < minGap) return;
+    this.lastSwimStroke = now;
+
+    const dur = isFast ? 0.16 : 0.22;
+    const vol = isFast ? 0.072 : 0.052;
+    this.noise(dur, vol, isFast ? 880 : 660, now);
   }
 }

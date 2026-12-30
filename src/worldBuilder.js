@@ -10,8 +10,10 @@ import {
   ROAD_WIDTH,
   NODES,
   ROADS,
+  ARGO_LIVERY_POS,
   getSurfaceElevation,
 } from './worldData.js';
+import { buildHuronRiverEnvironment3D } from './huronRiver.js';
 import {
   buildRealisticStreetsAndSigns,
   advanceTrafficSignals,
@@ -51,7 +53,6 @@ import {
 import {
   buildGandyDancerDepot3D,
   buildDepotRailroadScene3D,
-  buildArgoCanoeLivery3D,
   buildHandsOnMuseumFirehouse3D,
   buildDetroitFillingStation3D,
   buildKerrytownConcertHouse3D,
@@ -347,8 +348,10 @@ export function createAnnArborWorldBuilder(scene) {
     { x: -250, z: 472,   r: 4.5 }, { x: 255,  z: 660,   r: 4.5 }, { x: 180,  z: 325,  r: 4.5 },
     { x: 32,   z: -362,  r: 4.5 }, { x: -222, z: 1126,  r: 4.5 }, { x: -12,  z: 102,  r: 4.5 },
     { x: 254,  z: -72,   r: 4.5 }, { x: -56,  z: 300,   r: 4.5 },
-    // Player spawn sidewalk clear zone
+    // Player spawn sidewalk clear zone & Argo Canoe Livery tube launch zones
     { x: 10.8, z: 52.0,  r: 3.5 },
+    { x: ARGO_LIVERY_POS.rackX, z: ARGO_LIVERY_POS.rackZ, r: 4.2 },
+    { x: ARGO_LIVERY_POS.launchPadX, z: ARGO_LIVERY_POS.launchPadZ, r: 4.2 },
   ];
 
   function isBlockedBySafetyFilter(x, z, r) {
@@ -630,112 +633,6 @@ export function createAnnArborWorldBuilder(scene) {
   southGround.receiveShadow = true;
   worldGroup.add(southGround);
 
-  const riverBed = new THREE.Mesh(
-    new THREE.BoxGeometry(terrainSpanW, 1, RIVER_HALF_WIDTH * 2 + 12),
-    new THREE.MeshStandardMaterial({ color: 0x152c26, roughness: 0.95 })
-  );
-  riverBed.position.set(terrainCenterX, -2.6, RIVER_Z);
-  worldGroup.add(riverBed);
-
-  const waterMat = new THREE.MeshStandardMaterial({
-    color: 0x0f6b99,
-    roughness: 0.08,
-    metalness: 0.72,
-    transparent: true,
-    opacity: 0.92,
-  });
-  const waterMesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(terrainSpanW, RIVER_HALF_WIDTH * 2 + 4, 34, 4),
-    waterMat
-  );
-  waterMesh.rotation.x = -Math.PI / 2;
-  waterMesh.position.set(terrainCenterX, -1.35, RIVER_Z);
-  worldGroup.add(waterMesh);
-
-  // Sculpted 3D Cut-Limestone Huron River Quays, Waterfront Promenades & Wrought-Iron Divider Barriers!
-  // Eliminates coplanar riverbank Z-fighting and physically blocks vehicles & players from falling into the river!
-  const quayPaverMat = getMasonryMaterial('#8c4637', '#59271d', { style: 'brick', repeatX: 12, repeatY: 2 });
-  const quaySpans = [
-    [WORLD_BOUNDS.minX - 15, -121.2], // West of Broadway Bridge (Amtrak, Argo, West North Campus)
-    [-98.8,  10.0],                   // Broadway Bridge to Huron River Stunt Ramp gap
-    [26.0,   228.8],                  // Huron River Stunt Ramp gap to Fuller Rd Bridge (Gandy Dancer, Medical Bluff)
-    [251.2,  WORLD_BOUNDS.maxX + 15], // East of Fuller Rd Bridge (Huron Towers, Gallup Park & Nichols Arboretum)
-  ];
-
-  for (const bankDir of [-1, 1]) {
-    // bankDir = -1 -> North Bank (z = -334.2); bankDir = +1 -> South Bank (z = -265.8)
-    const zQuay = RIVER_Z + bankDir * (RIVER_HALF_WIDTH + 1.2);
-    const zWalk = zQuay + bankDir * 1.85;
-
-    for (const [x0, x1] of quaySpans) {
-      const spanW = x1 - x0;
-      const cx = (x0 + x1) / 2;
-
-      // 1. Deep Cut-Limestone Seawall Bulkhead plunging cleanly into the river bed (y = -2.35..+0.28)
-      const seawall = new THREE.Mesh(new THREE.BoxGeometry(spanW, 2.63, 2.1), ARCH_MATS.limestone);
-      seawall.position.set(cx, -1.035, zQuay);
-      seawall.receiveShadow = true;
-      worldGroup.add(seawall);
-
-      // 2. Raised Brick Waterfront Quay Promenade Walk (y_top = +0.18 — cleanly above y = 0.00 grass, zero Z-fighting!)
-      const promenade = new THREE.Mesh(new THREE.BoxGeometry(spanW, 0.18, 3.1), quayPaverMat);
-      promenade.position.set(cx, 0.09, zWalk);
-      promenade.receiveShadow = true;
-      worldGroup.add(promenade);
-
-      // 3. Stone Parapet Divider Knee-Wall + White Limestone Coping Ledge (y = 0.28..0.98)
-      const kneeWall = new THREE.Mesh(new THREE.BoxGeometry(spanW, 0.62, 0.86), ARCH_MATS.limestone);
-      kneeWall.position.set(cx, 0.59, zQuay);
-      kneeWall.castShadow = false;
-      kneeWall.receiveShadow = true;
-      const coping = new THREE.Mesh(new THREE.BoxGeometry(spanW + 0.2, 0.14, 1.06), ARCH_MATS.limestoneLight);
-      coping.position.set(cx, 0.96, zQuay);
-      coping.castShadow = false;
-      worldGroup.add(kneeWall, coping);
-
-      // 4. Twin Dark Wrought-Iron Ornamental River Guardrails above the Stone Parapet (y = 1.16 & 1.32)
-      for (const ry of [1.16, 1.32]) {
-        const rail = new THREE.Mesh(new THREE.BoxGeometry(spanW - 0.6, 0.07, 0.09), ARCH_MATS.darkIron);
-        rail.position.set(cx, ry, zQuay);
-        worldGroup.add(rail);
-      }
-
-      // 5. Rhythmic Sculpted Limestone Bollard Pillars & Warm Waterfront Heritage Globe Lanterns!
-      const numPillars = Math.max(2, Math.round(spanW / 14));
-      for (let i = 0; i <= numPillars; i++) {
-        const px = x0 + 0.6 + (i / numPillars) * (spanW - 1.2);
-        const pillar = new THREE.Mesh(new THREE.BoxGeometry(1.12, 1.18, 1.18), ARCH_MATS.limestoneLight);
-        pillar.position.set(px, 0.87, zQuay);
-        pillar.castShadow = false;
-        worldGroup.add(pillar);
-
-        if (i % 3 === 0) {
-          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 1.55, 8), ARCH_MATS.darkIron);
-          post.position.set(px, 2.22, zQuay);
-          const globe = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 8), ARCH_MATS.warmWindowGlass);
-          globe.position.set(px, 3.08, zQuay);
-          worldGroup.add(post, globe);
-        }
-      }
-
-      // 6. Solid Quay Barrier Collider so vehicles & pedestrians cannot fall into the Huron River!
-      colliders.push({
-        minX: x0,
-        maxX: x1,
-        minZ: zQuay - 0.95,
-        maxZ: zQuay + 0.95,
-        height: 5.5,
-        label: 'Huron River Quay',
-      });
-    }
-  }
-
-  animated.push({
-    update(t) {
-      waterMesh.position.y = -1.35 + Math.sin(t * 1.9) * 0.07;
-    },
-  });
-
   // Outer world boundary walls
   const B = WORLD_BOUNDS;
   colliders.push({ minX: B.minX - 20, maxX: B.minX, minZ: B.minZ, maxZ: B.maxZ, height: 30, label: 'West Border' });
@@ -796,6 +693,17 @@ export function createAnnArborWorldBuilder(scene) {
       kind: 'tree',
     });
   }
+
+  // 2C. FLOWING HURON RIVER, NATURAL SLOPED RIVERBANKS, BRIDGE PIERS & ARGO CANOE LIVERY (WEST OF BROADWAY)
+  buildHuronRiverEnvironment3D({
+    worldGroup,
+    placeLandmark3D,
+    colliders,
+    animated,
+    makeLabelTexture,
+    addTree,
+    registerCircleCollider,
+  });
 
   // 3. CENTRAL CAMPUS — TRUE 3D MULTI-PART ARCHITECTURAL LANDMARKS!
   const diagLawnMat = createTiledPbrMaterial('grass', {
@@ -1426,11 +1334,6 @@ export function createAnnArborWorldBuilder(scene) {
   buildDepotRailroadScene3D(worldGroup, makeLabelTexture);
   colliders.push({
     minX: -34.5, maxX: -9.5, minZ: -261.3, maxZ: -257.7, height: 6, label: 'Wolverine Passenger Coach',
-  });
-
-  placeLandmark3D(buildArgoCanoeLivery3D(makeLabelTexture), {
-    x: -196, z: -248, w: 22, d: 11, h: 10,
-    label: 'Argo Canoe Livery', minimapColor: '#059669',
   });
 
   buildKerrytownMarketCourtyardDetails(worldGroup, makeLabelTexture, props, registerCircleCollider);

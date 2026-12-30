@@ -17,7 +17,7 @@ export const WEAPON_SPAWNS = [
 
   // Sawed-Off Shotgun
   { weaponId: 'shotgun',  x: -270.5, z: 18.0,   location: '8 Ball Saloon Back Alley' },
-  { weaponId: 'shotgun',  x: -196.0, z: -257.0, location: 'Argo Canoe Livery Dock' },
+  { weaponId: 'shotgun',  x: -246.0, z: -343.8, location: 'Argo Canoe Livery Dock' },
   { weaponId: 'shotgun',  x: -155.0, z: 205.0,  location: "Behind Maize 'n' Spray" },
 
   // Rapid SMG
@@ -37,7 +37,7 @@ export const WEAPON_SPAWNS = [
 
 // 32 Classic GTA III / Vice City Hidden Packages tucked in obscure alleys, courtyards & quiet map edges across Ann Arbor!
 export const HIDDEN_PACKAGE_SPOTS = [
-  { id: 1,  x: -215.0, z: -258.5, hint: 'Behind Argo Canoe Livery West Corner' },
+  { id: 1,  x: -261.5, z: -354.0, hint: 'Behind Argo Canoe Livery West Corner' },
   { id: 2,  x: -159.0, z: -96.0,  hint: 'Pretzel Bell / Justice Center Back Alley' },
   { id: 3,  x: -352.0, z: -75.0,  hint: 'West Alley Behind The Earle' },
   { id: 4,  x: -162.5, z: 15.0,   hint: 'Jolly Pumpkin & AADL Back Alley' },

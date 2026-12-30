@@ -1178,9 +1178,9 @@ export class MinimapRenderer {
       ctx.fillRect(245 * scale, -245 * scale, 210 * scale, 475 * scale);
     }
 
-    // Huron River + subtle shoreline border
+    // Huron River + natural grassy/pebble shoreline border & sandy beach access points
     if (detailed) {
-      ctx.fillStyle = '#94a3b8';
+      ctx.fillStyle = '#4e6b48';
       ctx.fillRect(
         WORLD_BOUNDS.minX * scale,
         (RIVER_Z - RIVER_HALF_WIDTH - 2.2) * scale,
@@ -1195,6 +1195,13 @@ export class MinimapRenderer {
       (WORLD_BOUNDS.maxX - WORLD_BOUNDS.minX) * scale,
       RIVER_HALF_WIDTH * 2 * scale
     );
+    if (detailed) {
+      ctx.fillStyle = '#d6c094';
+      ctx.fillRect(-253 * scale, -335.5 * scale, 30 * scale, 3.2 * scale); // Argo Canoe Livery launch shore
+      ctx.fillRect(-193 * scale, -335.2 * scale, 22 * scale, 2.8 * scale); // Broadway / Kellogg landing
+      ctx.fillRect(72 * scale, -335.2 * scale, 32 * scale, 2.8 * scale);   // Huron Towers north bank pull-off
+      ctx.fillRect(286 * scale, -268.0 * scale, 60 * scale, 3.4 * scale);  // Nichols Arboretum River Beach
+    }
 
     // The Diag, Multi-Block North Campus Quad (Gerstacker Grove), Burns Park, Buhr Park & South Side UM Golf Course highlights
     ctx.fillStyle = '#254f2c';

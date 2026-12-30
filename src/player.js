@@ -1,7 +1,29 @@
 import * as THREE from 'three';
-import { RIVER_Z, RIVER_HALF_WIDTH, isInHuronRiver, getSurfaceElevation } from './worldData.js';
+import {
+  RIVER_Z,
+  RIVER_HALF_WIDTH,
+  RIVER_WATER_Y,
+  isInHuronRiver,
+  getSurfaceElevation,
+  getHuronRiverDepth,
+} from './worldData.js';
 import { updateContactShadow } from './environment.js';
-import { buildRealisticCharacter, animateCharacterRig, applyMotorcycleRiderPose, resetCharacterPose } from './characterModel.js';
+import {
+  buildRealisticCharacter,
+  animateCharacterRig,
+  applyMotorcycleRiderPose,
+  applySwimmingPose,
+  applyTubingPose,
+  resetCharacterPose,
+} from './characterModel.js';
+import {
+  HURON_RIVER_BOULDERS,
+  HURON_BRIDGE_PIERS,
+  INNER_TUBE_PALETTE,
+  buildInnerTubeMesh,
+  buildWaterRippleRingsMesh,
+  getHuronRiverWaterLevel,
+} from './huronRiver.js';
 
 // Classic GTA Arsenal: Player starts UNARMED (Fists only)!
 // All melee weapons and firearms must be discovered & picked up around Ann Arbor!
@@ -160,12 +182,27 @@ export class PlayerController {
     this.inAircraft = null;
     this.aircraftMgr = null;
     this.jetpackMgr = null;
+    this.huronRiverMgr = null;
     this.hasJetpack = false;
     this.jetpackAirborne = false;
     this.isParachuting = false;
     this.parachuteSpeed = 0;
     this.parachuteMesh = buildParachuteCanopyMesh();
     this.mesh.add(this.parachuteMesh);
+
+    // Huron River swimming, wading & inner-tube floating state
+    this.isSwimming = false;
+    this.isWading = false;
+    this.isTubing = false;
+    this.swimCycle = 0;
+    this.currentSwimSpeed = 0;
+    this.swimStrokeSfxTimer = 0;
+    this.activeTubePalette = INNER_TUBE_PALETTE[0];
+    this.innerTubeVisual = buildInnerTubeMesh(this.activeTubePalette);
+    this.innerTubeVisual.group.visible = false;
+    this.mesh.add(this.innerTubeVisual.group);
+    this.waterRipples = buildWaterRippleRingsMesh();
+    scene.add(this.waterRipples.root);
 
     this.weaponIndex = 0;
     this.weapons = WEAPONS.map((w) => ({ ...w }));
@@ -206,11 +243,86 @@ export class PlayerController {
     if (this.parachuteMesh) {
       this.mesh.add(this.parachuteMesh);
     }
+    if (this.innerTubeVisual?.group) {
+      this.mesh.add(this.innerTubeVisual.group);
+      this.innerTubeVisual.group.visible = Boolean(this.isTubing);
+    }
     this.scene.add(this.mesh);
     if (this.hasJetpack && this.jetpackMgr) {
       this.jetpackMgr.syncPlayerOutfit(this);
     }
     this.syncWeaponVisual();
+  }
+
+  equipInnerTubeVisual(palette = INNER_TUBE_PALETTE[0]) {
+    this.activeTubePalette = palette;
+    if (this.innerTubeVisual) {
+      this.innerTubeVisual.mainMat.color.setHex(palette.main);
+      this.innerTubeVisual.accentMat.color.setHex(palette.accent);
+      if (this.innerTubeVisual.group.parent !== this.mesh) {
+        this.mesh.add(this.innerTubeVisual.group);
+      }
+      this.innerTubeVisual.group.position.set(0, 0.04, 0);
+      this.innerTubeVisual.group.visible = true;
+    }
+    if (this.rig?.weaponProp) this.rig.weaponProp.visible = false;
+    if (this.rig?.contactShadow) this.rig.contactShadow.visible = false;
+  }
+
+  clearInnerTubeVisual() {
+    if (this.innerTubeVisual?.group) {
+      this.innerTubeVisual.group.visible = false;
+      this.innerTubeVisual.group.rotation.set(0, 0, 0);
+    }
+    resetCharacterPose(this.rig);
+    this.syncWeaponVisual();
+    if (this.rig?.contactShadow && !this.isSwimming) {
+      this.rig.contactShadow.visible = true;
+    }
+  }
+
+  _updateWaterRipples(waterY, active, intensity = 1.0) {
+    if (!this.waterRipples) return;
+    if (!active) {
+      this.waterRipples.root.visible = false;
+      return;
+    }
+    this.waterRipples.root.visible = true;
+    this.waterRipples.root.position.set(this.x, waterY + 0.026, this.z);
+    const rate = 0.72 + intensity * 0.65;
+    for (const r of this.waterRipples.rings) {
+      const p = (this.idleClock * rate + r.phase) % 1;
+      const sc = 0.68 + p * (1.25 + intensity * 0.55);
+      r.mesh.scale.set(sc, sc, 1);
+      r.mat.opacity = (1 - p) * (0.28 + intensity * 0.22);
+    }
+  }
+
+  _resolveRiverBoulderCollisions(pr = 0.68) {
+    for (let i = 0; i < HURON_RIVER_BOULDERS.length; i++) {
+      const rb = HURON_RIVER_BOULDERS[i];
+      const minD = Math.max(rb.rx, rb.rz) * 0.84 + pr;
+      const dx = this.x - rb.x;
+      const dz = this.z - rb.z;
+      const dSq = dx * dx + dz * dz;
+      if (dSq < minD * minD) {
+        const d = Math.sqrt(dSq) || 0.001;
+        this.x = rb.x + (dx / d) * minD;
+        this.z = rb.z + (dz / d) * minD;
+      }
+    }
+    for (let i = 0; i < HURON_BRIDGE_PIERS.length; i++) {
+      const bp = HURON_BRIDGE_PIERS[i];
+      const minD = bp.r + pr;
+      const dx = this.x - bp.x;
+      const dz = this.z - bp.z;
+      const dSq = dx * dx + dz * dz;
+      if (dSq < minD * minD) {
+        const d = Math.sqrt(dSq) || 0.001;
+        this.x = bp.x + (dx / d) * minD;
+        this.z = bp.z + (dz / d) * minD;
+      }
+    }
   }
 
   syncWeaponVisual() {
@@ -306,10 +418,6 @@ export class PlayerController {
     if (this.inVehicle || this.inAircraft) return false;
     this.x += pushX;
     this.z += pushZ;
-
-    if (isInHuronRiver(this.x, this.z)) {
-      this.z = this.z < RIVER_Z ? RIVER_Z - RIVER_HALF_WIDTH - 2.5 : RIVER_Z + RIVER_HALF_WIDTH + 2.5;
-    }
 
     const pr = 0.75;
     for (const c of this.world.colliders) {
@@ -412,6 +520,11 @@ export class PlayerController {
   }
 
   tryEnterOrExitVehicle(pedMgr, onCrime) {
+    if (this.isTubing && this.huronRiverMgr) {
+      this.huronRiverMgr.stopTubing(this);
+      return;
+    }
+
     if (this.inAircraft && this.aircraftMgr) {
       this.aircraftMgr.exitOrBailoutAircraft(this);
       return;
@@ -466,6 +579,13 @@ export class PlayerController {
 
     if (this.hasJetpack && this.jetpackMgr) {
       this.jetpackMgr.dropJetpack(this, { dropPickup: true, silent: false, reason: 'vehicle' });
+    }
+    if (this.isSwimming || this.isWading) {
+      this.isSwimming = false;
+      this.isWading = false;
+      this.currentSwimSpeed = 0;
+      this._updateWaterRipples(RIVER_WATER_Y, false);
+      resetCharacterPose(this.rig);
     }
 
     if (target.hasDriver) {
@@ -534,8 +654,19 @@ export class PlayerController {
       this.syncWeaponVisual();
       this.mesh.visible = true;
     }
+    this.isSwimming = false;
+    this.isWading = false;
+    this.isTubing = false;
+    this._updateWaterRipples(RIVER_WATER_Y, false);
+    this.audio?.playWaterSplash?.(0.95);
     this.vehicleMgr.removeVehicle(v);
     this.z = this.z < RIVER_Z ? RIVER_Z - RIVER_HALF_WIDTH - 5 : RIVER_Z + RIVER_HALF_WIDTH + 5;
+    const pr = 0.9;
+    for (const c of this.world.colliders) {
+      if (this.x + pr > c.minX && this.x - pr < c.maxX && this.z + pr > c.minZ && this.z - pr < c.maxZ) {
+        this.z = this.z < RIVER_Z ? c.minZ - pr - 0.3 : c.maxZ + pr + 0.3;
+      }
+    }
     this.y = getSurfaceElevation(this.x, this.z);
     this.vy = 0;
     this.mesh.position.set(this.x, this.y, this.z);
@@ -543,7 +674,7 @@ export class PlayerController {
   }
 
   fireOrSwing(pedMgr, onCrime) {
-    if (this.inVehicle || this.attackTimer > 0) return;
+    if (this.inVehicle || this.isSwimming || this.isTubing || this.attackTimer > 0) return;
     const w = this.currentWeapon;
     if (!w.infinite && w.ammo <= 0) {
       const fallbackIdx = this.weapons[1]?.unlocked ? 1 : 0;
@@ -746,15 +877,19 @@ export class PlayerController {
         this.parachuteMesh.rotation.z = -turn * 0.24;
       }
 
-      const paraGroundY = getSurfaceElevation(this.x, this.z);
+      const paraWaterY = getHuronRiverWaterLevel(this.idleClock);
+      const paraRiverDepth = getHuronRiverDepth(this.x, this.z, paraWaterY);
+      const paraGroundY = paraRiverDepth >= 0.50 ? paraWaterY : getSurfaceElevation(this.x, this.z);
       if (this.y <= paraGroundY + 0.08) {
         this.stopParachute();
-        if (isInHuronRiver(this.x, this.z)) {
-          this.z = this.z < RIVER_Z ? RIVER_Z - RIVER_HALF_WIDTH - 3.0 : RIVER_Z + RIVER_HALF_WIDTH + 3.0;
-        }
-        this.y = getSurfaceElevation(this.x, this.z);
+        this.y = paraGroundY;
         this.vy = 0;
-        this.audio.playCurbThump(0.45);
+        if (paraRiverDepth >= 0.50) {
+          this.isSwimming = true;
+          this.audio?.playWaterSplash?.(0.75);
+        } else {
+          this.audio.playCurbThump(0.45);
+        }
       }
 
       animateCharacterRig(this.rig, {
@@ -780,22 +915,140 @@ export class PlayerController {
     }
 
     if (this.hasJetpack && this.jetpackMgr) {
+      this._updateWaterRipples(RIVER_WATER_Y, false);
       this.jetpackMgr.updateFlight(dt, this, input, cameraYaw, pedMgr, onCrime);
+      return;
+    }
+
+    // Active Huron River Inner-Tube Floating Pose & Ripple Rings
+    const waterY = getHuronRiverWaterLevel(this.idleClock);
+    if (this.isTubing) {
+      const steer = this.huronRiverMgr ? this.huronRiverMgr.steerSmooth : 0;
+      applyTubingPose(this.rig, { steerSmooth: steer, bobTime: this.idleClock });
+      if (this.innerTubeVisual?.group) {
+        this.innerTubeVisual.group.visible = true;
+        this.innerTubeVisual.group.rotation.z = -steer * 0.14 + Math.sin(this.idleClock * 2.3) * 0.05;
+        this.innerTubeVisual.group.rotation.x = Math.cos(this.idleClock * 2.0) * 0.05;
+      }
+      if (this.rig?.contactShadow) this.rig.contactShadow.visible = false;
+      if (this.rig?.weaponProp) this.rig.weaponProp.visible = false;
+      this.mesh.position.set(this.x, this.y, this.z);
+      this.mesh.rotation.y = this.heading;
+      this._updateWaterRipples(waterY, true, 0.85 + Math.abs(steer) * 0.45);
       return;
     }
 
     const moveForward = (input.forward ? 1 : 0) - (input.backward ? 1 : 0);
     const moveRight = (input.right ? 1 : 0) - (input.left ? 1 : 0);
 
+    // Check Huron River depth before movement to smoothly enter/continue swimming mode!
+    const preRiverDepth = getHuronRiverDepth(this.x, this.z, waterY);
+    const wasSwimming = this.isSwimming;
+    const shouldSwim = wasSwimming
+      ? (preRiverDepth >= 0.42 && this.y <= waterY + 0.55)
+      : (preRiverDepth >= 0.50 && this.y <= waterY + 0.25);
+
+    if (shouldSwim) {
+      if (!wasSwimming) {
+        this.isSwimming = true;
+        this.isWading = false;
+        this.audio?.playWaterSplash?.(this.vy < -3.0 ? 0.78 : 0.45);
+        this.vy = 0;
+      }
+
+      let swimSpeed = 0;
+      if (moveForward !== 0 || moveRight !== 0) {
+        const inputAngle = Math.atan2(moveRight, moveForward);
+        this.heading = cameraYaw - inputAngle;
+        swimSpeed = (input.sprint ? 10.4 : 6.4) * (this.sprintMult || 1.0);
+        this.x += Math.sin(this.heading) * swimSpeed * dt;
+        this.z += Math.cos(this.heading) * swimSpeed * dt;
+        this.swimCycle += dt * (input.sprint ? 9.6 : 5.8);
+
+        this.swimStrokeSfxTimer -= dt;
+        if (this.swimStrokeSfxTimer <= 0) {
+          this.audio?.playSwimStroke?.(Boolean(input.sprint));
+          this.swimStrokeSfxTimer = input.sprint ? 0.29 : 0.44;
+        }
+      } else {
+        this.swimCycle += dt * 2.4;
+      }
+
+      // Gentle downstream Huron River drift (+X East)
+      this.x += 0.82 * dt;
+      this.currentSwimSpeed = swimSpeed;
+
+      // Apply residual knockback if any
+      if (Math.abs(this.knockbackVx) > 0.05 || Math.abs(this.knockbackVz) > 0.05) {
+        this.x += this.knockbackVx * dt;
+        this.z += this.knockbackVz * dt;
+        const kbDamp = Math.max(0, 1 - 7.5 * dt);
+        this.knockbackVx *= kbDamp;
+        this.knockbackVz *= kbDamp;
+      }
+
+      const prSwim = 0.72;
+      for (const c of this.world.colliders) {
+        if (this.y > c.height) continue;
+        const cx = Math.max(c.minX, Math.min(this.x, c.maxX));
+        const cz = Math.max(c.minZ, Math.min(this.z, c.maxZ));
+        const dx = this.x - cx;
+        const dz = this.z - cz;
+        const dSq = dx * dx + dz * dz;
+        if (dSq < prSwim * prSwim) {
+          const d = Math.sqrt(dSq) || 0.001;
+          this.x = cx + (dx / d) * prSwim;
+          this.z = cz + (dz / d) * prSwim;
+        }
+      }
+      this.resolvePropCollisions(0.65);
+      this._resolveRiverBoulderCollisions(0.68);
+
+      // Effortless climb/wade out onto any sloped bank, beach, launch ramp, or low wooden dock!
+      const postRiverDepth = getHuronRiverDepth(this.x, this.z, waterY);
+      if (postRiverDepth < 0.42) {
+        this.isSwimming = false;
+        this.isWading = postRiverDepth > 0.06;
+        this.currentSwimSpeed = 0;
+        this.y = getSurfaceElevation(this.x, this.z);
+        this.vy = input.jump ? 5.5 : 0;
+        resetCharacterPose(this.rig);
+        this.syncWeaponVisual();
+        if (this.rig?.contactShadow) this.rig.contactShadow.visible = true;
+      } else {
+        this.y += (waterY - this.y) * Math.min(1, 14 * dt);
+        if (this.rig?.weaponProp) this.rig.weaponProp.visible = false;
+        if (this.rig?.contactShadow) this.rig.contactShadow.visible = false;
+        applySwimmingPose(this.rig, {
+          swimCycle: this.swimCycle,
+          speed: swimSpeed,
+          isFast: Boolean(input.sprint && swimSpeed > 0),
+          idleTime: this.idleClock,
+        });
+        this._updateWaterRipples(waterY, true, swimSpeed > 0 ? (input.sprint ? 1.35 : 0.95) : 0.55);
+        this.mesh.position.set(this.x, this.y, this.z);
+        this.mesh.rotation.y = this.heading;
+        return;
+      }
+    } else if (wasSwimming) {
+      this.isSwimming = false;
+      this.currentSwimSpeed = 0;
+      resetCharacterPose(this.rig);
+      this.syncWeaponVisual();
+      if (this.rig?.contactShadow) this.rig.contactShadow.visible = true;
+    }
+
     let currentSpeed = 0;
+    const preWading = preRiverDepth > 0.06 && this.y <= waterY + 0.18;
+    const wadeDrag = preWading ? 0.84 : 1.0;
     if (moveForward !== 0 || moveRight !== 0) {
       const inputAngle = Math.atan2(moveRight, moveForward);
       this.heading = cameraYaw - inputAngle;
 
-      currentSpeed = (input.sprint ? 17.5 : 10.5) * (this.sprintMult || 1.0);
+      currentSpeed = (input.sprint ? 17.5 : 10.5) * (this.sprintMult || 1.0) * wadeDrag;
       this.x += Math.sin(this.heading) * currentSpeed * dt;
       this.z += Math.cos(this.heading) * currentSpeed * dt;
-      this.walkCycle += dt * (input.sprint ? 15.5 : 9.8);
+      this.walkCycle += dt * (input.sprint ? 15.5 : 9.8) * wadeDrag;
     }
 
     if (Math.abs(this.knockbackVx) > 0.05 || Math.abs(this.knockbackVz) > 0.05) {
@@ -807,28 +1060,6 @@ export class PlayerController {
     } else {
       this.knockbackVx = 0;
       this.knockbackVz = 0;
-    }
-
-    const groundY = getSurfaceElevation(this.x, this.z);
-
-    if (input.jump && this.y <= groundY + 0.04) {
-      this.vy = 11.5;
-      this.audio.playJump();
-    }
-
-    if (this.y > groundY || this.vy > 0) {
-      this.y += this.vy * dt;
-      this.vy -= 30 * dt;
-      if (this.y <= groundY) {
-        this.y = groundY;
-        this.vy = 0;
-      }
-    } else {
-      this.y += (groundY - this.y) * Math.min(1, 18 * dt);
-    }
-
-    if (isInHuronRiver(this.x, this.z)) {
-      this.z = this.z < RIVER_Z ? RIVER_Z - RIVER_HALF_WIDTH - 2.5 : RIVER_Z + RIVER_HALF_WIDTH + 2.5;
     }
 
     const pr = 0.75;
@@ -846,6 +1077,69 @@ export class PlayerController {
       }
     }
     this.resolvePropCollisions(0.65);
+
+    const groundY = getSurfaceElevation(this.x, this.z);
+    const postDepth = getHuronRiverDepth(this.x, this.z, waterY);
+
+    // Smooth instant transition if walking/jumping from bank into swimmable river depth this frame!
+    if (postDepth >= 0.50 && this.y <= waterY + 0.28 && this.vy <= 0.5) {
+      this.isSwimming = true;
+      this.isWading = false;
+      this.audio?.playWaterSplash?.(this.vy < -3.0 ? 0.78 : 0.45);
+      this.vy = 0;
+      this.y = waterY;
+      if (this.rig?.weaponProp) this.rig.weaponProp.visible = false;
+      if (this.rig?.contactShadow) this.rig.contactShadow.visible = false;
+      applySwimmingPose(this.rig, {
+        swimCycle: this.swimCycle,
+        speed: currentSpeed * 0.6,
+        isFast: Boolean(input.sprint && currentSpeed > 0),
+        idleTime: this.idleClock,
+      });
+      this._updateWaterRipples(waterY, true, 0.95);
+      this.mesh.position.set(this.x, this.y, this.z);
+      this.mesh.rotation.y = this.heading;
+      return;
+    }
+
+    if (input.jump && this.y <= groundY + 0.06) {
+      this.vy = 11.5;
+      this.audio.playJump();
+    }
+
+    if (this.y > groundY || this.vy > 0) {
+      this.y += this.vy * dt;
+      this.vy -= 30 * dt;
+      if (postDepth >= 0.50 && this.y <= waterY + 0.12 && this.vy < 0) {
+        // Plunged from a jump or bridge into deep Huron River water -> zero fall damage, enter swim!
+        this.isSwimming = true;
+        this.isWading = false;
+        this.y = waterY;
+        this.audio?.playWaterSplash?.(Math.min(1.0, 0.5 + Math.abs(this.vy) * 0.04));
+        this.vy = 0;
+        if (this.rig?.weaponProp) this.rig.weaponProp.visible = false;
+        if (this.rig?.contactShadow) this.rig.contactShadow.visible = false;
+        applySwimmingPose(this.rig, {
+          swimCycle: this.swimCycle,
+          speed: currentSpeed * 0.5,
+          isFast: Boolean(input.sprint),
+          idleTime: this.idleClock,
+        });
+        this._updateWaterRipples(waterY, true, 1.15);
+        this.mesh.position.set(this.x, this.y, this.z);
+        this.mesh.rotation.y = this.heading;
+        return;
+      }
+      if (this.y <= groundY) {
+        this.y = groundY;
+        this.vy = 0;
+      }
+    } else {
+      this.y += (groundY - this.y) * Math.min(1, 18 * dt);
+    }
+
+    this.isWading = postDepth > 0.06 && this.y <= waterY + 0.18;
+    this._updateWaterRipples(waterY, this.isWading, currentSpeed > 0 ? 0.72 : 0.35);
 
     if (input.attack) {
       this.fireOrSwing(pedMgr, onCrime);

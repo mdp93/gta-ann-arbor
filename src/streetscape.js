@@ -1074,9 +1074,10 @@ export function buildRealisticStreetsAndSigns(worldGroup, colliders, props = [],
       }
     } else {
       // Steel Arch Huron River Bridges with Raised Pedestrian Sidewalk Decks Inside Steel Guardrails!
+      // Slimmed under-deck girder depth gives full headroom for swimmers & tubers floating underneath!
       const bridgeLen = RIVER_HALF_WIDTH * 2 + 20;
-      const deck = new THREE.Mesh(new THREE.BoxGeometry(ROAD_WIDTH + 8.4, 1.1, bridgeLen), bridgeConcreteMat);
-      deck.position.set(cx, -0.4, RIVER_Z);
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(ROAD_WIDTH + 8.4, 0.44, bridgeLen), bridgeConcreteMat);
+      deck.position.set(cx, -0.07, RIVER_Z);
       worldGroup.add(deck);
 
       // Raised bridge pedestrian walkways on left & right
@@ -1110,10 +1111,10 @@ export function buildRealisticStreetsAndSigns(worldGroup, colliders, props = [],
         worldGroup.add(archTop);
       }
 
-      for (const pz of [RIVER_Z - 18, RIVER_Z + 18]) {
-        for (const px of [cx - 5, cx + 5]) {
-          const pier = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.5, 3.4, 12), bridgeConcreteMat);
-          pier.position.set(px, -1.8, pz);
+      for (const pz of [RIVER_Z - 17.5, RIVER_Z + 17.5]) {
+        for (const px of [cx - 5.2, cx + 5.2]) {
+          const pier = new THREE.Mesh(new THREE.CylinderGeometry(1.75, 2.05, 2.5, 12), bridgeConcreteMat);
+          pier.position.set(px, -1.45, pz);
           worldGroup.add(pier);
         }
       }
@@ -1215,7 +1216,8 @@ export function buildRealisticStreetsAndSigns(worldGroup, colliders, props = [],
   addDistrictGuideSign(-148, -234, 0, 'AMTRAK STATION (ARB)', '325 DEPOT ST • WOLVERINE LINE');
   addDistrictGuideSign(-12.2, -45, Math.PI / 2, 'STATE ST THEATERS', 'STATE THEATRE • MICHIGAN THEATER • M-DEN');
   addDistrictGuideSign(-98, -207, 0, 'KERRYTOWN MARKET', "FARMERS MARKET • ZINGERMAN'S • BRAUN CT");
-  addDistrictGuideSign(-52, -234, 0, 'HISTORIC DEPOT ST', 'THE GANDY DANCER • ARGO CANOE LIVERY');
+  addDistrictGuideSign(-52, -234, 0, 'HISTORIC DEPOT ST', 'THE GANDY DANCER • RIVERFRONT TRAIL');
+  addDistrictGuideSign(-222, -366.8, Math.PI, '← ARGO CANOE LIVERY', 'HURON RIVER TUBING • KAYAK LAUNCH');
   addDistrictGuideSign(-98, -238, 0, '↑ BROADWAY BRIDGE', 'TO NORTH CAMPUS & LURIE TOWER');
   addDistrictGuideSign(228, -238, 0, '↑ FULLER RD BRIDGE', 'TO NORTH CAMPUS & BEYSTER EECS');
   addDistrictGuideSign(-12, 226, Math.PI / 2, '↓ STADIUM DISTRICT', 'THE BIG HOUSE • CRISLER • MAIZE N SPRAY');

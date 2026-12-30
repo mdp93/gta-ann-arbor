@@ -83,6 +83,7 @@ MODULES = [
     'southSide3D.js',
     'burnsPark3D.js',
     'centralInfill3D.js',
+    'huronRiver.js',
     'streetscape.js',
     'potholes.js',
     'environment.js',
@@ -1423,6 +1424,167 @@ assert(chaseCop.speed > 10.0 && chaseCop.z < libStateNode.z + 8.0,
 testVehMgr.removeVehicle(chaseCop);
 
 print(`CHECK 8I PASSED: NPC Pedestrians (sidewalks, crosswalk waits, fleeing) & Traffic Law Compliance (RED stop/GREEN go, box clearing, STOP sign pause, crosswalk ped yield & police exemption) verified.`);
+
+// --- CHECK 8J: Huron River Flowing Water, Natural Open Banks, Argo Canoe Livery, Swimming & Tubing ---
+const argoMatches = world.mapBuildings.filter((b) => b.label === 'Argo Canoe Livery');
+assert(argoMatches.length === 1, `Expected exactly 1 Argo Canoe Livery in mapBuildings, got ${argoMatches.length}`);
+const argoBldg = argoMatches[0];
+assert(
+  argoBldg.x < -205 && argoBldg.z < -334 && argoBldg.z > -380,
+  `Expected Argo Canoe Livery south of Wall/Bonisteel (-380) and west of Broadway (-205), got (${argoBldg.x}, ${argoBldg.z})`
+);
+
+// Verify Huron River Stunt Jump (stunt_5 at X=18, Z=-256 -> North Campus) corridor is 100% unobstructed across both banks & river
+const stunt5 = world.ramps.find((r) => r.id === 'stunt_5');
+assert(stunt5 && Math.abs(stunt5.x - 18) < 1 && stunt5.dirZ === -1, 'Expected stunt_5 Huron River Jump to North Campus at X=18');
+for (let probeZ = -345; probeZ <= -248; probeZ += 3) {
+  for (const c of world.colliders) {
+    assert(
+      !(18 + 3.5 > c.minX && 18 - 3.5 < c.maxX && probeZ + 1.0 > c.minZ && probeZ - 1.0 < c.maxZ),
+      `Huron River Stunt Jump corridor blocked at (18, ${probeZ}) by collider '${c.label}'`
+    );
+  }
+  for (const rb of E.HURON_RIVER_BOULDERS) {
+    assert(Math.hypot(rb.x - 18, rb.z - probeZ) > 6.0, `River boulder obstructs stunt_5 corridor at (${rb.x}, ${rb.z})`);
+  }
+}
+
+// Verify open walk-in riverbank access points have zero blocking barrier colliders
+const openAccessCorridors = [
+  ['Argo Launch Ramp', E.ARGO_LIVERY_POS.launchPadX, -338, -324],
+  ['Broadway / Kellogg Landing', -184.0, -338, -324],
+  ['Huron Towers North Bank Pull-Off', 96.0, -338, -324],
+  ['Gallup Park Canoe Dock', 176.0, -338, -324],
+  ['Hospital East Riverbank', 208.0, -276, -262],
+  ['Nichols Arboretum River Beach', 316.0, -276, -262],
+];
+for (const [accName, ax, zMin, zMax] of openAccessCorridors) {
+  for (let az = zMin; az <= zMax; az += 2) {
+    for (const c of world.colliders) {
+      assert(
+        !(ax + 1.2 > c.minX && ax - 1.2 < c.maxX && az + 0.6 > c.minZ && az - 0.6 < c.maxZ),
+        `Open river access '${accName}' blocked at (${ax}, ${az}) by collider '${c.label}'`
+      );
+    }
+  }
+}
+
+// Verify world.update() animates Huron River water across time-of-day lighting without error
+world.update(2.5, 0.05, 0.0, 0, -300, 'medium');  // Midday
+world.update(3.0, 0.05, 0.25, 0, -300, 'medium'); // Golden Hour
+world.update(3.5, 0.05, 0.85, 0, -300, 'high');   // Twilight Neon
+
+// Test On-Foot Swimming: walk from Nichols Arboretum Beach north (-Z) into the Huron River (no instant respawn!)
+const testRiverMgr = new E.HuronRiverManager(scene, world, audio, { onToast: showToast, onBanner: showBanner });
+player.huronRiverMgr = testRiverMgr;
+player.inVehicle = null;
+player.inAircraft = null;
+player.hasJetpack = false;
+player.isParachuting = false;
+player.isTubing = false;
+player.isSwimming = false;
+player.health = 100;
+player.x = 314.0;
+player.z = -263.5; // Dry upper Arb Beach bank
+player.y = E.getSurfaceElevation(player.x, player.z);
+const swimNorthIn = { forward: true, backward: false, left: false, right: false, sprint: false, jump: false, attack: false };
+for (let step = 0; step < 35; step++) {
+  player.update(0.05, swimNorthIn, Math.PI, pedMgr, () => {}); // cameraYaw = PI -> forward moves -Z (into river!)
+}
+assert(
+  player.isSwimming === true && player.z < -274 && Math.abs(player.y - E.RIVER_WATER_Y) < 0.18 && player.waterRipples.root.visible,
+  `Expected smooth transition into buoyant swimming at waterline, got isSwimming=${player.isSwimming}, z=${player.z.toFixed(1)}, y=${player.y.toFixed(2)}`
+);
+
+// Verify Shift sprint-swimming is faster than normal swimming
+const xBeforeNormal = player.x;
+for (let step = 0; step < 20; step++) {
+  player.update(0.05, swimNorthIn, -Math.PI / 2, pedMgr, () => {}); // cameraYaw = -PI/2 -> forward moves -X (upstream!)
+}
+const distNormalSwim = Math.abs(player.x - xBeforeNormal);
+const swimSprintIn = { ...swimNorthIn, sprint: true };
+const xBeforeSprint = player.x;
+for (let step = 0; step < 20; step++) {
+  player.update(0.05, swimSprintIn, -Math.PI / 2, pedMgr, () => {});
+}
+const distSprintSwim = Math.abs(player.x - xBeforeSprint);
+assert(distSprintSwim > distNormalSwim * 1.4, `Expected Shift sprint-swim (${distSprintSwim.toFixed(2)}m) faster than normal swim (${distNormalSwim.toFixed(2)}m)`);
+
+// Swim back south (+Z) onto Nichols Arboretum Beach -> effortlessly climb/wade back onto dry land!
+for (let step = 0; step < 65 && (player.isSwimming || player.z < -264.5); step++) {
+  player.update(0.05, swimSprintIn, 0, pedMgr, () => {}); // cameraYaw = 0 -> forward moves +Z (toward Arb Beach!)
+}
+assert(
+  player.isSwimming === false && player.z >= -270.5 && player.y > E.RIVER_WATER_Y + 0.35,
+  `Expected effortless wade/climb out onto Arb Beach, got isSwimming=${player.isSwimming}, z=${player.z.toFixed(1)}, y=${player.y.toFixed(2)}`
+);
+
+// Verify vehicles driven into deep Huron River water still sink/splash and safely respawn player ashore
+let vehicleSankCount = 0;
+const riverCar = vehicleMgr.spawnVehicle('student_car', 96.0, -305.0, 0, {});
+riverCar.isPlayerControlled = true;
+riverCar.speed = 18;
+player.inVehicle = riverCar;
+player.x = riverCar.x; player.z = riverCar.z;
+const sinkPState = {
+  x: riverCar.x, z: riverCar.z, wantedLevel: 0, inVehicle: true, cash: player.cash,
+  onRiverSplash: (v) => { vehicleSankCount++; player.handleRiverSplash(v); },
+};
+vehicleMgr.update(0.04, swimNorthIn, sinkPState, () => {});
+assert(
+  vehicleSankCount === 1 && player.inVehicle === null && !E.isInHuronRiver(player.x, player.z),
+  'Expected vehicle driven into deep river water to sink and safely eject/respawn player ashore'
+);
+
+// Test Tubing Activity at Argo Canoe Livery: walk-up / [E] equip, downstream drift, left/right steering, boulder deflection & Argo->Arb Relaxation Bonus!
+player.x = E.ARGO_LIVERY_POS.rackX;
+player.z = E.ARGO_LIVERY_POS.rackZ;
+player.y = E.getSurfaceElevation(player.x, player.z);
+assert(testRiverMgr.isNearTubeRack(player.x, player.z, 6.8), 'Expected player at Argo Tube Rack to be within interaction range');
+player.health = 62;
+const cashBeforeFloat = player.cash;
+assert(testRiverMgr.startTubing(player) === true && player.isTubing === true && player.innerTubeVisual.group.visible, 'Expected Argo inner tube equip');
+
+const tubeStartX = player.x;
+const floatIdleIn = { forward: false, backward: false, left: false, right: false, sprint: false, jump: false, attack: false };
+for (let step = 0; step < 30; step++) {
+  testRiverMgr.update(0.05, player, floatIdleIn);
+  player.update(0.05, floatIdleIn, Math.PI / 2, pedMgr, () => {});
+}
+assert(player.x > tubeStartX + 9.0 && player.isTubing, `Expected Huron River current to carry inner tube downstream (+X), moved ${(player.x - tubeStartX).toFixed(1)}m`);
+
+// Steer left (North -Z) and right (South +Z) while floating
+const zBeforeLeft = player.z;
+const steerLeftIn = { ...floatIdleIn, left: true };
+for (let step = 0; step < 15; step++) {
+  testRiverMgr.update(0.05, player, steerLeftIn);
+}
+assert(player.z < zBeforeLeft - 2.0, 'Expected left steering [A] to guide tube toward North Bank (-Z)');
+
+// Float past Broadway Bridge & Fuller Bridge all the way past the Arb / Hospital takeout milestone -> verify Relaxation Bonus!
+player.x = E.ARB_BEACH_TAKEOUT.triggerX - 4.0;
+player.z = E.RIVER_Z;
+for (let step = 0; step < 20; step++) {
+  testRiverMgr.update(0.05, player, floatIdleIn);
+}
+assert(
+  testRiverMgr.awardedArbBonus === true &&
+  player.cash === cashBeforeFloat + E.ARB_BEACH_TAKEOUT.bonusCash &&
+  player.health === player.maxHealth,
+  `Expected Argo->Arb float relaxation bonus (+$${E.ARB_BEACH_TAKEOUT.bonusCash} & full HP), got cash=${player.cash}, hp=${player.health}`
+);
+
+// Steer right [D] onto Nichols Arboretum Beach -> automatic shore hop-out!
+player.x = 316.0;
+player.z = -274.5;
+const steerRightIn = { ...floatIdleIn, right: true };
+for (let step = 0; step < 25 && player.isTubing; step++) {
+  testRiverMgr.update(0.05, player, steerRightIn);
+  player.update(0.05, steerRightIn, Math.PI / 2, pedMgr, () => {});
+}
+assert(!player.isTubing && !testRiverMgr.active && !player.innerTubeVisual.group.visible, 'Expected steering onto Arb Beach to cleanly hop out of inner tube');
+print('CHECK 8J PASSED: Huron River flowing water, natural open banks, Argo Canoe Livery (west of Broadway), swimming/wading & Argo-to-Arb tubing verified.');
+
 """
 
 DOM_MOCK = r"""
@@ -1611,6 +1773,22 @@ if (player.hasJetpack) throw new Error('KeyJ did not drop equipped jetpack in ma
 __rafCb(1380);
 if (!__domElements['flight-hud'].classList.contains('hidden')) throw new Error('flight-hud did not hide after dropping jetpack');
 
+// Verify KeyE inner-tube launch & hop-out at Argo Canoe Livery in main.js
+player.x = ARGO_LIVERY_POS.rackX;
+player.z = ARGO_LIVERY_POS.rackZ;
+player.y = getSurfaceElevation(player.x, player.z);
+__rafCb(1410);
+if (!__domElements['action-prompt'].innerHTML.includes('Argo Canoe Livery')) {{
+  throw new Error('Expected Argo Canoe Livery inner tube HUD prompt when standing at tube rack');
+}}
+globalThis.window.dispatchKey('keydown', 'KeyE');
+globalThis.window.dispatchKey('keyup', 'KeyE');
+if (!player.isTubing) throw new Error('KeyE at Argo Tube Rack did not start tubing in main.js');
+__rafCb(1445);
+globalThis.window.dispatchKey('keydown', 'KeyE');
+globalThis.window.dispatchKey('keyup', 'KeyE');
+if (player.isTubing) throw new Error('KeyE while tubing did not hop out in main.js');
+
 // Verify decoupled WebAudio radio lookahead scheduler (setInterval + audioCtx.currentTime, clean pause/resume on OFF & mute)
 let __mockAudioNow = 10.0;
 let __scheduledOscStarts = [];
@@ -1668,6 +1846,10 @@ testAudio.playTrunkThud(0.85);
 testAudio.playPropKnock('wood', 0.7);
 testAudio.playPropKnock('clang', 0.65);
 testAudio.playPropKnock('plastic', 0.5);
+testAudio.playWaterSplash(0.75);
+testAudio.playSwimStroke(true);
+testAudio.update(0.016, false, 0, 1.0, null, null, {{ proximity: 0.9, inWater: true, isTubing: true, swimSpeedRatio: 0.8, rapidsFactor: 0.7 }});
+testAudio.update(0.016, false, 0, 1.0, null, null, null);
 
 // Verify contact shadows exist on player, vehicles, and aircraft & fade when airborne
 if (!player.rig?.contactShadow) throw new Error('Missing player contact shadow');

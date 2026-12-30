@@ -3,6 +3,7 @@ import {
   WORLD_BOUNDS,
   RIVER_Z,
   RIVER_HALF_WIDTH,
+  RIVER_WATER_Y,
   isInHuronRiver,
   getSurfaceElevation,
 } from './worldData.js';
@@ -929,17 +930,10 @@ export class JetpackManager {
       player.vy = 0;
     }
 
-    // Allow flying freely over the Huron River, but never sink into water when low
-    if (player.y <= 0.45 && isInHuronRiver(player.x, player.z)) {
-      if (thrustHeld) {
-        player.y = Math.max(player.y, 0.55);
-      } else {
-        player.z = player.z < RIVER_Z
-          ? RIVER_Z - RIVER_HALF_WIDTH - 2.6
-          : RIVER_Z + RIVER_HALF_WIDTH + 2.6;
-        player.y = getSurfaceElevation(player.x, player.z);
-        player.vy = 0;
-      }
+    // Allow flying freely over the Huron River, hovering safely above the water surface without sinking
+    if (player.y <= RIVER_WATER_Y + 0.35 && isInHuronRiver(player.x, player.z)) {
+      player.y = Math.max(player.y, RIVER_WATER_Y + 0.40);
+      player.vy = Math.max(0, player.vy);
     }
 
     this.altitudeAGL = Math.max(0, player.y - getSurfaceElevation(player.x, player.z));

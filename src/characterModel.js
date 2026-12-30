@@ -1355,6 +1355,15 @@ export function animateCharacterRig(rig, {
   const c = Math.cos(walkCycle);
   const stepDouble = Math.cos(walkCycle * 2);
 
+  if (rig.bodyRoot) {
+    rig.bodyRoot.rotation.x = dampAngle(rig.bodyRoot.rotation.x, 0, α);
+    rig.bodyRoot.rotation.y = dampAngle(rig.bodyRoot.rotation.y, 0, α);
+    rig.bodyRoot.rotation.z = dampAngle(rig.bodyRoot.rotation.z, 0, α);
+    rig.bodyRoot.position.z += (0 - rig.bodyRoot.position.z) * α;
+  }
+  if (rig.legL) rig.legL.rotation.z = dampAngle(rig.legL.rotation.z, 0, α);
+  if (rig.legR) rig.legR.rotation.z = dampAngle(rig.legR.rotation.z, 0, α);
+
   // 1. LOWER BODY GAIT (Smooth walk -> run -> sprint + weight-shifted idle)
   const baseStride = Math.min(0.60, 0.22 + speed * 0.054);
   const strideAmp = (baseStride * (1 - sb) + 0.80 * sb) * mb;
@@ -1568,11 +1577,151 @@ export function applyMotorcycleRiderPose(rig, steerSmooth = 0, leanAngle = 0) {
 }
 
 /**
+ * Poses & animates an articulated character rig swimming or treading water at the Huron River waterline.
+ * Keeps player.y at the water surface while smoothly pitching & offsetting bodyRoot so shoulders/head float naturally.
+ */
+export function applySwimmingPose(rig, {
+  swimCycle = 0,
+  speed = 0,
+  isFast = false,
+  idleTime = 0,
+} = {}) {
+  if (!rig) return;
+  const α = 0.28;
+  const moveBlend = Math.max(0, Math.min(1, speed / 2.4));
+  const fastBlend = isFast && speed > 0.5 ? 1 : 0;
+
+  // Interpolate from upright treading water (rotX ~0.18, rootY ~-1.46) to horizontal prone swim (rotX ~1.16..1.24, rootY ~-0.58)
+  const targetPitch = 0.18 + moveBlend * (0.98 + fastBlend * 0.08);
+  const bob = Math.sin(idleTime * 2.3 + swimCycle * 0.5) * 0.038;
+  const targetRootY = -1.46 * (1 - moveBlend) + (-0.58) * moveBlend + bob;
+  const targetRootZ = -0.18 * (1 - moveBlend) + (-0.84) * moveBlend;
+
+  if (rig.bodyRoot) {
+    rig.bodyRoot.position.x = Math.sin(swimCycle) * 0.02 * moveBlend;
+    rig.bodyRoot.position.y += (targetRootY - rig.bodyRoot.position.y) * α;
+    rig.bodyRoot.position.z += (targetRootZ - rig.bodyRoot.position.z) * α;
+    rig.bodyRoot.rotation.x = dampAngle(rig.bodyRoot.rotation.x, targetPitch, α);
+    rig.bodyRoot.rotation.y = dampAngle(rig.bodyRoot.rotation.y, 0, α);
+    rig.bodyRoot.rotation.z = dampAngle(rig.bodyRoot.rotation.z, 0, α);
+  }
+
+  const s = Math.sin(swimCycle);
+  const c = Math.cos(swimCycle);
+
+  if (rig.pelvisGroup) {
+    rig.pelvisGroup.rotation.set(0, -s * 0.08 * moveBlend, s * 0.05 * moveBlend);
+  }
+  if (rig.spineGroup) {
+    const roll = fastBlend ? s * 0.22 * moveBlend : s * 0.06 * moveBlend;
+    rig.spineGroup.rotation.set(0.06, roll, -roll * 0.5);
+  }
+  if (rig.headGroup) {
+    // Tilt chin cleanly up above the waterline so face looks ahead across the river
+    const headPitch = -0.20 * (1 - moveBlend) + (-0.94) * moveBlend;
+    const breathYaw = fastBlend ? Math.sin(swimCycle * 0.5) * 0.24 : Math.sin(idleTime * 0.8) * 0.08;
+    rig.headGroup.rotation.set(
+      dampAngle(rig.headGroup.rotation.x, headPitch, α),
+      dampAngle(rig.headGroup.rotation.y, breathYaw, α),
+      0
+    );
+  }
+
+  if (moveBlend < 0.18) {
+    // Gentle treading-water sculling arms & alternating scissor legs
+    const treadS = Math.sin(idleTime * 3.1);
+    const treadC = Math.cos(idleTime * 3.1);
+    rig.armL.rotation.set(-1.12 + treadS * 0.22, 0, -0.52 - treadC * 0.22);
+    rig.elbowL.rotation.set(-0.48, 0, 0);
+    rig.armR.rotation.set(-1.12 - treadS * 0.22, 0, 0.52 + treadC * 0.22);
+    rig.elbowR.rotation.set(-0.48, 0, 0);
+
+    rig.legL.rotation.set(treadS * 0.34, 0, -0.08);
+    rig.kneeL.rotation.set(0.46 + treadC * 0.18, 0, 0);
+    rig.legR.rotation.set(-treadS * 0.34, 0, 0.08);
+    rig.kneeR.rotation.set(0.46 - treadC * 0.18, 0, 0);
+  } else if (fastBlend > 0.5) {
+    // Sprint-swim [Shift]: energetic alternating freestyle crawl strokes + rapid flutter kick!
+    rig.armL.rotation.set(-1.65 + s * 1.15, 0, -0.24 - Math.max(0, c) * 0.25);
+    rig.elbowL.rotation.set(-0.35 - Math.max(0, -s) * 0.45, 0, 0);
+    rig.armR.rotation.set(-1.65 - s * 1.15, 0, 0.24 + Math.max(0, -c) * 0.25);
+    rig.elbowR.rotation.set(-0.35 - Math.max(0, s) * 0.45, 0, 0);
+
+    const kick = Math.sin(swimCycle * 2.0);
+    rig.legL.rotation.set(kick * 0.38, 0, -0.06);
+    rig.kneeL.rotation.set(0.24 + Math.max(0, -kick) * 0.30, 0, 0);
+    rig.legR.rotation.set(-kick * 0.38, 0, 0.06);
+    rig.kneeR.rotation.set(0.24 + Math.max(0, kick) * 0.30, 0, 0);
+  } else {
+    // Normal swim: smooth symmetrical breaststroke arm sweep + frog/flutter leg kick!
+    const reach = -1.72 - c * 0.62;
+    const sweepOut = 0.22 + Math.max(0, s) * 0.72;
+    const elbowBend = -0.32 - Math.max(0, -s) * 0.68;
+    rig.armL.rotation.set(reach, 0, -sweepOut);
+    rig.elbowL.rotation.set(elbowBend, 0, 0);
+    rig.armR.rotation.set(reach, 0, sweepOut);
+    rig.elbowR.rotation.set(elbowBend, 0, 0);
+
+    const frog = Math.max(0, -c);
+    rig.legL.rotation.set(-frog * 0.35 + s * 0.16, 0, -0.10 - frog * 0.18);
+    rig.kneeL.rotation.set(0.22 + frog * 0.62, 0, 0);
+    rig.legR.rotation.set(-frog * 0.35 - s * 0.16, 0, 0.10 + frog * 0.18);
+    rig.kneeR.rotation.set(0.22 + frog * 0.62, 0, 0);
+  }
+
+  if (rig.ankleL) rig.ankleL.rotation.set(0.38, 0, 0);
+  if (rig.ankleR) rig.ankleR.rotation.set(0.38, 0, 0);
+}
+
+/**
+ * Poses an articulated character rig reclined comfortably inside a floating Huron River inner tube,
+ * with hands paddling gently when steering left or right.
+ */
+export function applyTubingPose(rig, { steerSmooth = 0, bobTime = 0 } = {}) {
+  if (!rig) return;
+  if (rig.bodyRoot) {
+    rig.bodyRoot.position.set(0, -0.84, -0.06);
+    rig.bodyRoot.rotation.set(0, 0, 0);
+  }
+  if (rig.pelvisGroup) {
+    rig.pelvisGroup.rotation.set(-0.18, 0, -steerSmooth * 0.08);
+  }
+  if (rig.spineGroup) {
+    rig.spineGroup.rotation.set(-0.42, -steerSmooth * 0.10, -steerSmooth * 0.12);
+  }
+  if (rig.headGroup) {
+    rig.headGroup.rotation.set(0.36, -steerSmooth * 0.22 + Math.sin(bobTime * 0.7) * 0.08, 0);
+  }
+
+  // Arms draped over tube sides; active paddling motion on the steering side
+  const padStroke = Math.sin(bobTime * 7.2) * 0.34;
+  const padL = steerSmooth < -0.08 ? padStroke * Math.abs(steerSmooth) : 0;
+  const padR = steerSmooth > 0.08 ? padStroke * Math.abs(steerSmooth) : 0;
+
+  if (rig.armL) rig.armL.rotation.set(-0.36 + padL, 0, -0.68);
+  if (rig.elbowL) rig.elbowL.rotation.set(-0.46, 0, 0);
+  if (rig.armR) rig.armR.rotation.set(-0.36 + padR, 0, 0.68);
+  if (rig.elbowR) rig.elbowR.rotation.set(-0.46, 0, 0);
+
+  // Knees bent up over the front cushion of the inner tube with sneakers dangling above the ripples
+  if (rig.legL) rig.legL.rotation.set(-1.28, 0, -0.22);
+  if (rig.kneeL) rig.kneeL.rotation.set(1.14, 0, 0);
+  if (rig.ankleL) rig.ankleL.rotation.set(0.12, 0, 0);
+
+  if (rig.legR) rig.legR.rotation.set(-1.28, 0, 0.22);
+  if (rig.kneeR) rig.kneeR.rotation.set(1.14, 0, 0);
+  if (rig.ankleR) rig.ankleR.rotation.set(0.12, 0, 0);
+}
+
+/**
  * Resets an articulated character rig back to a clean neutral standing posture.
  */
 export function resetCharacterPose(rig) {
   if (!rig) return;
-  if (rig.bodyRoot) rig.bodyRoot.position.set(0, 0, 0);
+  if (rig.bodyRoot) {
+    rig.bodyRoot.position.set(0, 0, 0);
+    rig.bodyRoot.rotation.set(0, 0, 0);
+  }
   if (rig.pelvisGroup) rig.pelvisGroup.rotation.set(0, 0, 0);
   if (rig.spineGroup) rig.spineGroup.rotation.set(0, 0, 0);
   if (rig.headGroup) rig.headGroup.rotation.set(0, 0, 0);

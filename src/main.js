@@ -3,7 +3,14 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { getDistrictAt, getSurfaceElevation } from './worldData.js';
+import {
+  RIVER_Z,
+  RIVER_HALF_WIDTH,
+  RIVER_WATER_Y,
+  ARGO_LIVERY_POS,
+  getDistrictAt,
+  getSurfaceElevation,
+} from './worldData.js';
 import { configurePbrAnisotropy, getPbrAnisotropy } from './pbrTextures.js';
 import { createAnnArborWorldBuilder } from './worldBuilder.js';
 import { buildPbrEnvironment, AtmosphereController, configureSunShadows } from './environment.js';
@@ -13,6 +20,7 @@ import { VehicleManager } from './vehicles.js';
 import { ParkingLotManager } from './parkingLots.js';
 import { AircraftManager, getAircraftGroundElevation } from './aircraft.js';
 import { JetpackManager, JETPACK_SPAWNS } from './jetpack.js';
+import { HuronRiverManager } from './huronRiver.js';
 import { PlayerController, PLAYER_OUTFITS } from './player.js';
 import { PedestrianManager } from './pedestrians.js';
 import { PoliceManager } from './police.js';
@@ -132,6 +140,7 @@ const LOADING_TIPS = [
   'Press [V] anywhere for repeatable Ann Arbor side hustles and fast cash.',
   'Press [R] inside any ride to cycle custom Ann Arbor radio stations.',
   'Press [T] for Golden Hour, Midday, or Twilight Neon — [Y] cycles Michigan weather.',
+  'Visit Argo Canoe Livery west of Broadway to swim or grab an inner tube down the Huron River to The Arb!',
 ];
 
 let loadingTipIdx = 0;
@@ -342,6 +351,7 @@ let vehicleMgr = null;
 let parkingLotMgr = null;
 let aircraftMgr = null;
 let jetpackMgr = null;
+let huronRiverMgr = null;
 let player = null;
 let pedMgr = null;
 let policeMgr = null;
@@ -836,9 +846,17 @@ function tryOpenNearbyVenue() {
     closeShopModal();
     return;
   }
+  if (player.isTubing && huronRiverMgr) {
+    huronRiverMgr.stopTubing(player);
+    return;
+  }
   const venue = shopsMgr.getNearbyVenue(player);
   if (!venue) {
-    showToast('Stand or park in a glowing Shop, Safehouse, or Maize n Spray ring to enter [G].');
+    if (!player.inVehicle && !player.inAircraft && huronRiverMgr?.isNearTubeRack(player.x, player.z, 6.8)) {
+      huronRiverMgr.startTubing(player);
+      return;
+    }
+    showToast('Stand or park in a glowing Shop, Safehouse, Argo Tube Rack, or Maize n Spray ring to interact [G].');
     return;
   }
   activeShopVenue = venue;
@@ -1038,6 +1056,10 @@ window.addEventListener('keydown', (e) => {
     case 'KeyF':
     case 'Enter':
       if (gameStarted && !mapOpen && respawnLockTimer <= 0) {
+        if (player.isTubing && huronRiverMgr) {
+          huronRiverMgr.stopTubing(player);
+          break;
+        }
         input.lookLeft = false;
         input.lookRight = false;
         input.lookBack = false;
@@ -1047,6 +1069,8 @@ window.addEventListener('keydown', (e) => {
           camYawTarget = cameraYaw;
           camPitchTarget = cameraPitch;
           showRadioStationBadge(audio.getCurrentStationInfo());
+        } else if (huronRiverMgr?.isNearTubeRack(player.x, player.z, 5.5)) {
+          huronRiverMgr.startTubing(player);
         }
       }
       break;
@@ -1063,6 +1087,16 @@ window.addEventListener('keydown', (e) => {
       if (gameStarted && !mapOpen) {
         if (player.inVehicle || player.inAircraft) {
           input.lookRight = true;
+        } else if (player.isTubing && huronRiverMgr) {
+          huronRiverMgr.stopTubing(player);
+        } else if (
+          respawnLockTimer <= 0 &&
+          huronRiverMgr?.isNearTubeRack(player.x, player.z, 6.8)
+        ) {
+          huronRiverMgr.startTubing(player);
+          if (player.isTubing) {
+            flashTopPill('🛟 HURON RIVER TUBING');
+          }
         } else if (
           respawnLockTimer <= 0 &&
           aircraftMgr.findNearestBoardableAircraft(player.x, player.z, 7.8)
@@ -1145,8 +1179,12 @@ window.addEventListener('keydown', (e) => {
       }
       break;
     case 'KeyX':
-      if (gameStarted && !mapOpen && !shopOpen && sideHustleMgr.active) {
-        sideHustleMgr.cancel('SIDE HUSTLE CANCELLED');
+      if (gameStarted && !mapOpen && !shopOpen) {
+        if (player.isTubing && huronRiverMgr) {
+          huronRiverMgr.stopTubing(player);
+        } else if (sideHustleMgr.active) {
+          sideHustleMgr.cancel('SIDE HUSTLE CANCELLED');
+        }
       }
       break;
     case 'Escape':
@@ -1247,7 +1285,9 @@ function bindRendererPointerAndTouchEvents() {
       },
       onCancel: () => {
         if (!gameStarted || mapOpen || shopOpen) return;
-        if (sideHustleMgr.active) {
+        if (player.isTubing && huronRiverMgr) {
+          huronRiverMgr.stopTubing(player);
+        } else if (sideHustleMgr.active) {
           sideHustleMgr.cancel('SIDE HUSTLE CANCELLED');
         } else if (missionMgr.active) {
           missionMgr.failMission('MISSION CANCELLED');
@@ -1459,6 +1499,13 @@ function triggerRespawn(mode) {
   }
   if (player.isParachuting) {
     player.stopParachute();
+  }
+  if (player.isTubing && huronRiverMgr) {
+    huronRiverMgr.stopTubing(player, { toShore: true, silent: true });
+  }
+  if (player.isSwimming || player.isWading) {
+    player.isSwimming = false;
+    player.isWading = false;
   }
   if (player.hasJetpack) {
     jetpackMgr.dropJetpack(player, { dropPickup: false, silent: true, reason: 'respawn' });
@@ -1818,9 +1865,16 @@ function updateCamera(dt) {
       onFootFreeLookTimer = Math.max(0, onFootFreeLookTimer - dt);
     }
     if (document.pointerLockElement !== renderer.domElement && onFootFreeLookTimer <= 0 && !lookDragActive) {
-      const turn = (input.left ? 1 : 0) - (input.right ? 1 : 0);
-      if (turn !== 0 && (input.forward || input.backward)) {
-        camYawTarget += turn * 1.65 * dt;
+      if (player.isTubing) {
+        let hDiff = player.heading - camYawTarget;
+        while (hDiff > Math.PI) hDiff -= Math.PI * 2;
+        while (hDiff < -Math.PI) hDiff += Math.PI * 2;
+        camYawTarget += hDiff * Math.min(1, 2.8 * dt);
+      } else {
+        const turn = (input.left ? 1 : 0) - (input.right ? 1 : 0);
+        if (turn !== 0 && (input.forward || input.backward)) {
+          camYawTarget += turn * 1.65 * dt;
+        }
       }
     }
     // Smoothly track free-look target yaw & clamped pitch without gimbal flipping
@@ -1845,7 +1899,11 @@ function updateCamera(dt) {
   const effectiveYaw = player.inVehicle ? cameraYaw + vehLookOffset : cameraYaw;
   const idealX = player.x - Math.sin(effectiveYaw) * targetDist;
   const idealZ = player.z - Math.cos(effectiveYaw) * targetDist;
-  const camGroundY = player.inVehicle ? 0 : getSurfaceElevation(idealX, idealZ);
+  const getSafeCamFloor = (cx, cz) => {
+    const raw = getSurfaceElevation(cx, cz);
+    return Math.abs(cz - RIVER_Z) < RIVER_HALF_WIDTH + 2 ? Math.max(RIVER_WATER_Y + 0.15, raw) : raw;
+  };
+  const camGroundY = player.inVehicle ? 0 : getSafeCamFloor(idealX, idealZ);
   const idealY = Math.max(player.inVehicle ? 1.5 : camGroundY + 1.2, player.y + targetHeight);
 
   // Chase Camera Wall Collision / Pull-In: prevent camera from clipping behind buildings or stadium walls
@@ -1860,7 +1918,7 @@ function updateCamera(dt) {
   const desiredX = anchorX + (idealX - anchorX) * camCollisionPullT;
   const desiredZ = anchorZ + (idealZ - anchorZ) * camCollisionPullT;
   const desiredY = Math.max(
-    player.inVehicle ? 1.5 : getSurfaceElevation(desiredX, desiredZ) + 1.2,
+    player.inVehicle ? 1.5 : getSafeCamFloor(desiredX, desiredZ) + 1.2,
     anchorY + (idealY - anchorY) * camCollisionPullT + pullLiftY
   );
 
@@ -1934,7 +1992,12 @@ function updateHud(dt, policeStatus) {
   const w = player.currentWeapon;
   weaponNameEl.textContent = w.name;
   weaponAmmoEl.innerHTML = w.infinite ? '&infin;' : String(w.ammo);
-  crosshair.classList.toggle('hidden', Boolean(player.inVehicle || player.inAircraft || player.isParachuting || player.jetpackAirborne) || w.id === 'fists' || w.id === 'stick');
+  crosshair.classList.toggle(
+    'hidden',
+    Boolean(player.inVehicle || player.inAircraft || player.isParachuting || player.jetpackAirborne || player.isSwimming || player.isTubing)
+      || w.id === 'fists'
+      || w.id === 'stick'
+  );
 
   campaignTracker.textContent = `MISSIONS: ${missionMgr.completed.size} / ${MISSION_DEFS.length}`;
   packagesTracker.textContent = `PACKAGES: ${collectiblesMgr.collectedPackages.size} / ${collectiblesMgr.totalPackages}`;
@@ -1953,8 +2016,11 @@ function updateHud(dt, policeStatus) {
     }
   });
 
-  const nearVenue = !player.inAircraft ? shopsMgr.getNearbyVenue(player) : null;
-  if (nearVenue) {
+  const nearVenue = !player.inAircraft && !player.isTubing ? shopsMgr.getNearbyVenue(player) : null;
+  if (player.isTubing) {
+    actionPrompt.innerHTML = '🛟 <strong>HURON RIVER TUBING</strong> &bull; <kbd>A/D</kbd> Steer &bull; <kbd>W/Shift</kbd> Paddle &bull; <kbd>E/F</kbd> Hop Out';
+    actionPrompt.classList.remove('hidden');
+  } else if (nearVenue) {
     const verb = nearVenue.kind === 'garage'
       ? 'customize ride at'
       : nearVenue.kind === 'safehouse'
@@ -1963,20 +2029,28 @@ function updateHud(dt, policeStatus) {
     actionPrompt.innerHTML = `Press <kbd>G</kbd> to ${verb} <strong>${nearVenue.name}</strong>`;
     actionPrompt.classList.remove('hidden');
   } else if (!player.inVehicle && !player.inAircraft && !player.isParachuting) {
-    const nearPlane = aircraftMgr.findNearestBoardableAircraft(player.x, player.z, 7.8);
-    const nearVeh = vehicleMgr.findNearestJackableVehicle(player.x, player.z, 6.5);
-    if (
-      nearPlane &&
-      (!nearVeh || Math.hypot(nearPlane.x - player.x, nearPlane.z - player.z) <= Math.hypot(nearVeh.x - player.x, nearVeh.z - player.z) + 2.5)
-    ) {
-      actionPrompt.innerHTML = `Press <kbd>F</kbd> or <kbd>E</kbd> to board <strong>${nearPlane.name}</strong>`;
-      actionPrompt.classList.remove('hidden');
-    } else if (nearVeh) {
-      const verb = nearVeh.hasDriver ? 'carjack' : 'drive';
-      actionPrompt.innerHTML = `Press <kbd>F</kbd> to ${verb} <strong>${nearVeh.spec.name}</strong>`;
+    if (huronRiverMgr?.isNearTubeRack(player.x, player.z, 6.8)) {
+      actionPrompt.innerHTML = 'Press <kbd>E</kbd> or <kbd>G</kbd> to grab an Inner Tube at <strong>Argo Canoe Livery</strong>';
       actionPrompt.classList.remove('hidden');
     } else {
-      actionPrompt.classList.add('hidden');
+      const nearPlane = aircraftMgr.findNearestBoardableAircraft(player.x, player.z, 7.8);
+      const nearVeh = vehicleMgr.findNearestJackableVehicle(player.x, player.z, 6.5);
+      if (
+        nearPlane &&
+        (!nearVeh || Math.hypot(nearPlane.x - player.x, nearPlane.z - player.z) <= Math.hypot(nearVeh.x - player.x, nearVeh.z - player.z) + 2.5)
+      ) {
+        actionPrompt.innerHTML = `Press <kbd>F</kbd> or <kbd>E</kbd> to board <strong>${nearPlane.name}</strong>`;
+        actionPrompt.classList.remove('hidden');
+      } else if (nearVeh) {
+        const verb = nearVeh.hasDriver ? 'carjack' : 'drive';
+        actionPrompt.innerHTML = `Press <kbd>F</kbd> to ${verb} <strong>${nearVeh.spec.name}</strong>`;
+        actionPrompt.classList.remove('hidden');
+      } else if (player.isSwimming) {
+        actionPrompt.innerHTML = '🏊 <strong>SWIMMING</strong> &bull; <kbd>WASD</kbd> Swim &bull; <kbd>Shift</kbd> Fast Freestyle &bull; Swim to any sloped bank or dock';
+        actionPrompt.classList.remove('hidden');
+      } else {
+        actionPrompt.classList.add('hidden');
+      }
     }
   } else {
     actionPrompt.classList.add('hidden');
@@ -2215,6 +2289,7 @@ function animate(now) {
   }
 
   aircraftMgr.update(simDt, input, player, atmosphere.nightFactor);
+  huronRiverMgr.update(simDt, player, input);
   player.update(simDt, input, cameraYaw, pedMgr, onCrime);
   pedMgr.update(simDt, player, vehicleMgr.vehicles, onCrime);
 
@@ -2242,10 +2317,11 @@ function animate(now) {
   touchControls.sync({
     visible: gameStarted && !mapOpen && !shopOpen,
     inVehicle: Boolean(player.inVehicle || player.inAircraft),
-    hasActiveTask: Boolean(missionMgr.active || sideHustleMgr.active),
+    hasActiveTask: Boolean(missionMgr.active || sideHustleMgr.active || player.isTubing),
     hasJetpack: Boolean(player.hasJetpack),
   });
 
+  const riverAudioState = huronRiverMgr.getAudioState(player);
   if (player.inAircraft) {
     const p = player.inAircraft;
     const airRatio = Math.min(1.2, Math.abs(p.speed) / 86);
@@ -2253,13 +2329,13 @@ function animate(now) {
       active: true,
       throttle: p.throttle,
       airspeedRatio: airRatio,
-    }, null);
+    }, null, riverAudioState);
   } else if (player.inVehicle) {
     const v = player.inVehicle;
     const ratio = Math.min(1.2, Math.abs(v.speed) / v.spec.maxSpeed);
-    audio.update(dt, true, ratio, v.spec.enginePitch || 1, null, null);
+    audio.update(dt, true, ratio, v.spec.enginePitch || 1, null, null, riverAudioState);
   } else {
-    audio.update(dt, false, 0, 1, null, jetpackMgr.getAudioState());
+    audio.update(dt, false, 0, 1, null, jetpackMgr.getAudioState(), riverAudioState);
   }
 
   renderScene();
@@ -2396,6 +2472,8 @@ function step4PopulateEntities() {
       ...VENUES.map((v) => ({ x: v.x, z: v.z, r: 4.0 })),
       ...VENUES.filter((v) => v.garageSpot).map((v) => ({ x: v.garageSpot.x, z: v.garageSpot.z, r: 5.5 })),
       ...JETPACK_SPAWNS.map((j) => ({ x: j.x, z: j.z, r: 3.5 })),
+      { x: ARGO_LIVERY_POS.rackX, z: ARGO_LIVERY_POS.rackZ, r: 4.0 },
+      { x: ARGO_LIVERY_POS.launchPadX, z: ARGO_LIVERY_POS.launchPadZ, r: 4.0 },
     ]);
   }
   parkingLotMgr = new ParkingLotManager(scene, world, {
@@ -2416,9 +2494,15 @@ function step4PopulateEntities() {
     onBanner: showBanner,
   });
 
+  huronRiverMgr = new HuronRiverManager(scene, world, audio, {
+    onToast: showToast,
+    onBanner: showBanner,
+  });
+
   player = new PlayerController(scene, world, vehicleMgr, audio, showToast);
   player.aircraftMgr = aircraftMgr;
   player.jetpackMgr = jetpackMgr;
+  player.huronRiverMgr = huronRiverMgr;
   cameraYaw = player.heading;
   camYawTarget = player.heading;
   camCurrentPos.set(player.x - 12, 8, player.z - 12);
