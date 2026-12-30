@@ -10,6 +10,7 @@ import {
   ROAD_WIDTH,
   NODES,
   ROADS,
+  getSurfaceElevation,
 } from './worldData.js';
 import {
   buildRealisticStreetsAndSigns,
